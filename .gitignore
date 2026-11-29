@@ -10,3 +10,4 @@ mcp/dist
 executor/dist
 public/brand/
 .watcher-state.json
+sdk/dist
