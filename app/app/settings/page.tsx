@@ -8,10 +8,12 @@ import { CONFIG } from "@/lib/config";
 import { api, view } from "@/lib/near";
 
 import { useTour } from "@/components/app/SpotlightTour";
+import { useTelegram } from "@/hooks/useTelegram";
 
 export default function Settings() {
   const { accountId } = useWallet();
   const { openGuideModal } = useTour();
+  const tg = useTelegram();
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -91,6 +93,39 @@ export default function Settings() {
       </Toast>
 
       <div className="grid gap-6 md:grid-cols-2">
+        {/* Notifications */}
+        <div id="notifications" className="md:col-span-2 scroll-mt-24">
+        <Card className="p-7 sm:p-8">
+          <Label>Notifications</Label>
+          <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="max-w-xl">
+              <p className="text-[15px] font-semibold text-ink dark:text-white">Telegram alerts</p>
+              <p className="mt-1 text-[14.5px] leading-relaxed text-mute dark:text-dark-mute">
+                Get a message when your agent has a payment that needs your decision, with Approve and Block buttons that open it in Bridle. You still approve in your wallet.
+              </p>
+              {!accountId && <p className="mt-2 text-[13px] text-mute dark:text-dark-mute">Connect your wallet to set this up.</p>}
+              {tg.available === false && accountId && <p className="mt-2 text-[13px] text-mute dark:text-dark-mute">Telegram alerts are not switched on for this deployment yet.</p>}
+              {tg.waiting && <p className="mt-2 text-[13px] text-mute dark:text-dark-mute" role="status">Waiting for you to press Start in Telegram…</p>}
+              {tg.error && <p className="mt-2 text-[13px] text-bad" role="alert">{tg.error}</p>}
+            </div>
+            <div className="flex-none">
+              {tg.linked ? (
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent-tint px-2.5 py-1 font-mono text-[11px] font-semibold text-accent dark:bg-accent-tint/15 dark:text-[#46D9A4]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-accent dark:bg-[#46D9A4]" /> Connected
+                  </span>
+                  <Btn variant="outline" size="sm" busy={tg.busy} onClick={tg.disconnect}>Disconnect</Btn>
+                </div>
+              ) : (
+                <Btn busy={tg.busy} disabled={!accountId || tg.available === false || tg.waiting} onClick={tg.connect}>
+                  Connect Telegram
+                </Btn>
+              )}
+            </div>
+          </div>
+        </Card>
+        </div>
+
         {/* Appearance Setting Card */}
         <Card className="p-7 sm:p-8">
           <Label>Appearance</Label>

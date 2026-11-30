@@ -1,0 +1,20 @@
+import { NextResponse } from "next/server";
+import { clientIp, tooMany } from "@/lib/telegram/limit";
+import { checkProof } from "@/lib/telegram/proof";
+import { telegramConfigured, unlinkAccount } from "@/lib/telegram/store";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(req: Request) {
+  if (!telegramConfigured()) return NextResponse.json({ error: "Telegram alerts are not switched on yet." }, { status: 503 });
+  if (tooMany(clientIp(req))) return NextResponse.json({ error: "Too many tries. Wait a minute." }, { status: 429 });
+  const body = await req.json().catch(() => null);
+  const bad = await checkProof("unlink", body ?? {});
+  if (bad) return NextResponse.json({ error: bad }, { status: 400 });
+  try {
+    await unlinkAccount(body.account);
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ error: "Could not disconnect. Try again." }, { status: 502 });
+  }
+}
