@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { getRuleName } from "@/lib/ruleNames";
 import { duration, formatNear, money, nsToMs, unitOfMandate } from "@/lib/format";
 import type { Mandate } from "@/lib/types";
 import { Card, Label, Pill } from "./ui";
@@ -90,6 +92,8 @@ export function MandateCard({
   viewer: string;
   compact?: boolean;
 }) {
+  const [name, setName] = useState("");
+  useEffect(() => setName(getRuleName(m.id)), [m.id]);
   return (
     <Link href={`/app/mandates/${m.id}`} className="block group">
       <Card
@@ -100,9 +104,10 @@ export function MandateCard({
         <div className="flex items-start justify-between gap-3">
           <div>
             <Label>Rule #{m.id}</Label>
-            <p className="mt-1 font-mono text-[14.5px] sm:text-[15px] font-semibold text-ink dark:text-white truncate max-w-[200px] sm:max-w-[280px]">
-              {m.agent}
+            <p className={`mt-1 text-[14.5px] sm:text-[15px] font-semibold text-ink dark:text-white truncate max-w-[200px] sm:max-w-[280px] ${name ? "" : "font-mono"}`}>
+              {name || m.agent}
             </p>
+            {name && <p className="font-mono text-[11.5px] text-mute dark:text-dark-mute truncate max-w-[200px] sm:max-w-[280px]">{m.agent}</p>}
             <p className="text-[12px] text-mute dark:text-dark-mute">
               {viewer === m.owner ? "Your rule" : "Assigned to your agent"}
             </p>
