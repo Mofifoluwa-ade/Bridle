@@ -88,3 +88,23 @@ test("Solana and non-signing proposals are left alone", async () => {
   assert.equal(await processProposal(prop({ status: "Ready" }), deps), "skipped");
   assert.deepEqual(calls, []);
 });
+
+test("a Robinhood proposal is processed on its own chain", async () => {
+  const { deps } = await rig();
+  const seen: string[] = [];
+  const wrapped: Deps = {
+    ...deps,
+    nextNonce: async (chain, address) => { seen.push(`nonce:${chain}`); return deps.nextNonce(chain, address); },
+    fees: async (chain) => { seen.push(`fees:${chain}`); return deps.fees(chain); },
+    broadcast: async (chain, raw) => { seen.push(`broadcast:${chain}`); return deps.broadcast(chain, raw); },
+    receipt: async (chain, hash) => { seen.push(`receipt:${chain}`); return deps.receipt(chain, hash); },
+  };
+  assert.equal(await processProposal(prop({ chain: "Robinhood" }), wrapped), "reported");
+  assert.deepEqual(seen.sort(), ["broadcast:Robinhood", "fees:Robinhood", "nonce:Robinhood", "receipt:Robinhood"]);
+});
+
+test("a reverted Robinhood payment names the chain", async () => {
+  const { deps, calls } = await rig({ receipt: "reverted" });
+  assert.equal(await processProposal(prop({ chain: "Robinhood" }), deps), "failed");
+  assert.ok(calls.some((c) => c.startsWith("fail:4:Robinhood transac")));
+});

@@ -6,14 +6,22 @@
 //   run                   same, forever
 // It can only choose a nonce and fees. The contract builds the payment, and a signature is only
 // broadcast if it recovers to the mandate's own derived address.
-import { createPublicClient, http, parseAbi } from "viem";
+import { createPublicClient, defineChain, http, parseAbi } from "viem";
 import { baseSepolia } from "viem/chains";
 import { loadConfig, type Config } from "./config.js";
 import { doctor, render, type DoctorIO } from "./doctor.js";
 import { mandateAddress } from "./derive.js";
 import { call, view } from "./near.js";
-import { processProposal, type Deps, type Fees } from "./process.js";
+import { processProposal, type Deps, type EvmChainName, type Fees } from "./process.js";
 import type { Proposal, SigningRecord } from "./types.js";
+
+/** Robinhood Chain testnet (an Arbitrum Orbit L2). Gas is paid in ETH. */
+const robinhoodTestnet = defineChain({
+  id: 46_630,
+  name: "Robinhood Chain Testnet",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: { default: { http: ["https://rpc.testnet.chain.robinhood.com"] } },
+});
 
 const MAX_FEE_PER_GAS = 200_000_000_000n; // the contract's own cap
 const GAS_LIMIT = 100_000n; // an ERC-20 transfer uses roughly 50-65k
@@ -22,15 +30,18 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (m: string) => console.log(`${new Date().toISOString()} ${m}`);
 
 function makeDeps(cfg: Config): Deps {
-  const client = createPublicClient({ chain: baseSepolia, transport: http(cfg.baseRpc) });
+  const clients = {
+    Base: createPublicClient({ chain: baseSepolia, transport: http(cfg.baseRpc) }),
+    Robinhood: createPublicClient({ chain: robinhoodTestnet, transport: http(cfg.robinhoodRpc) }),
+  } satisfies Record<EvmChainName, unknown>;
   const getSigning = (id: number) => view<SigningRecord | null>(cfg, "get_signing", { proposal_id: id });
   return {
     log,
     mandateAddress: (id) => mandateAddress(cfg.network, cfg.contractId, id),
     getSigning,
-    nextNonce: (address) => client.getTransactionCount({ address, blockTag: "pending" }),
-    async fees(): Promise<Fees> {
-      const est = await client.estimateFeesPerGas();
+    nextNonce: (chain, address) => clients[chain].getTransactionCount({ address, blockTag: "pending" }),
+    async fees(chain): Promise<Fees> {
+      const est = await clients[chain].estimateFeesPerGas();
       let maxFee = est.maxFeePerGas ?? 2_000_000_000n;
       if (maxFee > MAX_FEE_PER_GAS) maxFee = MAX_FEE_PER_GAS;
       let tip = est.maxPriorityFeePerGas ?? 1_000_000n;
@@ -57,9 +68,9 @@ function makeDeps(cfg: Config): Deps {
         await sleep(2000);
       }
     },
-    async broadcast(raw) {
+    async broadcast(chain, raw) {
       try {
-        await client.sendRawTransaction({ serializedTransaction: raw });
+        await clients[chain].sendRawTransaction({ serializedTransaction: raw });
       } catch (e) {
         const m = String((e as Error).message ?? e).toLowerCase();
         // Re-sending a transaction that is already known or mined is fine; the receipt decides.
@@ -67,9 +78,9 @@ function makeDeps(cfg: Config): Deps {
         throw e;
       }
     },
-    async receipt(hash) {
+    async receipt(chain, hash) {
       try {
-        const r = await client.waitForTransactionReceipt({ hash, timeout: 45_000 });
+        const r = await clients[chain].waitForTransactionReceipt({ hash, timeout: 45_000 });
         return r.status === "success" ? "success" : "reverted";
       } catch {
         return "pending";

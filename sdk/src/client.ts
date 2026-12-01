@@ -1,6 +1,6 @@
 import { Account, JsonRpcProvider, KeyPairSigner } from "near-api-js";
 import { checkPayment, effectiveLimits, remainingToday, type Verdict } from "./policy.js";
-import type { Chain, Mandate, Proposal } from "./types.js";
+import { isEvmChain, type Chain, type Mandate, type Proposal } from "./types.js";
 import { decimalsOf, formatAmount, parseAmount } from "./units.js";
 
 export type BridleOptions = {
@@ -159,7 +159,7 @@ export class Bridle {
     if (amount === null) {
       throw new BridleError(`Amount "${req.amount}" is not valid. Use a plain decimal in ${asset}, such as ${asset === "NEAR" ? "1.5" : "18.50"} (up to ${dec} decimals).`);
     }
-    const recipient = req.chain === "Base" ? req.recipient.trim().toLowerCase() : req.recipient.trim();
+    const recipient = isEvmChain(req.chain) ? req.recipient.trim().toLowerCase() : req.recipient.trim();
     return { asset, amount, recipient };
   }
 

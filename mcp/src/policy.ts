@@ -1,7 +1,7 @@
 // A read-only mirror of the checks in contract/src/lib.rs `propose_payment`, in the same order.
 // It exists so an agent can ask "would this be allowed?" without creating an on-chain record.
 // The contract is the only authority: if this and the contract ever disagree, the contract wins.
-import type { Chain, Mandate } from "./types.js";
+import { isEvmChain, type Chain, type Mandate } from "./types.js";
 
 const DAY_NS = 86_400n * 1_000_000_000n;
 const SEC_NS = 1_000_000_000n;
@@ -62,7 +62,7 @@ export function checkPayment(m: Mandate, nowNs: bigint, input: PaymentInput): Ve
   if (input.chain === "Near" && !isNearAccount(input.recipient)) return blocked("recipient", "Recipient is not a valid NEAR account");
   const matchRecipient = (r: { chain: Chain; address: string }) => {
     if (r.chain !== input.chain) return false;
-    if (input.chain === "Base") return r.address.toLowerCase() === input.recipient.toLowerCase();
+    if (isEvmChain(input.chain)) return r.address.toLowerCase() === input.recipient.toLowerCase();
     return r.address === input.recipient;
   };
   if (!m.allowlist.some(matchRecipient))
