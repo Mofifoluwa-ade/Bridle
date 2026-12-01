@@ -152,6 +152,7 @@ async function checkOnce(state: WatcherState): Promise<number> {
             "Chain": p.chain,
           },
           url: `${BASE_APP_URL}/app/proposals/${p.id}`,
+          actions: [{ label: "Review report", url: `${BASE_APP_URL}/app/proposals/${p.id}` }],
           timestamp: nowMs,
         };
         if (await deliver(alert)) {
@@ -182,6 +183,10 @@ async function checkOnce(state: WatcherState): Promise<number> {
             "Review Window": `${minsLeft} min remaining`,
           },
           url: `${BASE_APP_URL}/app/proposals/${p.id}`,
+          actions: [
+            { label: "Approve", url: `${BASE_APP_URL}/app/proposals/${p.id}?do=approve` },
+            { label: "Block", url: `${BASE_APP_URL}/app/proposals/${p.id}?do=block` },
+          ],
           timestamp: nowMs,
         };
         if (await deliver(alert)) {

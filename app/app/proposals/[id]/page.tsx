@@ -2,7 +2,8 @@
 
 import { ChainSelect, ChainTag } from "@/components/app/ChainSelect";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import { NeedsContract } from "@/components/app/Gate";
 import { ProposalActions } from "@/components/app/ProposalActions";
 import { TxBanner } from "@/components/app/TxBanner";
@@ -17,13 +18,17 @@ export default function ProposalPage() {
   const id = Number(useParams<{ id: string }>().id);
   return (
     <NeedsContract>
-      <Body id={id} />
+      <Suspense fallback={<Skeleton className="h-96" />}>
+        <Body id={id} />
+      </Suspense>
     </NeedsContract>
   );
 }
 
 function Body({ id }: { id: number }) {
   const now = useNow();
+  const raw = useSearchParams()?.get("do");
+  const intent = raw === "approve" || raw === "block" ? raw : null;
   const data = usePoll(Number.isInteger(id) ? `p${id}` : null, async () => {
     const p = await api.proposal(id);
     if (!p) return null;
@@ -67,7 +72,7 @@ function Body({ id }: { id: number }) {
               </div>
             )}
 
-            <div className="mt-6 sm:mt-8"><ProposalActions proposal={p} mandate={m} now={now} onDone={data.refresh} /></div>
+            <div className="mt-6 sm:mt-8"><ProposalActions proposal={p} mandate={m} now={now} onDone={data.refresh} intent={intent} /></div>
           </Card>
 
           <Card className="p-5 sm:p-7 md:p-8">
