@@ -20,6 +20,7 @@ import { amountOf, nsToMs, timeAgo, unitOfMandate, usdc } from "@/lib/format";
 import { useAccountBalance } from "@/hooks/useNearBalance";
 import type { Proposal, Mandate } from "@/lib/types";
 import { MandatePolicySummary } from "@/components/app/MandateCard";
+import { TelegramPrompt } from "@/components/app/TelegramPrompt";
 
 export default function Dashboard() {
   const { accountId, signIn, ready } = useWallet();
@@ -168,6 +169,8 @@ export default function Dashboard() {
           </Link>
         </div>
       </div>
+
+      <TelegramPrompt hasRule={displayMandates.length > 0} />
 
       {!isContractConfigured && (
         <div className="rounded-xl border border-warn/30 bg-warn-tint/20 dark:bg-warn-tint/10 p-3 text-xs text-ink dark:text-white">

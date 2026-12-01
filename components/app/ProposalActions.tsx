@@ -8,7 +8,7 @@ import { Btn, Notice, inputCls } from "./ui";
 import { useWallet } from "./WalletProvider";
 
 /** Every action the connected account may take on one proposal. Shows only what applies. */
-export function ProposalActions({ proposal: p, mandate: m, now, onDone }: { proposal: Proposal; mandate: Mandate; now: number; onDone: () => void }) {
+export function ProposalActions({ proposal: p, mandate: m, now, onDone, intent = null }: { proposal: Proposal; mandate: Mandate; now: number; onDone: () => void; intent?: "approve" | "block" | null }) {
   const { accountId, call, signIn } = useWallet();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -49,8 +49,14 @@ export function ProposalActions({ proposal: p, mandate: m, now, onDone }: { prop
       </div>
     );
 
+  const ring = "ring-2 ring-offset-2 ring-accent dark:ring-[#46D9A4] dark:ring-offset-dark-bg";
   return (
     <div className="space-y-4">
+      {isOwner && intent && (
+        <Notice title={intent === "approve" ? "You opened this to approve it" : "You opened this to block it"}>
+          Check the amount and recipient above, then press {intent === "approve" ? "Approve" : "Cancel payment"}. Nothing happens until you do.
+        </Notice>
+      )}
       <div className="flex flex-wrap gap-3">
         {canResolve && (
           <>
@@ -63,17 +69,17 @@ export function ProposalActions({ proposal: p, mandate: m, now, onDone }: { prop
           </>
         )}
         {canVeto && (
-          <Btn variant="danger" busy={busy === "veto"} onClick={() => run("veto", "veto", { proposal_id: p.id })}>
+          <Btn variant="danger" className={intent === "block" ? ring : ""} busy={busy === "veto"} onClick={() => run("veto", "veto", { proposal_id: p.id })}>
             Cancel payment
           </Btn>
         )}
         {canExecute && (
-          <Btn variant="accent" busy={busy === "exec"} onClick={() => run("exec", "execute", { proposal_id: p.id })}>
+          <Btn variant="accent" className={intent === "approve" ? ring : ""} busy={busy === "exec"} onClick={() => run("exec", "execute", { proposal_id: p.id })}>
             Approve & send payment
           </Btn>
         )}
         {holding && (
-          <Btn variant="accent" busy={busy === "exec"} onClick={() => run("exec", "execute", { proposal_id: p.id })}>
+          <Btn variant="accent" className={intent === "approve" ? ring : ""} busy={busy === "exec"} onClick={() => run("exec", "execute", { proposal_id: p.id })}>
             Approve & send now
           </Btn>
         )}

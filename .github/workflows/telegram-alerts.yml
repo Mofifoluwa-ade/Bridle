@@ -1,0 +1,22 @@
+# Runs the Telegram alert check every 5 minutes. Needs two repository secrets:
+#   BRIDLE_APP_URL  e.g. https://bridle-agent.vercel.app
+#   CRON_SECRET     the same value as CRON_SECRET in Vercel
+# With either missing, the job exits quietly. Delete this file if you schedule the call another way
+# (for example a Vercel cron on a plan that allows every-5-minute runs).
+name: Telegram alerts
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask Bridle to send any pending alerts
+        env:
+          APP: ${{ secrets.BRIDLE_APP_URL }}
+          SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP" ] || [ -z "$SECRET" ]; then echo "Not configured, skipping."; exit 0; fi
+          curl -fsS --max-time 25 -H "Authorization: Bearer $SECRET" "$APP/api/telegram/alerts"

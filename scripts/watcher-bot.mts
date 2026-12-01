@@ -16,6 +16,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { buildProposalAlert, formatDecimals } from "../lib/alerts/build.ts";
 import { dispatchAlert, wasDelivered, type WatcherAlert } from "../lib/alerts/notifier.ts";
 import { CONFIG } from "../lib/config.ts";
 
@@ -105,18 +106,6 @@ async function nearRpcView<T>(method: string, args: Record<string, unknown> = {}
   return JSON.parse(text) as T;
 }
 
-function formatDecimals(raw: string, decimals = 6): string {
-  try {
-    const n = BigInt(raw);
-    const div = BigInt(10) ** BigInt(decimals);
-    const whole = n / div;
-    const frac = (n % div).toString().padStart(decimals, "0").replace(/0+$/, "");
-    return frac ? `${whole}.${frac}` : whole.toString();
-  } catch {
-    return raw;
-  }
-}
-
 /** Sends an alert and reports whether it should count as seen (delivered, or no channel configured). */
 async function deliver(alert: WatcherAlert): Promise<boolean> {
   const ok = wasDelivered(await dispatchAlert(alert));
@@ -135,57 +124,17 @@ async function checkOnce(state: WatcherState): Promise<number> {
       const key = String(p.id);
       const lastStatus = state.seenProposals[key];
 
-      // 1. Alert on Flagged proposal
-      if (p.status === "Flagged" && lastStatus !== "Flagged") {
-        const flagBondNear = p.flag_bond ? formatDecimals(p.flag_bond, 24) : "0";
-        const alert: WatcherAlert = {
-          kind: "flagged_proposal",
-          title: `Proposal #${p.id} Flagged by Watcher`,
-          summary: `A watcher flagged a pending payment of ${formatDecimals(p.amount, p.asset === "NEAR" ? 24 : 6)} ${p.asset} on Mandate #${p.mandate_id}. Action required by owner.`,
-          mandateId: p.mandate_id,
-          proposalId: p.id,
-          details: {
-            "Flagger": p.flagger || "unknown",
-            "Reason": p.flag_reason || "No reason given",
-            "Watcher Bond": `${flagBondNear} NEAR`,
-            "Recipient": p.recipient,
-            "Chain": p.chain,
-          },
-          url: `${BASE_APP_URL}/app/proposals/${p.id}`,
-          timestamp: nowMs,
-        };
-        if (await deliver(alert)) {
-          state.seenProposals[key] = "Flagged";
-          alertCount++;
-        }
-        continue;
-      }
-
-      // 2. Alert on Waiting proposal (over cooling threshold)
-      if (p.status === "Waiting" && !lastStatus) {
-        const expiresAtMs = Number(BigInt(p.executable_at) / 1_000_000n);
-        if (expiresAtMs <= nowMs) {
-          state.seenProposals[key] = "Waiting";
+      // Flagged, or newly held for review. buildProposalAlert returns null for anything else.
+      const fresh = p.status === "Flagged" ? lastStatus !== "Flagged" : p.status === "Waiting" && !lastStatus;
+      if (fresh) {
+        const alert = buildProposalAlert(p, nowMs, BASE_APP_URL);
+        if (!alert) {
+          // A review window that already ended: nothing to announce.
+          state.seenProposals[key] = p.status;
           continue;
         }
-        const minsLeft = Math.max(0, Math.round((expiresAtMs - nowMs) / 60000));
-        const alert: WatcherAlert = {
-          kind: "waiting_proposal",
-          title: `Payment Over Threshold Queued (#${p.id})`,
-          summary: `An agent proposed ${formatDecimals(p.amount, p.asset === "NEAR" ? 24 : 6)} ${p.asset} exceeding the pause threshold. Currently waiting in the review window.`,
-          mandateId: p.mandate_id,
-          proposalId: p.id,
-          details: {
-            "Amount": `${formatDecimals(p.amount, p.asset === "NEAR" ? 24 : 6)} ${p.asset}`,
-            "Recipient": p.recipient,
-            "Chain": p.chain,
-            "Review Window": `${minsLeft} min remaining`,
-          },
-          url: `${BASE_APP_URL}/app/proposals/${p.id}`,
-          timestamp: nowMs,
-        };
         if (await deliver(alert)) {
-          state.seenProposals[key] = "Waiting";
+          state.seenProposals[key] = p.status;
           alertCount++;
         }
         continue;

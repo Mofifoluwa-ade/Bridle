@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { escapeHtml, telegramText, wasDelivered, type WatcherAlert } from "../lib/alerts/notifier.ts";
+import { discordActionLine, escapeHtml, telegramKeyboard, telegramText, wasDelivered, type WatcherAlert } from "../lib/alerts/notifier.ts";
 
 assert.equal(escapeHtml("<b>&</b>"), "&lt;b&gt;&amp;&lt;/b&gt;");
 const alert: WatcherAlert = {
@@ -18,4 +18,16 @@ assert.ok(t.includes('href="https://example.com/a?b=1&amp;c=&quot;2&quot;"'));
 assert.equal(wasDelivered({}), true);
 assert.equal(wasDelivered({ telegram: false }), false);
 assert.equal(wasDelivered({ telegram: false, discord: true }), true);
+const withActions: WatcherAlert = {
+  ...alert,
+  actions: [
+    { label: "Approve", url: "https://app.example/p/1?do=approve" },
+    { label: "Block", url: "https://app.example/p/1?do=block" },
+    { label: "Bad", url: "javascript:alert(1)" },
+  ],
+};
+const kb = telegramKeyboard(withActions);
+assert.equal(kb?.inline_keyboard[0].length, 2, "only https links become buttons");
+assert.equal(telegramKeyboard(alert), undefined);
+assert.equal(discordActionLine(withActions), "[Approve](https://app.example/p/1?do=approve)  ·  [Block](https://app.example/p/1?do=block)");
 console.log("notifier tests passed");
