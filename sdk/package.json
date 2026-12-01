@@ -1,0 +1,24 @@
+{
+  "name": "bridle-sdk",
+  "version": "0.1.0",
+  "description": "Use a Bridle spending rule from code: read the limits, dry-run a payment, and propose it as the agent. The contract decides; the SDK can never change a rule.",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/Mofifoluwa-ade/Bridle.git", "directory": "sdk" },
+  "homepage": "https://bridle-agent.vercel.app",
+  "keywords": ["ai-agents", "near", "payments", "policy", "spending-limits", "bridle", "sdk"],
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "files": ["dist", "!dist/test", "README.md"],
+  "engines": { "node": ">=22.22.2" },
+  "publishConfig": { "access": "public" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test \"dist/test/*.test.js\"",
+    "prepublishOnly": "npm test"
+  },
+  "dependencies": { "near-api-js": "^7.4.0" },
+  "devDependencies": { "@types/node": "^22.0.0", "typescript": "^5.6.0" }
+}
