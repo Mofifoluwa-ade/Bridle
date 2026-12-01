@@ -13,6 +13,8 @@ export type WatcherAlert = {
   proposalId?: number;
   details: Record<string, string | number>;
   url: string;
+  /** One-tap links, such as Approve and Block. They open the app; the owner still signs there. */
+  actions?: { label: string; url: string }[];
   timestamp: number;
 };
 
@@ -31,6 +33,20 @@ export function telegramText(alert: WatcherAlert): string {
   return text;
 }
 
+/** Telegram link buttons, one row. Empty when the alert has no actions. */
+export function telegramKeyboard(alert: WatcherAlert) {
+  const actions = (alert.actions ?? []).filter((a) => /^https:\/\//.test(a.url));
+  return actions.length ? { inline_keyboard: [actions.map((a) => ({ text: a.label, url: a.url }))] } : undefined;
+}
+
+/** Discord webhooks cannot carry buttons, so the links go in the embed as text. */
+export function discordActionLine(alert: WatcherAlert): string {
+  return (alert.actions ?? [])
+    .filter((a) => /^https:\/\//.test(a.url))
+    .map((a) => `[${a.label.replace(/[\[\]]/g, "")}](${a.url})`)
+    .join("  ·  ");
+}
+
 export async function sendTelegram(botToken: string, chatId: string, alert: WatcherAlert): Promise<boolean> {
   const text = telegramText(alert);
 
@@ -43,6 +59,7 @@ export async function sendTelegram(botToken: string, chatId: string, alert: Watc
         text,
         parse_mode: "HTML",
         disable_web_page_preview: true,
+        reply_markup: telegramKeyboard(alert),
       }),
       signal: AbortSignal.timeout(6000),
     });
@@ -65,7 +82,7 @@ export async function sendDiscord(webhookUrl: string, alert: WatcherAlert): Prom
     embeds: [
       {
         title: alert.title,
-        description: alert.summary,
+        description: discordActionLine(alert) ? `${alert.summary}\n\n${discordActionLine(alert)}` : alert.summary,
         url: alert.url,
         color,
         fields,
