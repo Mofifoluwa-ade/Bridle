@@ -11,6 +11,7 @@ import { CHAINS, CONFIG } from "@/lib/config";
 import { duration, formatNearWithUsd, money, parseNear, parseUnits, validAddress, validNearAccount } from "@/lib/format";
 import type { Chain } from "@/lib/types";
 import { parsePayment, parseRule } from "@/lib/sentence";
+import { JOBS, type Job } from "@/lib/jobs";
 
 type Row = { chain: Chain; address: string };
 type Step = 0 | 1 | 2;
@@ -228,6 +229,22 @@ function Form() {
       return next;
     });
     setApplied(`Applied ${found.length} ${found.length === 1 ? "rule" : "rules"}. Add the agent account and recipient addresses below. Limits are still checked before you can continue.`);
+  };
+
+  const applyJob = (j: Job) => {
+    setChains(["Base"]);
+    setPerTx(j.perTx);
+    setDaily(j.daily);
+    setThreshold(j.threshold);
+    setWindowMin(j.windowMin);
+    setDays(j.days);
+    setRows((cur) => {
+      const kept = cur.filter((r) => r.address.trim()).map((r) => (r.chain === "Base" ? r : { ...r, chain: "Base" as Chain }));
+      const next = [...kept];
+      while (next.length < j.recipients) next.push({ chain: "Base", address: "" });
+      return next;
+    });
+    setApplied(`"${j.title}" filled in. Add the agent account and who it may pay below, and change anything you like.`);
   };
 
   const applyPayment = () => {
@@ -456,8 +473,26 @@ function Form() {
         {step === 0 && (
           <>
             <Card className="space-y-4 p-5 sm:p-7">
+              <Label>Start from a job</Label>
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {JOBS.map((j) => (
+                  <button
+                    key={j.id}
+                    type="button"
+                    onClick={() => applyJob(j)}
+                    className="rounded-2xl border border-line bg-white p-4 text-left transition-colors hover:border-accent dark:border-dark-border dark:bg-dark-card dark:hover:border-[#46D9A4]"
+                  >
+                    <span className="block text-[15px] font-semibold text-ink dark:text-white">{j.title}</span>
+                    <span className="mt-1 block text-[13px] leading-snug text-mute dark:text-dark-mute">{j.blurb}</span>
+                    <span className="mt-2.5 block font-mono text-[12px] text-ink dark:text-white">${j.daily} a day · pause above ${j.threshold}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-mute dark:text-dark-mute">Picks sensible limits for you. Nothing is saved until you finish, and every number can be changed.</p>
+            </Card>
+            <Card className="space-y-4 p-5 sm:p-7">
               <div className="flex items-center justify-between gap-3">
-                <Label>Write it in a sentence</Label>
+                <Label>Or write it in a sentence</Label>
                 <button
                   type="button"
                   onClick={() => { setSentence("Up to $50 a day, to three approved recipients. Pause anything over $20."); setApplied(null); }}
