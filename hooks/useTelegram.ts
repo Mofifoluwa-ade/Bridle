@@ -33,12 +33,13 @@ export function useTelegram(): TelegramState {
     }
     try {
       const res = await fetch(`/api/telegram/status?account=${encodeURIComponent(accountId)}`, { cache: "no-store" });
-      const j = await res.json();
-      setAvailable(Boolean(j.available));
-      setLinked(Boolean(j.linked));
-      return j.linked as boolean;
+      if (!res.ok) return;
+      const j = (await res.json()) as { available?: boolean; linked?: boolean };
+      if (typeof j.available === "boolean") setAvailable(j.available);
+      if (typeof j.linked === "boolean") setLinked(j.linked);
+      return Boolean(j.linked);
     } catch {
-      setAvailable(false);
+      // Transient network errors shouldn't mark Telegram as unconfigured for the deployment.
     }
   }, [accountId]);
 
