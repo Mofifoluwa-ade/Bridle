@@ -1,7 +1,7 @@
 # Bridle on EVM: Base and Robinhood Chain
 
-Status: design, for review. No contract code yet.
-Scope: bring the Bridle spending rule to Base and Robinhood Chain (both EVM) without needing NEAR to sign. Solana follows the same adapter shape and gets its own design.
+Status: design, revised after review. Step 1 (chain config) is in PR #75.
+Scope: bring the Bridle spending rule to Base, Robinhood Chain and other EVM chains, then Solana. The first version of this document recommended a standalone vault per chain. After review the recommendation changed: NEAR stays the hub and becomes invisible, and the vault is a later option. Solana follows the same adapter shape and gets its own design.
 
 ## 1. What we are porting
 
@@ -44,6 +44,20 @@ The goal on EVM is the same promise: the agent proposes, the contract decides, t
 
 ## 4. Options considered
 
+**H. NEAR as the hub (recommended first).** The existing contract keeps every rule and every counter. A new EVM chain is a configuration entry: chain id, token, RPC. The signing path already builds the EIP-1559 transfer, and the mandate's derived `0x` address is the same on every EVM chain, because the derivation path does not include the chain. Users can later sign with MetaMask or a passkey and never see NEAR. The relayer pays NEAR gas.
+
+Why it comes first:
+- **One daily cap across all chains.** The counter lives in one place, so an agent cannot spend $100 on Base and another $100 on Robinhood Chain.
+- **Reuses what is built and tested.** No new contract per chain to audit.
+- **Solana fits the same shape**: the MPC signer also supports Ed25519, so the same rule can cover it (to verify before building).
+
+What it costs, honestly:
+- **EVM owners are a larger change than chain config.** The owner is a NEAR account today. Accepting an EIP-712 signature needs `ecrecover`, a nonce, the chain id and the contract address in the signed message, and a redeploy.
+- **Funds sit at an MPC-controlled address.** Withdrawal goes through the NEAR contract (`owner_withdraw_evm`). NEAR being live, and the MPC network being honest, are dependencies. This is the one trust assumption the product already declares.
+- **The derived address pays its own gas**, so it needs a little ETH on each chain.
+
+The options below were compared when the vault was the lead idea. They now describe the later "self-custody" path.
+
 | | A. Policy Vault (own contract) | B. Allowance mode | C. ERC-7579 module on a smart account |
 | --- | --- | --- | --- |
 | Where the money sits | In a vault the owner funds | In the owner's own wallet, pulled with `transferFrom` | In the owner's smart account |
@@ -54,14 +68,14 @@ The goal on EVM is the same promise: the agent proposes, the contract decides, t
 | Main risk | Bug in vault holds the deposit | Bug in vault can reach the whole approved allowance | Module bug plus account bug surface |
 | Chain support | Anywhere with CREATE2 | Anywhere | Only where the account stack exists |
 
-Recommendation: ship **A** first, then **B**, then **C**.
+Recommendation among these three, if and when we add a native path: **A**, then **B**, then **C**.
 - A has no dependency on an account standard or on infrastructure we have not confirmed on Robinhood Chain. It deploys to the same address on both chains with CREATE2.
 - B is the same rule engine with a different funding source, so it is a small step after A.
 - C suits people who already live in a smart account and want the rule inside it. It is a larger piece of work and the right fit once A has proved the rule engine.
 
 Why not session keys on a validator module: a validator lets the agent sign user operations, and policy is then enforced by what the validator allows. An executor-style contract that only exposes `proposePayment` gives the agent far less surface, and it matches how Bridle already works.
 
-## 5. Design of the Policy Vault (option A)
+## 5. Design of the Policy Vault (option A, later)
 
 **Deployment.** One immutable implementation, plus a factory that creates a minimal-proxy clone per owner. No upgrade keys, no admin. One owner's bug cannot touch another's funds. The factory emits `RuleCreated`.
 
@@ -139,12 +153,13 @@ Notes:
 
 ## 10. Phases
 
-1. **Design review** (this document). Decide the open questions below.
-2. **Testnet prototype.** Vault and factory on Base Sepolia and Robinhood testnet (46630). Per-payment cap, daily cap, approved recipients, review window, veto, revoke. Foundry tests. Same CREATE2 address on both.
-3. **SDK and watcher.** Chain adapter, EVM reader, conformance tests, Telegram alerts for EVM proposals.
-4. **App.** EVM wallet, rule creation on Base, the chain shown on every card.
-5. **Delayed loosening, expiry, freeze, reviewer flagging.** Reaching parity with NEAR.
-6. **Allowance mode (B).** Then the 7579 module (C).
+1. **Chain config** (PR #75). A per-chain table in the contract (chain id, token, asset), the executor broadcasting per chain, SDK and MCP treating Robinhood as an EVM chain, and Robinhood Chain testnet added but off until its token address is compiled in. Robinhood publishes no test USDC, so Bridle deploys a throwaway one (`contract/evm/TestUSDC.sol`).
+2. **Switch Robinhood testnet on.** Deploy the token, set it in the contract, redeploy, fund a mandate's address with a little ETH and test USDC, and pay end to end.
+3. **EVM owners.** EIP-712 owner signatures verified on NEAR, a nonce, replay protection, and a relayer for NEAR gas. Then MetaMask users never need a NEAR wallet.
+4. **App.** A chain selector, one `0x` address shown with balances per chain, and EVM wallet connection and the EIP-191 proof for Telegram.
+5. **Solana.** Ed25519 signing and a transfer builder, under the same rule and the same counter.
+6. **Self-custody mode.** The Policy Vault (section 5), then allowance mode, then the 7579 module, for people who want the guarantee on their own chain.
+7. **Parity features.** Reviewer flagging and anything else the vault path needs.
 
 ## 11. Open questions
 
@@ -153,5 +168,5 @@ Notes:
 3. Are the ERC-4337 EntryPoint and Safe deployed there, and which versions? (Only matters for option C.)
 4. Should a vault hold a single token or several? Several is more flexible. One is simpler to audit.
 5. Who pays gas for the agent's `proposePayment`: the agent's own dust balance, or a relayer we run? A relayer is friendlier and adds a service to trust.
-6. Do we keep NEAR as the cross-chain signer for people who want one rule across several chains, or move those people to one vault per chain? Leaning towards keeping both.
+6. ~~NEAR hub or a vault per chain?~~ Decided: NEAR hub first, vault later as an option.
 7. Do we require an audit before any mainnet deployment, or allow a capped beta?
