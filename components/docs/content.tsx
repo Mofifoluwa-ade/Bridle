@@ -6,6 +6,31 @@ import { CONFIG } from "@/lib/config";
 
 // --- Tab Code Snippets ---
 const CODE_SNIPPETS = {
+  sdk: `npm install bridle-sdk
+
+import { Bridle } from "bridle-sdk";
+
+const bridle = new Bridle({
+  contract: "bridle.testnet",
+  agentAccount: "my-agent.testnet",
+  agentKey: process.env.BRIDLE_AGENT_KEY, // limited to propose_payment
+});
+
+// Read the limits and what is left today. Writes nothing.
+const rule = await bridle.rule(2);
+console.log(rule.remainingToday, rule.unit, "left today");
+
+// Dry run: ready, review (held for your owner) or blocked.
+const payment = { chain: "Base", amount: "5", recipient: "0x..." };
+const check = await bridle.check(2, payment);
+
+if (check.outcome !== "blocked") {
+  const proposal = await bridle.pay(2, payment);
+  const done = await bridle.waitFor(proposal.id);
+  console.log(done.status, done.tx_hash);
+}
+// The contract decides every payment. The SDK cannot change a rule.`,
+
   schema: `{
   "name": "propose_payment",
   "description": "Propose a cross-chain payment. The Bridle smart contract verifies spending rules before signing.",
@@ -385,7 +410,7 @@ function AgentArchitecturePage() {
 }
 
 function ToolSchemaPage() {
-  const [activeCodeTab, setActiveCodeTab] = useState<keyof typeof CODE_SNIPPETS>("schema");
+  const [activeCodeTab, setActiveCodeTab] = useState<keyof typeof CODE_SNIPPETS>("sdk");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const copyToClipboard = (text: string, key: string) => {
     const clean = text.replace(/\r\n/g, "\n").trim();
@@ -414,6 +439,7 @@ function ToolSchemaPage() {
                   <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                     {(
                       [
+                        ["sdk", "SDK (npm)"],
                         ["schema", "JSON Schema"],
                         ["python", "Python SDK"],
                         ["typescript", "TypeScript / Node"],
