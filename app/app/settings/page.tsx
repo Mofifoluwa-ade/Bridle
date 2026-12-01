@@ -117,8 +117,12 @@ export default function Settings() {
                   <Btn variant="outline" size="sm" busy={tg.busy} onClick={tg.disconnect}>Disconnect</Btn>
                 </div>
               ) : (
-                <Btn busy={tg.busy} disabled={!accountId || tg.available === false || tg.waiting} onClick={tg.connect}>
-                  Connect Telegram
+                <Btn
+                  busy={tg.busy}
+                  disabled={!accountId || tg.available === false || tg.available === null || tg.linked === null || tg.waiting}
+                  onClick={tg.connect}
+                >
+                  {accountId && (tg.available === null || tg.linked === null) ? "Checking…" : "Connect Telegram"}
                 </Btn>
               )}
             </div>

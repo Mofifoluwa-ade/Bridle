@@ -64,35 +64,39 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     });
     connector.current = near;
 
+    let settledByUser = false;
+
     near.on("wallet:signIn", ({ accounts }) => {
+      settledByUser = true;
       track("wallet_connect");
       if (!cancelled) setAccountId(accounts[0]?.accountId ?? null);
     });
     near.on("wallet:signOut", () => {
+      settledByUser = true;
       if (!cancelled) setAccountId(null);
     });
 
     // NEAR Connect can retain the selected wallet between page loads.
-    // The signIn event only covers a fresh connection, so hydrate the app
-    // from the existing wallet session during provider initialization.
+    // Use getConnectedWallet() rather than wallet() so a transient extension/RPC
+    // hiccup on reload does not delete "selected-wallet" from storage.
     void (async () => {
-      try {
-        // A remembered wallet can fail to answer (stale session, blocked wallet host). Never let that
-        // hold the whole app on "Loading wallet": give up after a few seconds and show Connect.
-        const restore = (async () => {
-          const wallet = await near.wallet();
-          const accounts = await wallet.getAccounts();
-          return accounts[0]?.accountId ?? null;
-        })();
-        const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000));
-        const restored = await Promise.race([restore, timeout]);
-        restore.catch(() => undefined);
-        if (!cancelled) setAccountId(restored);
-      } catch {
-        // No existing wallet session is a normal disconnected state.
-        if (!cancelled) setAccountId(null);
-      } finally {
-        if (!cancelled) setReady(true);
+      const restore = near
+        .getConnectedWallet()
+        .then(({ accounts }) => accounts[0]?.accountId ?? null)
+        .catch(() => null);
+
+      const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000));
+      const initial = await Promise.race([restore, timeout]);
+      if (!cancelled && !settledByUser && initial) {
+        setAccountId(initial);
+      }
+      if (!cancelled) setReady(true);
+
+      // If restore finishes after the 5s UI-ready timeout, still hydrate the session
+      // as long as the user hasn't explicitly signed in or out in the meantime.
+      const late = await restore;
+      if (!cancelled && !settledByUser && late) {
+        setAccountId(late);
       }
     })();
 
