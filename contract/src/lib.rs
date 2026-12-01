@@ -44,6 +44,35 @@ const SIGNER_ID: &str = "v1.signer-prod.testnet";
 const BASE_CHAIN_ID: u64 = 84_532;
 /// Circle USDC on Base Sepolia.
 const BASE_USDC: &str = "0x036cbd53842c5426634e7929541ec2318f3dcf7e";
+/// Robinhood Chain testnet.
+const ROBINHOOD_CHAIN_ID: u64 = 46_630;
+/// The test USDC Bridle deploys on Robinhood Chain testnet. Fixed in code, never changeable at
+/// runtime, so nobody can redirect payments to another token. The zero address means "not
+/// deployed yet": Robinhood payments stay blocked until the real address is compiled in.
+const ROBINHOOD_TOKEN: &str = "0x0000000000000000000000000000000000000000";
+
+/// An EVM chain the contract can build and sign a payment for.
+#[derive(Clone, Copy)]
+struct EvmChain {
+    chain_id: u64,
+    token: &'static str,
+    asset: &'static str,
+}
+
+/// Where each EVM chain's payments go. `None` means the chain is known but not switched on.
+fn evm_chain(chain: Chain) -> Option<EvmChain> {
+    match chain {
+        Chain::Base => Some(EvmChain { chain_id: BASE_CHAIN_ID, token: BASE_USDC, asset: "USDC" }),
+        Chain::Robinhood if ROBINHOOD_TOKEN != "0x0000000000000000000000000000000000000000" => {
+            Some(EvmChain { chain_id: ROBINHOOD_CHAIN_ID, token: ROBINHOOD_TOKEN, asset: "USDC" })
+        }
+        _ => None,
+    }
+}
+
+fn is_evm(chain: Chain) -> bool {
+    matches!(chain, Chain::Base | Chain::Robinhood)
+}
 /// The executor picks nonce and fees; these caps bound what a bad executor can burn in gas.
 const MAX_GAS_LIMIT: u64 = 250_000;
 const MAX_FEE_PER_GAS: u128 = 200_000_000_000; // 200 gwei
@@ -57,6 +86,8 @@ pub enum Chain {
     Solana,
     /// Native NEAR, paid out by this contract from the mandate's NEAR balance. No signer needed.
     Near,
+    /// Robinhood Chain (an Arbitrum Orbit L2). Added last so stored values keep their meaning.
+    Robinhood,
 }
 
 #[near(serializers = [json, borsh])]
@@ -344,7 +375,7 @@ impl Bridle {
             require!(chains.contains(&r.chain), "allowlist uses a chain the mandate does not allow");
             require!(!r.address.trim().is_empty() && r.address.len() <= 128, "bad recipient address");
             match r.chain {
-                Chain::Base => require!(evm::parse_address(&r.address).is_some(), "allowlist has an invalid EVM address"),
+                Chain::Base | Chain::Robinhood => require!(evm::parse_address(&r.address).is_some(), "allowlist has an invalid EVM address"),
                 Chain::Near => require!(r.address.parse::<AccountId>().is_ok(), "allowlist has an invalid NEAR account"),
                 Chain::Solana => {}
             }
@@ -530,8 +561,14 @@ impl Bridle {
     /// could never be moved again. The caps do not apply: it is the owner's own money. The
     /// proposal goes straight to `Signing`; the executor signs and broadcasts it as usual.
     pub fn owner_withdraw_base(&mut self, mandate_id: u64, amount: U128, recipient: String) -> Proposal {
+        self.owner_withdraw_evm(mandate_id, Chain::Base, amount, recipient)
+    }
+
+    /// The same withdrawal for any EVM chain the contract supports (Base, Robinhood Chain).
+    pub fn owner_withdraw_evm(&mut self, mandate_id: u64, chain: Chain, amount: U128, recipient: String) -> Proposal {
         let m = self.mandate(mandate_id);
         require!(env::predecessor_account_id() == m.owner, "only the owner can withdraw");
+        let cfg = evm_chain(chain).unwrap_or_else(|| env::panic_str("this chain is not switched on"));
         require!(amount.0 > 0, "amount must be above zero");
         require!(evm::parse_address(&recipient).is_some(), "recipient is not a valid EVM address");
         let now = env::block_timestamp();
@@ -540,8 +577,8 @@ impl Bridle {
         let p = Proposal {
             id,
             mandate_id,
-            chain: Chain::Base,
-            asset: "USDC".into(),
+            chain,
+            asset: cfg.asset.into(),
             amount,
             recipient,
             status: ProposalStatus::Signing,
@@ -560,8 +597,8 @@ impl Bridle {
         event(
             "ready_to_sign",
             format!(
-                "{{\"id\":{},\"mandate\":{},\"chain\":\"Base\",\"asset\":\"USDC\",\"amount\":\"{}\",\"recipient\":\"{}\"}}",
-                id, mandate_id, amount.0, p.recipient
+                "{{\"id\":{},\"mandate\":{},\"chain\":\"{:?}\",\"asset\":\"{}\",\"amount\":\"{}\",\"recipient\":\"{}\"}}",
+                id, mandate_id, chain, cfg.asset, amount.0, p.recipient
             ),
         );
         p
@@ -608,8 +645,10 @@ impl Bridle {
             Some("Asset is not allowed by the mandate".into())
         } else if chain == Chain::Solana {
             Some("Solana payments are not built yet".into())
-        } else if chain == Chain::Base && asset != "USDC" {
-            Some("Base payments support USDC only".into())
+        } else if chain == Chain::Robinhood && evm_chain(chain).is_none() {
+            Some("Robinhood Chain payments are not switched on yet".into())
+        } else if evm_chain(chain).map_or(false, |c| asset != c.asset) {
+            Some(format!("{:?} payments support {} only", chain, evm_chain(chain).map_or("", |c| c.asset)))
         } else if chain == Chain::Near && asset != "NEAR" {
             Some("Native NEAR payments use the NEAR asset".into())
         } else if chain == Chain::Near && recipient.parse::<AccountId>().is_err() {
@@ -656,7 +695,7 @@ impl Bridle {
         };
         self.mandates.insert(mandate_id, m);
         self.proposals.insert(id, p.clone());
-        let extra = if status != ProposalStatus::Rejected && chain == Chain::Base { SIGNING_RECORD_BYTES } else { 0 };
+        let extra = if status != ProposalStatus::Rejected && is_evm(chain) { SIGNING_RECORD_BYTES } else { 0 };
         self.charge_storage(mandate_id, extra);
         event("proposal", format!("{{\"id\":{},\"mandate\":{},\"status\":\"{:?}\"}}", id, mandate_id, status));
         p
@@ -853,18 +892,18 @@ impl Bridle {
             require!(m.state == MandateState::Active, "mandate is revoked");
             require!(env::block_timestamp() < m.expires_at.0, "mandate has expired");
         }
-        require!(p.chain == Chain::Base, "only Base signing is built");
-        require!(p.asset == "USDC", "only USDC is supported");
+        let cfg = evm_chain(p.chain).unwrap_or_else(|| env::panic_str("signing is not built for this chain"));
+        require!(p.asset == cfg.asset, "only USDC is supported");
         require!(!self.signing.contains_key(&proposal_id), "a signature was already requested for this proposal");
         require!(gas_limit > 0 && gas_limit <= MAX_GAS_LIMIT, "gas limit out of range");
         require!(max_fee_per_gas.0 > 0 && max_fee_per_gas.0 <= MAX_FEE_PER_GAS, "max fee out of range");
         require!(max_priority_fee_per_gas.0 <= max_fee_per_gas.0, "priority fee above max fee");
 
-        let token = evm::parse_address(BASE_USDC).unwrap_or_else(|| env::panic_str("bad token"));
+        let token = evm::parse_address(cfg.token).unwrap_or_else(|| env::panic_str("bad token"));
         let recipient = evm::parse_address(&p.recipient)
             .unwrap_or_else(|| env::panic_str("recipient is not a valid EVM address"));
         let unsigned = evm::unsigned_eip1559_transfer(&evm::Eip1559Transfer {
-            chain_id: BASE_CHAIN_ID,
+            chain_id: cfg.chain_id,
             nonce,
             max_priority_fee_per_gas: max_priority_fee_per_gas.0,
             max_fee_per_gas: max_fee_per_gas.0,
@@ -1199,6 +1238,7 @@ mod tests {
     }
 
     mod audit;
+    mod chains;
 
     #[test]
     fn small_payment_is_ready_and_executes() {

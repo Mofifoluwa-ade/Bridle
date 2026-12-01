@@ -1,4 +1,6 @@
-export type Chain = "Base" | "Solana" | "Near";
+export type Chain = "Base" | "Solana" | "Near" | "Robinhood";
+/** Chains whose addresses are 20-byte EVM addresses, compared without regard to letter case. */
+export const isEvmChain = (c: Chain) => c === "Base" || c === "Robinhood";
 export type MandateState = "Active" | "Revoked";
 export type ProposalStatus =
   | "Rejected" | "Waiting" | "Ready" | "Flagged" | "Cancelled"

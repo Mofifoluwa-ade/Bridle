@@ -10,7 +10,7 @@ export type SigningRecord = {
 export type Proposal = {
   id: number;
   mandate_id: number;
-  chain: "Base" | "Solana" | "Near";
+  chain: "Base" | "Solana" | "Near" | "Robinhood";
   asset: string;
   amount: string;
   recipient: string;

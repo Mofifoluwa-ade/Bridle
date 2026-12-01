@@ -3,6 +3,7 @@ export type Config = {
   network: "testnet" | "mainnet";
   nearRpc: string;
   baseRpc: string;
+  robinhoodRpc: string;
   executorAccount?: string;
   executorKey?: string;
   pollMs: number;
@@ -17,6 +18,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     network,
     nearRpc: env.NEAR_RPC?.trim() || "https://test.rpc.fastnear.com",
     baseRpc: env.BASE_RPC?.trim() || "https://sepolia.base.org",
+    robinhoodRpc: env.ROBINHOOD_RPC?.trim() || "https://rpc.testnet.chain.robinhood.com",
     executorAccount: env.EXECUTOR_ACCOUNT?.trim() || undefined,
     executorKey: env.EXECUTOR_KEY?.trim() || undefined,
     pollMs: Number(env.POLL_MS ?? 15000),
