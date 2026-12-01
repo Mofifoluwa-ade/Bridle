@@ -23,3 +23,7 @@ create table if not exists bridle_tg_sent (
 alter table bridle_tg_codes enable row level security;
 alter table bridle_tg_links enable row level security;
 alter table bridle_tg_sent enable row level security;
+
+-- Newer Supabase projects don't auto-grant API roles on new tables. Only the server (service role) may touch these.
+grant select, insert, update, delete on bridle_tg_codes, bridle_tg_links, bridle_tg_sent to service_role;
+revoke all on bridle_tg_codes, bridle_tg_links, bridle_tg_sent from anon, authenticated;
