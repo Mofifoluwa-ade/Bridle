@@ -20,8 +20,21 @@ test("the demo cases", () => {
   const m = mandate();
   assert.equal(rule(checkPayment(m, NOW_NS, pay(240_000_000n, { recipient: "0x9999999999999999999999999999999999999999" }))), "recipient");
   assert.equal(rule(checkPayment(m, NOW_NS, pay(900_000_000n))), "per_tx_cap");
-  assert.equal(rule(checkPayment(m, NOW_NS, { chain: "Solana", asset: "USDC", amount: 240_000_000n, recipient: "NotOnTheList" })), "recipient");
-  assert.equal(rule(checkPayment(m, NOW_NS, { chain: "Solana", asset: "USDC", amount: 1_000_000n, recipient: SOL_OK })), "ready");
+  assert.equal(rule(checkPayment(m, NOW_NS, { chain: "Solana", asset: "USDC", amount: 1_000_000n, recipient: SOL_OK })), "chain");
+});
+
+test("Robinhood is blocked until switched on in the contract", () => {
+  const m = mandate({
+    chains: ["Base", "Robinhood"],
+    allowlist: [{ chain: "Base", address: BASE_OK }, { chain: "Robinhood", address: BASE_OK }],
+    spent_today: "0",
+  });
+  const v = checkPayment(m, NOW_NS, { chain: "Robinhood", asset: "USDC", amount: 1_000_000n, recipient: BASE_OK });
+  assert.equal(v.outcome, "blocked");
+  if (v.outcome === "blocked") {
+    assert.equal(v.rule, "chain");
+    assert.equal(v.reason, "Robinhood Chain payments are not switched on yet");
+  }
 });
 
 test("each rule, in the contract's order", () => {

@@ -22,6 +22,22 @@ export function isNearAccount(id: string): boolean {
 
 export type PaymentInput = { chain: Chain; asset: string; amount: bigint; recipient: string };
 
+/**
+ * Whether each chain is switched on in the deployed contract.
+ * Robinhood stays false until ROBINHOOD_TOKEN is compiled into contract/src/lib.rs and redeployed.
+ */
+export const CHAIN_ENABLED: Record<Chain, boolean> = {
+  Base: true,
+  Near: true,
+  Robinhood: false,
+  Solana: false,
+};
+
+const DISABLED_CHAIN_REASON: Partial<Record<Chain, string>> = {
+  Robinhood: "Robinhood Chain payments are not switched on yet",
+  Solana: "Solana payments are not built yet",
+};
+
 /** The limits that apply at `now`: pending limits take over once their time has passed. */
 export function effectiveLimits(m: Mandate, nowNs: bigint) {
   const p = m.pending_limits;
@@ -58,6 +74,9 @@ export function checkPayment(m: Mandate, nowNs: bigint, input: PaymentInput): Ve
   if (BigInt(m.bond_posted) < BigInt(m.bond)) return blocked("bond", "The agent bond is not fully posted");
   if (!m.chains.includes(input.chain)) return blocked("chain", "Chain is not allowed by the mandate");
   if (!m.assets.includes(asset)) return blocked("asset", "Asset is not allowed by the mandate");
+  if (!CHAIN_ENABLED[input.chain]) {
+    return blocked("chain", DISABLED_CHAIN_REASON[input.chain] ?? "Chain is not switched on yet");
+  }
   if (input.chain === "Near" && asset !== "NEAR") return blocked("asset", "Native NEAR payments use the NEAR asset");
   if (input.chain === "Near" && !isNearAccount(input.recipient)) return blocked("recipient", "Recipient is not a valid NEAR account");
   const matchRecipient = (r: { chain: Chain; address: string }) => {

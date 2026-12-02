@@ -59,6 +59,20 @@ test("check() blocks, holds for review, or clears, and writes nothing", async ()
   assert.equal(upper.outcome, "ready");
 });
 
+test("check() blocks Robinhood payments until Robinhood is switched on in the contract", async () => {
+  const m = mandate({
+    chains: ["Base", "Robinhood"],
+    allowlist: [{ chain: "Base", address: BASE_OK }, { chain: "Robinhood", address: BASE_OK }],
+  });
+  const b = new Bridle({ contract: "bridle.testnet", fetch: chain({ mandates: { 1: m } }) });
+  const v = await b.check(1, { chain: "Robinhood", amount: "5", recipient: BASE_OK });
+  assert.equal(v.outcome, "blocked");
+  if (v.outcome === "blocked") {
+    assert.equal(v.rule, "chain");
+    assert.equal(v.reason, "Robinhood Chain payments are not switched on yet");
+  }
+});
+
 test("check() refuses an amount that is not a plain decimal", async () => {
   const b = new Bridle({ contract: "bridle.testnet", fetch: chain({ mandates: { 1: mandate() } }) });
   await assert.rejects(() => b.check(1, { chain: "Base", amount: "1e3", recipient: BASE_OK }), BridleError);
