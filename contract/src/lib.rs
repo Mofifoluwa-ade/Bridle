@@ -928,7 +928,7 @@ impl Bridle {
             require!(env::block_timestamp() < m.expires_at.0, "mandate has expired");
         }
         let cfg = evm_chain(p.chain).unwrap_or_else(|| env::panic_str("signing is not built for this chain"));
-        require!(p.asset == cfg.asset, "only USDC is supported");
+        require!(p.asset == cfg.asset, "asset does not match the configured chain token");
         require!(!self.signing.contains_key(&proposal_id), "a signature was already requested for this proposal");
         require!(gas_limit > 0 && gas_limit <= MAX_GAS_LIMIT, "gas limit out of range");
         require!(max_fee_per_gas.0 > 0 && max_fee_per_gas.0 <= MAX_FEE_PER_GAS, "max fee out of range");

@@ -46,7 +46,7 @@ export function Hero() {
           </p>
           <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-5 font-mono text-[10px] uppercase tracking-[0.1em] text-mute dark:border-dark-border dark:text-dark-mute">
             <span className="inline-flex items-center gap-2"><ChainLogo chain="near" size={16} />Native payments</span>
-            <span className="inline-flex items-center gap-2"><ChainLogo chain="base" size={16} /><ChainLogo chain="robinhood" size={16} className="-ml-1" /><ChainLogo chain="usdc" size={16} className="-ml-1" />Via Chain Signatures</span>
+            <span className="inline-flex items-center gap-2"><ChainLogo chain="base" size={16} /><ChainLogo chain="robinhood" size={16} className="-ml-1" />Via Chain Signatures</span>
             <span className="inline-flex items-center gap-2"><ChainLogo chain="solana" size={16} />Planned</span>
           </div>
         </div>
