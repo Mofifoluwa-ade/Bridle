@@ -20,7 +20,13 @@ import type { Chain } from "@/lib/types";
 function RecipientRow({ chain, address }: { chain: Chain; address: string }) {
   const [copied, setCopied] = useState(false);
   const href =
-    chain === "Base" ? `https://sepolia.basescan.org/address/${address}` : chain === "Near" ? `${CONFIG.explorer}/address/${address}` : null;
+    chain === "Base"
+      ? `https://sepolia.basescan.org/address/${address}`
+      : chain === "Robinhood"
+        ? `https://explorer.testnet.chain.robinhood.com/address/${address}`
+        : chain === "Near"
+          ? `${CONFIG.explorer}/address/${address}`
+          : null;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-xl border border-line bg-paper/50 px-3.5 py-3 dark:border-dark-border dark:bg-white/[0.03]">
       <ChainTag chain={chain} size={26} name={false} className="flex-none" />
@@ -101,11 +107,12 @@ function Body({ id }: { id: number }) {
   };
   const missing = (BigInt(mandate.bond) - BigInt(mandate.bond_posted)).toString();
 
-  const handleWithdrawBase = async (amount: string, recipient: string) => {
+  const handleWithdrawEvm = async (chain: "Base" | "Robinhood", amount: string, recipient: string) => {
     const raw = parseUnits(amount, 6);
-    if (!raw) throw new Error("Invalid USDC amount");
-    await act("wbase", "owner_withdraw_base", {
+    if (!raw) throw new Error(`Invalid ${chain === "Robinhood" ? "USDG" : "USDC"} amount`);
+    await act("wevm", "owner_withdraw_evm", {
       mandate_id: id,
+      chain,
       amount: raw.toString(),
       recipient,
     });
@@ -279,12 +286,12 @@ function Body({ id }: { id: number }) {
               })()}
             </Card>
           )}
-          {mandate.chains.includes("Base") && (
+          {(mandate.chains.includes("Base") || mandate.chains.includes("Robinhood")) && (
             <BaseAccountCard
               mandate={mandate}
               isOwner={isOwner}
-              onWithdrawBase={handleWithdrawBase}
-              withdrawing={busy === "wbase"}
+              onWithdrawEvm={handleWithdrawEvm}
+              withdrawing={busy === "wevm"}
             />
           )}
           <Card className="p-6">
