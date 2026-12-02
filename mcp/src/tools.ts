@@ -96,12 +96,13 @@ export async function listMandates(d: Deps, a: { account_id?: string }) {
 type PaymentArgs = { mandate_id: number; chain: Chain; asset?: string; amount: string; recipient: string };
 
 function normalise(a: PaymentArgs) {
-  const asset = (a.asset ?? (a.chain === "Near" ? "NEAR" : "USDC")).toUpperCase();
+  const defaultAsset = a.chain === "Near" ? "NEAR" : a.chain === "Robinhood" ? "USDG" : "USDC";
+  const asset = (a.asset ?? defaultAsset).toUpperCase();
   const dec = decimalsOf(asset);
   const amount = parseAmount(a.amount, dec);
   if (amount === null)
     throw new ToolError(`Amount "${a.amount}" is not valid. Use a plain decimal in ${asset}, such as ${asset === "NEAR" ? "1.5" : "18.50"} (up to ${dec} decimals).`);
-  const recipient = a.chain === "Base" ? a.recipient.trim().toLowerCase() : a.recipient.trim();
+  const recipient = a.chain === "Base" || a.chain === "Robinhood" ? a.recipient.trim().toLowerCase() : a.recipient.trim();
   return { amount, asset, recipient };
 }
 
@@ -203,6 +204,7 @@ export async function getSupportedNetworks(d: Deps) {
     control_plane: { network: "NEAR testnet", contract: d.cfg.contractId },
     supported_networks: [
       { chain: "Base", network: "Base Sepolia", chain_id: 84532, assets: ["USDC"], status: "supported", execution: "NEAR Chain Signatures with the Bridle executor" },
+      { chain: "Robinhood", network: "Robinhood Chain testnet", chain_id: 46630, assets: ["USDG"], status: "supported", execution: "NEAR Chain Signatures with the Bridle executor" },
       { chain: "Near", network: "NEAR testnet", assets: ["NEAR"], status: "supported", execution: "Native NEAR transfer from the mandate balance" },
     ],
     planned_networks: [{ chain: "Solana", status: "planned", note: "Signing and execution are not implemented; do not treat Solana proposals as payable." }],
