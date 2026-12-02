@@ -89,7 +89,7 @@ function Body() {
 
   const now = Date.now();
   const pay = paymentEvents(d.proposals);
-  const usdc = volumeEvents(d.proposals, "USDC");
+  const usdc = volumeEvents(d.proposals, "USD");
   const nearVol = volumeEvents(d.proposals, "NEAR");
   const rules = ruleEvents(d.mandates);
   const activeRules = d.mandates.filter((m) => m.state === "Active" && BigInt(m.expires_at) / 1_000_000n > BigInt(now)).length;
@@ -143,7 +143,7 @@ function Body() {
         />
         <StatCard
           title="Money moved"
-          sub="USDC sent, running total"
+          sub="Stablecoins (USDC/USDG) sent, running total"
           change={windowChange(usdc)}
           chart={
             <AreaChart
@@ -156,7 +156,7 @@ function Body() {
             />
           }
           stats={[
-            ["USDC since launch", money(sum(usdc))],
+            ["Stablecoins since launch", money(sum(usdc))],
             ["NEAR sent", `${sum(nearVol).toFixed(2)} Ⓝ`],
             ["Largest payment", money(usdc.reduce((m, x) => Math.max(m, x.v), 0))],
             ["Average payment", usdc.length ? money(sum(usdc) / usdc.length) : "$0"],

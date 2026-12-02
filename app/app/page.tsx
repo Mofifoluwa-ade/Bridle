@@ -113,8 +113,8 @@ export default function Dashboard() {
   const mineToDecide = displayProposals.filter(
     (p) => p.status === "Waiting" || p.status === "Flagged"
   );
-  // Dashboard totals are USDC only; a NEAR rule has its own unit.
-  const usdcMandates = activeMandates.filter((m) => unitOfMandate(m) === "USDC");
+  // Dashboard totals are dollar stablecoins (USDC/USDG, 6 decimals); a NEAR rule has its own unit.
+  const usdcMandates = activeMandates.filter((m) => unitOfMandate(m) !== "NEAR");
   const spent = usdcMandates.reduce(
     (a, m) => a + BigInt(m.spent_today || "0"),
     BigInt(0)

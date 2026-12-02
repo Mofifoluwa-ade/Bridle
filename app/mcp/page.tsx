@@ -153,7 +153,7 @@ export default function McpPage() {
             ))}
           </ul>
           <p className={`mt-5 max-w-[640px] ${body}`}>
-            Amounts are decimal USDC (<code className="font-mono text-[13px]">18.50</code>). The server converts to the contract&apos;s smallest unit.
+            Amounts are decimals in the rule&apos;s asset: USDC on Base, USDG on Robinhood (<code className="font-mono text-[13px]">18.50</code>). The server converts to the contract&apos;s smallest unit.
           </p>
         </section>
 

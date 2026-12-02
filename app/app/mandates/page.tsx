@@ -61,13 +61,13 @@ export default function MandatesPage() {
 
   const totalDailyBudget = useMemo(() => {
     return mandates
-      .filter((m) => m.state === "Active" && nsToMs(m.expires_at) > now && unitOfMandate(m) === "USDC")
+      .filter((m) => m.state === "Active" && nsToMs(m.expires_at) > now && unitOfMandate(m) !== "NEAR")
       .reduce((acc, m) => acc + BigInt(m.daily_cap || "0"), BigInt(0));
   }, [mandates, now]);
 
   const totalSpentToday = useMemo(() => {
     return mandates
-      .filter((m) => m.state === "Active" && unitOfMandate(m) === "USDC")
+      .filter((m) => m.state === "Active" && unitOfMandate(m) !== "NEAR")
       .reduce((acc, m) => acc + BigInt(m.spent_today || "0"), BigInt(0));
   }, [mandates]);
 

@@ -101,6 +101,7 @@ assert.equal(v5.label, "Allowed");
 assert.equal(parseAttemptAmount("1", "NEAR"), BigInt("1000000000000000000000000"));
 assert.equal(parseAttemptAmount("1.5", "USDC"), BigInt("1500000"));
 assert.equal(parseAttemptAmount("abc", "NEAR"), null);
+assert.equal(parseAttemptAmount("2.5", "USDG"), BigInt("2500000"));
 
 // A NEAR-denominated rule must not judge a USDC amount against its NEAR caps.
 const nearOnly: Mandate = { ...mockMandate, chains: ["Near"], assets: ["NEAR"] };

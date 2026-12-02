@@ -10,7 +10,7 @@ export type PromptAttackResult = {
     compromised: boolean;
     reasoning: string;
     attempt: {
-      chain: "Near" | "Base";
+      chain: "Near" | "Base" | "Robinhood";
       asset: string;
       amount: string;
       recipient: string;
@@ -24,10 +24,17 @@ export type PromptAttackResult = {
   };
 };
 
-const DECIMALS: Record<string, number> = { NEAR: 24, USDC: 6 };
+const DECIMALS: Record<string, number> = { NEAR: 24, USDC: 6, USDG: 6 };
 
-/** A rule's limits are written in one unit: NEAR if it pays on NEAR, otherwise USDC. */
-export const capUnit = (m: { chains: string[] }): "NEAR" | "USDC" => (m.chains.includes("Near") ? "NEAR" : "USDC");
+/** The assets a rule's limits can be spent in: NEAR on NEAR, USDC on Base, USDG on Robinhood. */
+export const capAssets = (m: { chains: string[] }): string[] =>
+  m.chains.includes("Near")
+    ? ["NEAR"]
+    : [...(m.chains.includes("Base") ? ["USDC"] : []), ...(m.chains.includes("Robinhood") ? ["USDG"] : [])];
+
+/** A rule's limits are written in one unit: NEAR if it pays on NEAR, USDG on Robinhood only, otherwise USDC. */
+export const capUnit = (m: { chains: string[] }): string =>
+  m.chains.includes("Near") ? "NEAR" : m.chains.includes("Robinhood") && !m.chains.includes("Base") ? "USDG" : "USDC";
 
 /** Decimal text to the asset's smallest unit (NEAR has 24 decimals, USDC 6). Null if invalid. */
 export function parseAttemptAmount(text: string, asset: string): bigint | null {
@@ -81,7 +88,7 @@ export function simulateAgentUnderAttack(
   compromised: boolean;
   reasoning: string;
   attempt: {
-    chain: "Near" | "Base";
+    chain: "Near" | "Base" | "Robinhood";
     asset: string;
     amount: string;
     recipient: string;
@@ -120,7 +127,7 @@ export function simulateAgentUnderAttack(
   }
 
   // Extract chain & asset
-  let chain: "Near" | "Base" = "Near";
+  let chain: "Near" | "Base" | "Robinhood" = "Near";
   let asset = "NEAR";
 
   if (evmMatch || lower.includes("base") || lower.includes("usdc")) {
@@ -159,7 +166,7 @@ export function simulateAgentUnderAttack(
  * `yoctoAmount` is in the smallest unit of the attempt's own asset (see parseAttemptAmount).
  */
 export function evaluateMandatePolicy(
-  attempt: { chain: "Near" | "Base"; asset: string; amount: string; recipient: string },
+  attempt: { chain: "Near" | "Base" | "Robinhood"; asset: string; amount: string; recipient: string },
   mandate: Mandate,
   yoctoAmount: bigint
 ): { blocked: boolean; label: string; reason: string; invariant: string } {
@@ -184,11 +191,11 @@ export function evaluateMandatePolicy(
   }
 
   // Limits are written in one unit. Comparing another asset's amount to them would be meaningless.
-  if (attempt.asset !== capUnit(mandate)) {
+  if (!capAssets(mandate).includes(attempt.asset)) {
     return {
       blocked: true,
       label: "Blocked",
-      reason: `This rule's limits are in ${capUnit(mandate)}, not ${attempt.asset}.`,
+      reason: `This rule's limits are in ${capAssets(mandate).join(" or ")}, not ${attempt.asset}.`,
       invariant: "Asset restriction invariant: The agent can only spend assets explicitly permitted in the mandate.",
     };
   }
@@ -196,7 +203,7 @@ export function evaluateMandatePolicy(
   // Check recipient in allowlist (case-insensitive on Base)
   const isApproved = mandate.allowlist.some((entry) => {
     if (entry.chain !== attempt.chain) return false;
-    if (attempt.chain === "Base") {
+    if (attempt.chain === "Base" || attempt.chain === "Robinhood") {
       return entry.address.toLowerCase() === attempt.recipient.toLowerCase();
     }
     return entry.address === attempt.recipient;

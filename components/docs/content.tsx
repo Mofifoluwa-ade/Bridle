@@ -43,13 +43,13 @@ if (check.outcome !== "blocked") {
       },
       "chain": {
         "type": "string",
-        "enum": ["Base", "Near"],
+        "enum": ["Base", "Robinhood", "Near"],
         "description": "The destination blockchain network"
       },
       "asset": {
         "type": "string",
-        "enum": ["USDC"],
-        "description": "The currency to send (testnet USDC)"
+        "enum": ["USDC", "USDG", "NEAR"],
+        "description": "The currency to send: USDC on Base, USDG on Robinhood, NEAR on Near"
       },
       "amount": {
         "type": "string",
@@ -111,7 +111,7 @@ export async function proposePayment({
   agentAccountId: string;
   agentPrivateKey: string;
   mandateId: number;
-  chain: "Base" | "Near";
+  chain: "Base" | "Robinhood" | "Near";
   amountUsdc: number;
   recipient: string;
 }) {
@@ -162,7 +162,7 @@ export const bridlePaymentTool = new DynamicStructuredTool({
     "Sends a payment through Bridle. Safe to call: contract enforces spending limits and allowlists.",
   schema: z.object({
     mandate_id: z.number().describe("Your assigned rule ID"),
-    chain: z.enum(["Base", "Near"]).describe("Target chain"),
+    chain: z.enum(["Base", "Robinhood", "Near"]).describe("Target chain"),
     amount_usdc: z.number().describe("Dollar amount in USDC, e.g. 10.5"),
     recipient: z.string().describe("Approved destination address"),
   }),
@@ -1063,10 +1063,10 @@ function FaqPage() {
 
                 <div className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-2">
                   <h3 className="text-sm font-semibold text-ink dark:text-white">
-                    Why are payments settled in USDC instead of volatile tokens?
+                    Why are payments settled in stablecoins instead of volatile tokens?
                   </h3>
                   <p className="text-xs text-mute dark:text-dark-mute leading-relaxed">
-                    Stablecoins allow precise arithmetic in integer units without relying on volatile price oracles that could be manipulated. In future releases, multi-asset options will be introduced.
+                    Bridle pays in USDC on Base and USDG on Robinhood Chain (NEAR is also supported natively). Stablecoins allow precise arithmetic in integer units without relying on volatile price oracles that could be manipulated. In future releases, multi-asset options will be introduced.
                   </p>
                 </div>
 
@@ -1075,7 +1075,7 @@ function FaqPage() {
                     Which blockchains are supported?
                   </h3>
                   <p className="text-xs text-mute dark:text-dark-mute leading-relaxed">
-                    Bridle coordinates payments on NEAR Testnet and signs transactions for Base Sepolia (EVM) using NEAR Chain Signatures MPC. Solana is planned.
+                    Bridle coordinates payments on NEAR Testnet and signs transactions for Base Sepolia and Robinhood Chain testnet (EVM) using NEAR Chain Signatures MPC. Solana is planned.
                   </p>
                 </div>
               </div>

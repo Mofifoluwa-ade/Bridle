@@ -50,7 +50,7 @@ const STEP_GUIDES = [
   ],
   [
     {
-      title: "Per-payment cap (USDC)",
+      title: "Per-payment cap",
       description: (
         <p>
           The absolute maximum amount for any single transaction. Requests exceeding this amount are rejected immediately on-chain.
@@ -58,7 +58,7 @@ const STEP_GUIDES = [
       ),
     },
     {
-      title: "Daily rolling cap (USDC)",
+      title: "Daily rolling cap",
       description: (
         <p>
           Cumulative spending ceiling within a 24-hour sliding window. Resets automatically every 24 hours.

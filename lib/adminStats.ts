@@ -42,9 +42,10 @@ export const paymentEvents = (ps: Proposal[]) => ps.map((p) => ({ ts: ms(p.creat
 export const ruleEvents = (ms_: Mandate[]) => ms_.map((m) => ({ ts: ms(m.created_at), v: 1 }));
 
 /** Money that actually left, by asset. Only payments that reached Executed count. */
-export const volumeEvents = (ps: Proposal[], unit: "USDC" | "NEAR") =>
+/** "USD" covers every 6-decimal dollar stablecoin (USDC, USDG). */
+export const volumeEvents = (ps: Proposal[], unit: "USD" | "NEAR") =>
   ps
-    .filter((p) => p.status === "Executed" && unitOfAsset(p.asset) === unit)
+    .filter((p) => p.status === "Executed" && (unitOfAsset(p.asset) === "NEAR") === (unit === "NEAR"))
     .map((p) => ({
       ts: ms(p.created_at),
       v: unit === "NEAR" ? yoctoToNearNumber(p.amount) : Number(formatUnits(p.amount)),
