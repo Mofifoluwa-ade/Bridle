@@ -23,17 +23,19 @@ test("the demo cases", () => {
   assert.equal(rule(checkPayment(m, NOW_NS, { chain: "Solana", asset: "USDC", amount: 1_000_000n, recipient: SOL_OK })), "chain");
 });
 
-test("Robinhood is blocked until switched on in the contract", () => {
+test("Robinhood uses USDG and rejects USDC", () => {
   const m = mandate({
     chains: ["Base", "Robinhood"],
+    assets: ["USDC", "USDG"],
     allowlist: [{ chain: "Base", address: BASE_OK }, { chain: "Robinhood", address: BASE_OK }],
     spent_today: "0",
   });
-  const v = checkPayment(m, NOW_NS, { chain: "Robinhood", asset: "USDC", amount: 1_000_000n, recipient: BASE_OK });
-  assert.equal(v.outcome, "blocked");
-  if (v.outcome === "blocked") {
-    assert.equal(v.rule, "chain");
-    assert.equal(v.reason, "Robinhood Chain payments are not switched on yet");
+  assert.equal(checkPayment(m, NOW_NS, { chain: "Robinhood", asset: "USDG", amount: 1_000_000n, recipient: BASE_OK }).outcome, "ready");
+  const bad = checkPayment(m, NOW_NS, { chain: "Robinhood", asset: "USDC", amount: 1_000_000n, recipient: BASE_OK });
+  assert.equal(bad.outcome, "blocked");
+  if (bad.outcome === "blocked") {
+    assert.equal(bad.rule, "asset");
+    assert.equal(bad.reason, "Robinhood payments support USDG only");
   }
 });
 

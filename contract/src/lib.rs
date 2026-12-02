@@ -46,10 +46,9 @@ const BASE_CHAIN_ID: u64 = 84_532;
 const BASE_USDC: &str = "0x036cbd53842c5426634e7929541ec2318f3dcf7e";
 /// Robinhood Chain testnet.
 const ROBINHOOD_CHAIN_ID: u64 = 46_630;
-/// The test USDC Bridle deploys on Robinhood Chain testnet. Fixed in code, never changeable at
-/// runtime, so nobody can redirect payments to another token. The zero address means "not
-/// deployed yet": Robinhood payments stay blocked until the real address is compiled in.
-const ROBINHOOD_TOKEN: &str = "0x0000000000000000000000000000000000000000";
+/// Canonical Paxos Global Dollar (USDG, 6 decimals) on Robinhood Chain testnet. Fixed in code,
+/// never changeable at runtime, so nobody can redirect payments to another token.
+const ROBINHOOD_TOKEN: &str = "0x7E955252E15c84f5768B83c41a71F9eba181802F";
 
 /// An EVM chain the contract can build and sign a payment for.
 #[derive(Clone, Copy)]
@@ -64,7 +63,7 @@ fn evm_chain(chain: Chain) -> Option<EvmChain> {
     match chain {
         Chain::Base => Some(EvmChain { chain_id: BASE_CHAIN_ID, token: BASE_USDC, asset: "USDC" }),
         Chain::Robinhood if ROBINHOOD_TOKEN != "0x0000000000000000000000000000000000000000" => {
-            Some(EvmChain { chain_id: ROBINHOOD_CHAIN_ID, token: ROBINHOOD_TOKEN, asset: "USDC" })
+            Some(EvmChain { chain_id: ROBINHOOD_CHAIN_ID, token: ROBINHOOD_TOKEN, asset: "USDG" })
         }
         _ => None,
     }

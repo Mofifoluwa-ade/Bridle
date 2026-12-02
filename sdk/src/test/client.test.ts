@@ -59,17 +59,21 @@ test("check() blocks, holds for review, or clears, and writes nothing", async ()
   assert.equal(upper.outcome, "ready");
 });
 
-test("check() blocks Robinhood payments until Robinhood is switched on in the contract", async () => {
+test("check() validates Robinhood payments with USDG and rejects USDC", async () => {
   const m = mandate({
     chains: ["Base", "Robinhood"],
+    assets: ["USDC", "USDG"],
     allowlist: [{ chain: "Base", address: BASE_OK }, { chain: "Robinhood", address: BASE_OK }],
   });
   const b = new Bridle({ contract: "bridle.testnet", fetch: chain({ mandates: { 1: m } }) });
-  const v = await b.check(1, { chain: "Robinhood", amount: "5", recipient: BASE_OK });
-  assert.equal(v.outcome, "blocked");
-  if (v.outcome === "blocked") {
-    assert.equal(v.rule, "chain");
-    assert.equal(v.reason, "Robinhood Chain payments are not switched on yet");
+  const ok = await b.check(1, { chain: "Robinhood", amount: "5", recipient: BASE_OK });
+  assert.equal(ok.outcome, "ready");
+
+  const bad = await b.check(1, { chain: "Robinhood", asset: "USDC", amount: "5", recipient: BASE_OK });
+  assert.equal(bad.outcome, "blocked");
+  if (bad.outcome === "blocked") {
+    assert.equal(bad.rule, "asset");
+    assert.equal(bad.reason, "Robinhood payments support USDG only");
   }
 });
 

@@ -1,4 +1,4 @@
-//! More than one EVM chain: the registry, and Robinhood Chain staying off until its token is set.
+//! More than one EVM chain: the registry and Robinhood Chain testnet (USDG).
 use super::*;
 
 fn two_chain_mandate() -> (Bridle, u64) {
@@ -8,7 +8,7 @@ fn two_chain_mandate() -> (Bridle, u64) {
     let m = c.create_mandate(
         acct("agent.testnet"),
         vec![Chain::Base, Chain::Robinhood],
-        vec!["usdc".into()],
+        vec!["usdc".into(), "usdg".into()],
         vec![
             Recipient { chain: Chain::Base, address: ADDR.into() },
             Recipient { chain: Chain::Robinhood, address: ADDR.into() },
@@ -21,7 +21,7 @@ fn two_chain_mandate() -> (Bridle, u64) {
 }
 
 #[test]
-fn registry_knows_base_and_keeps_robinhood_off_until_a_token_is_set() {
+fn registry_knows_base_and_robinhood() {
     let base = evm_chain(Chain::Base).unwrap();
     assert_eq!(base.chain_id, 84_532);
     assert_eq!(base.token, BASE_USDC);
@@ -29,15 +29,11 @@ fn registry_knows_base_and_keeps_robinhood_off_until_a_token_is_set() {
     assert!(evm_chain(Chain::Near).is_none());
     assert!(evm_chain(Chain::Solana).is_none());
     assert!(is_evm(Chain::Robinhood) && !is_evm(Chain::Near));
-    assert_eq!(ROBINHOOD_CHAIN_ID, 46_630);
-    // While the placeholder token is in place, the chain is off.
-    if ROBINHOOD_TOKEN == "0x0000000000000000000000000000000000000000" {
-        assert!(evm_chain(Chain::Robinhood).is_none());
-    } else {
-        let rh = evm_chain(Chain::Robinhood).unwrap();
-        assert_eq!(rh.chain_id, 46_630);
-        assert!(evm::parse_address(rh.token).is_some());
-    }
+    let rh = evm_chain(Chain::Robinhood).unwrap();
+    assert_eq!(rh.chain_id, 46_630);
+    assert_eq!(rh.token, ROBINHOOD_TOKEN);
+    assert_eq!(rh.asset, "USDG");
+    assert!(evm::parse_address(rh.token).is_some());
 }
 
 #[test]
@@ -74,15 +70,16 @@ fn a_robinhood_recipient_must_be_an_evm_address() {
 }
 
 #[test]
-fn robinhood_payments_are_rejected_with_a_clear_reason_until_switched_on() {
-    if evm_chain(Chain::Robinhood).is_some() {
-        return; // the token is set; the "off" behaviour no longer applies
-    }
+fn robinhood_payments_use_usdg_and_reject_usdc() {
     let (mut c, id) = two_chain_mandate();
     ctx("agent.testnet", 0, T0);
-    let p = c.propose_payment(id, Chain::Robinhood, "USDC".into(), U128(5_000_000), ADDR.into());
-    assert_eq!(p.status, ProposalStatus::Rejected);
-    assert_eq!(p.reason.as_deref(), Some("Robinhood Chain payments are not switched on yet"));
+    let bad = c.propose_payment(id, Chain::Robinhood, "USDC".into(), U128(5_000_000), ADDR.into());
+    assert_eq!(bad.status, ProposalStatus::Rejected);
+    assert_eq!(bad.reason.as_deref(), Some("Robinhood payments support USDG only"));
+
+    let ok = c.propose_payment(id, Chain::Robinhood, "USDG".into(), U128(5_000_000), ADDR.into());
+    assert_eq!(ok.status, ProposalStatus::Ready);
+
     // Base is unaffected on the same rule.
     let b = c.propose_payment(id, Chain::Base, "USDC".into(), U128(5_000_000), ADDR.into());
     assert_eq!(b.status, ProposalStatus::Ready);
@@ -97,22 +94,16 @@ fn an_asset_outside_the_rule_is_rejected() {
 }
 
 #[test]
-fn owner_withdraw_on_base_still_works_through_the_generic_call() {
+fn owner_withdraw_on_base_and_robinhood_work_through_the_generic_call() {
     let (mut c, id) = two_chain_mandate();
     ctx("owner.testnet", 0, T0);
-    let p = c.owner_withdraw_evm(id, Chain::Base, U128(1_000_000), ADDR.into());
-    assert_eq!(p.chain, Chain::Base);
-    assert_eq!(p.asset, "USDC");
-    assert_eq!(p.status, ProposalStatus::Signing);
-}
+    let base = c.owner_withdraw_evm(id, Chain::Base, U128(1_000_000), ADDR.into());
+    assert_eq!(base.chain, Chain::Base);
+    assert_eq!(base.asset, "USDC");
+    assert_eq!(base.status, ProposalStatus::Signing);
 
-#[test]
-#[should_panic(expected = "this chain is not switched on")]
-fn owner_cannot_withdraw_on_a_chain_that_is_off() {
-    if evm_chain(Chain::Robinhood).is_some() {
-        panic!("this chain is not switched on"); // keeps the expectation when the token is set
-    }
-    let (mut c, id) = two_chain_mandate();
-    ctx("owner.testnet", 0, T0);
-    c.owner_withdraw_evm(id, Chain::Robinhood, U128(1_000_000), ADDR.into());
+    let rh = c.owner_withdraw_evm(id, Chain::Robinhood, U128(1_000_000), ADDR.into());
+    assert_eq!(rh.chain, Chain::Robinhood);
+    assert_eq!(rh.asset, "USDG");
+    assert_eq!(rh.status, ProposalStatus::Signing);
 }
