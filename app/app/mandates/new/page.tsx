@@ -35,7 +35,7 @@ const STEP_GUIDES = [
       title: "Enabled networks",
       description: (
         <p>
-          Select which blockchain networks (for now Base and NEAR) your agent can route USDC to. Any disabled chain is automatically blocked.
+          Select which blockchain networks (Base, Robinhood Chain, and NEAR) your agent can route payments to. Any disabled chain is automatically blocked.
         </p>
       ),
     },
@@ -178,9 +178,17 @@ function Form() {
     else if (a) setAgent((cur) => cur || a.account);
   }, [accountId, sp]);
   const [chains, setChains] = useState<Chain[]>(preNear ? ["Near"] : ["Base"]);
-  // A NEAR mandate is NEAR-only: its caps are in NEAR (24 decimals), not USDC (6).
+  // A NEAR mandate is NEAR-only: its caps are in NEAR (24 decimals), not USDC/USDG (6).
   const isNear = chains.includes("Near");
-  const unit: "USDC" | "NEAR" = isNear ? "NEAR" : "USDC";
+  const hasBase = chains.includes("Base");
+  const hasRobinhood = chains.includes("Robinhood");
+  const unit: "USDC" | "USDG" | "USD" | "NEAR" = isNear
+    ? "NEAR"
+    : hasRobinhood && !hasBase
+      ? "USDG"
+      : hasRobinhood && hasBase
+        ? "USD"
+        : "USDC";
   const dec = isNear ? 24 : 6;
   const [rows, setRows] = useState<Row[]>([preNear ? { chain: "Near", address: preNear.to } : { chain: "Base", address: "" }]);
   const [perTx, setPerTx] = useState(preNear ? preNear.amt : "25");
@@ -343,7 +351,12 @@ function Form() {
         args: {
           agent,
           chains,
-          assets: [unit],
+          assets: isNear
+            ? ["NEAR"]
+            : [
+                ...(chains.includes("Base") ? ["USDC"] : []),
+                ...(chains.includes("Robinhood") ? ["USDG"] : []),
+              ],
           allowlist: filledAddresses,
           per_tx_cap: v.p!.toString(),
           daily_cap: v.d!.toString(),
@@ -595,7 +608,7 @@ function Form() {
                       aria-label={`Recipient ${i + 1} address`}
                       className={`${monoInputCls} !mt-0 !h-12 !py-0 min-w-0 flex-1`}
                       value={r.address}
-                      placeholder={r.chain === "Base" ? "0x…" : r.chain === "Near" ? "friend.testnet" : "Solana address"}
+                      placeholder={r.chain === "Base" || r.chain === "Robinhood" ? "0x…" : r.chain === "Near" ? "friend.testnet" : "Solana address"}
                       onChange={(e) =>
                         setRows((old) =>
                           old.map((x, j) => (j === i ? { ...x, address: e.target.value.trim() } : x))

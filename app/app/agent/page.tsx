@@ -56,7 +56,7 @@ function Body() {
 
   const m = mine.find((x) => x.id === mid) ?? mine[0];
   const need = m ? BigInt(m.bond) - BigInt(m.bond_posted) : BigInt(0);
-  const unit = m ? unitOfMandate(m) : "USDC";
+  const unit = chain === "Near" ? "NEAR" : chain === "Robinhood" ? "USDG" : "USDC";
   const amt = parseUnits(amount, unitDecimals(unit));
   const addrOk = validAddress(chain, recipient);
   const canSend = Boolean(accountId && amt !== null && amt > BigInt(0) && addrOk && need <= BigInt(0));
@@ -75,7 +75,7 @@ function Body() {
   };
 
   const snippet = `near contract call-function as-transaction ${CONFIG.contractId || "bridle.testnet"} propose_payment \\
-  json-args '{"mandate_id":${m?.id ?? 1},"chain":"${chain}","asset":"${unit}","amount":"${amt ?? (unit === "NEAR" ? "1000000000000000000000000" : "15000000")}","recipient":"${recipient || (chain === "Base" ? "0x71C...b87" : chain === "Near" ? "friend.testnet" : "9Wz...4b8")}"}' \\
+  json-args '{"mandate_id":${m?.id ?? 1},"chain":"${chain}","asset":"${unit}","amount":"${amt ?? (unit === "NEAR" ? "1000000000000000000000000" : "15000000")}","recipient":"${recipient || (chain === "Base" || chain === "Robinhood" ? "0x71C...b87" : chain === "Near" ? "friend.testnet" : "9Wz...4b8")}"}' \\
   prepaid-gas '100 Tgas' attached-deposit '0 NEAR' \\
   sign-as ${accountId || "your-agent.testnet"} network-config testnet sign-with-keychain send`;
 
@@ -140,7 +140,7 @@ function Body() {
                 <ChainSelect options={(m?.chains ?? CHAINS).filter((c) => c !== "Solana")} value={chain} onChange={setChain} />
               </Field>
               <Field label="Recipient address" hint="Try entering an address not on your approved list to see it get blocked." error={recipient && !addrOk ? "Not a valid address for this chain" : null}>
-                <input className={`${monoInputCls} !h-12 !py-0`} value={recipient} onChange={(e) => setRecipient(e.target.value.trim())} spellCheck={false} placeholder={chain === "Base" ? "0x71C...b87" : chain === "Near" ? "friend.testnet" : "9Wz...4b8"} list="allow" />
+                <input className={`${monoInputCls} !h-12 !py-0`} value={recipient} onChange={(e) => setRecipient(e.target.value.trim())} spellCheck={false} placeholder={chain === "Base" || chain === "Robinhood" ? "0x71C...b87" : chain === "Near" ? "friend.testnet" : "9Wz...4b8"} list="allow" />
                 <datalist id="allow">{m ? m.allowlist.filter((r) => r.chain === chain).map((r) => <option key={r.address} value={r.address} />) : null}</datalist>
               </Field>
             </div>
@@ -177,8 +177,8 @@ function Body() {
             <Label>Tool for AI models</Label>
             <p className="mt-2 text-xs sm:text-[14px] leading-relaxed text-mute">Give your AI agent this simple tool. Bridle handles the security and limits automatically, so your agent never has access to private keys or direct funds.</p>
             <pre className="mt-3 overflow-x-auto font-mono text-[11.5px] sm:text-[12px] leading-relaxed text-ink dark:text-white p-3.5 rounded-xl bg-paper dark:bg-dark-bg border border-line dark:border-dark-border max-w-full">{`propose_payment(
-  chain: "Base" | "Solana" | "Near",
-  asset: "USDC" | "NEAR",
+  chain: "Base" | "Robinhood" | "Solana" | "Near",
+  asset: "USDC" | "USDG" | "NEAR",
   amount: string,   // testnet amount
   recipient: string
 )`}</pre>

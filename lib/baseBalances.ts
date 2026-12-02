@@ -1,5 +1,14 @@
 import { CONFIG } from "./config";
 
+export type EvmChain = "Base" | "Robinhood";
+
+export type EvmBalances = {
+  eth: string;
+  token: string;
+  rawEth: bigint;
+  rawToken: bigint;
+};
+
 export type BaseBalances = {
   eth: string;
   usdc: string;
@@ -7,9 +16,14 @@ export type BaseBalances = {
   rawUsdc: bigint;
 };
 
-/** Query Base Sepolia RPC for live ETH and USDC balances */
-export async function fetchBaseBalances(address: `0x${string}`): Promise<BaseBalances> {
-  const rpc = CONFIG.baseRpc;
+const EVM_CHAIN_CONFIG: Record<EvmChain, { rpc: string; token: `0x${string}`; label: string }> = {
+  Base: { rpc: CONFIG.baseRpc, token: CONFIG.baseUsdc, label: "Base" },
+  Robinhood: { rpc: CONFIG.robinhoodRpc, token: CONFIG.robinhoodUsdg, label: "Robinhood" },
+};
+
+/** Query an EVM testnet RPC for live native ETH and stablecoin (USDC/USDG) balances. */
+export async function fetchEvmBalances(chain: EvmChain, address: `0x${string}`): Promise<EvmBalances> {
+  const { rpc, token, label } = EVM_CHAIN_CONFIG[chain];
   const cleanAddr = address.toLowerCase().replace(/^0x/, "");
 
   const getBalReq = {
@@ -24,7 +38,7 @@ export async function fetchBaseBalances(address: `0x${string}`): Promise<BaseBal
     jsonrpc: "2.0",
     id: 2,
     method: "eth_call",
-    params: [{ to: CONFIG.baseUsdc, data }, "latest"],
+    params: [{ to: token, data }, "latest"],
   };
 
   const res = await fetch(rpc, {
@@ -34,22 +48,29 @@ export async function fetchBaseBalances(address: `0x${string}`): Promise<BaseBal
     signal: AbortSignal.timeout(8000),
   });
 
-  if (!res.ok) throw new Error(`Base RPC returned ${res.status}`);
+  if (!res.ok) throw new Error(`${label} RPC returned ${res.status}`);
   const results = await res.json();
   const ethHex = results.find((r: { id: number; result?: string }) => r.id === 1)?.result ?? "0x0";
-  const usdcHex = results.find((r: { id: number; result?: string }) => r.id === 2)?.result ?? "0x0";
+  const tokenHex = results.find((r: { id: number; result?: string }) => r.id === 2)?.result ?? "0x0";
 
   const rawEth = BigInt(ethHex);
-  const rawUsdc = BigInt(usdcHex);
-
-  const ethStr = (Number(rawEth) / 1e18).toFixed(4);
-  const usdcStr = (Number(rawUsdc) / 1e6).toFixed(2);
+  const rawToken = BigInt(tokenHex);
 
   return {
-    eth: ethStr,
-    usdc: usdcStr,
+    eth: (Number(rawEth) / 1e18).toFixed(4),
+    token: (Number(rawToken) / 1e6).toFixed(2),
     rawEth,
-    rawUsdc,
+    rawToken,
   };
 }
 
+/** Query Base Sepolia RPC for live ETH and USDC balances. */
+export async function fetchBaseBalances(address: `0x${string}`): Promise<BaseBalances> {
+  const b = await fetchEvmBalances("Base", address);
+  return {
+    eth: b.eth,
+    usdc: b.token,
+    rawEth: b.rawEth,
+    rawUsdc: b.rawToken,
+  };
+}

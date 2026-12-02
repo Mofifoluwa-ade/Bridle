@@ -26,6 +26,7 @@ const stages: Stage[] = [
     title: "Auditing",
     state: "next",
     items: [
+      "Robinhood Chain testnet (USDG)",
       "Contract audit, done by the author in the open",
       "Findings and fixes published in the docs",
       "A separate executor account",

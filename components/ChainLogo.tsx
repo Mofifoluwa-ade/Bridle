@@ -1,7 +1,13 @@
 /* eslint-disable @next/next/no-img-element */
-export type Chain = "near" | "base" | "usdc" | "solana";
+export type Chain = "near" | "base" | "robinhood" | "usdc" | "solana";
 
-const names: Record<Chain, string> = { near: "NEAR", base: "Base", usdc: "USDC", solana: "Solana" };
+const names: Record<Chain, string> = {
+  near: "NEAR",
+  base: "Base",
+  robinhood: "Robinhood",
+  usdc: "USDC",
+  solana: "Solana",
+};
 
 /** A network or token logo. The files are the official marks from the open-source Web3Icons set (MIT). */
 export function ChainLogo({ chain, size = 18, label = true, className = "" }: { chain: Chain; size?: number; label?: boolean; className?: string }) {
