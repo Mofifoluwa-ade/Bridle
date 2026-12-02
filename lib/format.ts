@@ -22,14 +22,24 @@ export function formatUnits(v: string | bigint, decimals: number = ASSET.decimal
 
 export const usdc = (v: string | bigint) => `${formatUnits(v)} ${ASSET.symbol}`;
 
-export type Unit = "USDC" | "NEAR";
-export const unitOfAsset = (asset: string): Unit => (asset.toUpperCase() === "NEAR" ? "NEAR" : "USDC");
-/** A NEAR mandate is NEAR-only; everything else is USDC. */
-export const unitOfMandate = (m: { chains: string[] }): Unit => (m.chains.includes("Near") ? "NEAR" : "USDC");
+export type Unit = "USDC" | "USDG" | "NEAR";
+export const unitOfAsset = (asset: string): Unit => {
+  const upper = asset.toUpperCase();
+  if (upper === "NEAR") return "NEAR";
+  if (upper === "USDG") return "USDG";
+  return "USDC";
+};
+/** A NEAR mandate is NEAR-only; Robinhood-only is USDG; otherwise USDC. */
+export const unitOfMandate = (m: { chains: string[] }): Unit => {
+  if (m.chains.includes("Near")) return "NEAR";
+  if (m.chains.includes("Robinhood") && !m.chains.includes("Base")) return "USDG";
+  return "USDC";
+};
 export const unitDecimals = (u: Unit) => (u === "NEAR" ? 24 : 6);
 
-/** Show an amount in the mandate's asset: native NEAR has 24 decimals, USDC has 6. */
-export const money = (v: string | bigint, unit: Unit) => (unit === "NEAR" ? formatNear(v) : usdc(v));
+/** Show an amount in the mandate's asset: native NEAR has 24 decimals, USDC/USDG have 6. */
+export const money = (v: string | bigint, unit: Unit) =>
+  unit === "NEAR" ? formatNear(v) : `${formatUnits(v)} ${unit}`;
 export const amountOf = (p: { asset: string; amount: string | bigint }) => money(p.amount, unitOfAsset(p.asset));
 
 export function parseNear(text: string): bigint | null {
@@ -93,9 +103,9 @@ export function countdown(ms: number): string {
 }
 
 /** Light address checks. The contract stores the string as given, so catch typos here. */
-export function validAddress(chain: "Base" | "Solana" | "Near", a: string): boolean {
+export function validAddress(chain: "Base" | "Robinhood" | "Solana" | "Near", a: string): boolean {
   if (chain === "Near") return validNearAccount(a);
-  if (chain === "Base") return /^0x[0-9a-fA-F]{40}$/.test(a);
+  if (chain === "Base" || chain === "Robinhood") return /^0x[0-9a-fA-F]{40}$/.test(a);
   return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a);
 }
 

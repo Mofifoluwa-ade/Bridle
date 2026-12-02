@@ -4,8 +4,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChainLogo, type Chain as LogoKey } from "@/components/ChainLogo";
 import type { Chain } from "@/lib/types";
 
-const KEY: Record<Chain, LogoKey> = { Base: "base", Solana: "solana", Near: "near" };
-const LABEL: Record<Chain, string> = { Base: "Base", Solana: "Solana", Near: "NEAR" };
+const KEY: Record<Chain, LogoKey> = { Base: "base", Robinhood: "robinhood", Solana: "solana", Near: "near" };
+const LABEL: Record<Chain, string> = { Base: "Base", Robinhood: "Robinhood", Solana: "Solana", Near: "NEAR" };
 
 /** A network's logo with its name beside it. Pass `name={false}` for the logo alone. */
 export function ChainTag({ chain, size = 18, name = true, className = "", nameClassName = "" }: { chain: Chain; size?: number; name?: boolean; className?: string; nameClassName?: string }) {
