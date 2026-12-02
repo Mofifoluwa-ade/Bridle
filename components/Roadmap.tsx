@@ -16,7 +16,7 @@ const stages: Stage[] = [
     state: "live",
     items: [
       "Spending rules enforced by a NEAR contract",
-      "Native NEAR and USDC on Base Sepolia",
+      "Native NEAR, USDC on Base Sepolia, and USDG on Robinhood Chain",
       "Payment-request links and one-click Pay",
       "bridle-mcp for agents",
     ],
