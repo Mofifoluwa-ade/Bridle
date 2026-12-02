@@ -22,12 +22,20 @@ The rule has these parts today (see `sdk/src/types.ts`, `sdk/src/policy.ts`):
 
 The goal on EVM is the same promise: the agent proposes, the contract decides, the owner keeps the veto.
 
-## 2. What is different on EVM
+## 2. Two architectures, and how they differ
 
-- **No signing network needed.** The rule and the money live on the same chain, so there is no Chain Signatures step. A payment is an ordinary token transfer made by the contract.
-- **No function-call keys.** An EVM key can call anything. The agent key must therefore hold nothing of value (gas dust only), and the contract must be the only thing that can move funds.
-- **A different wallet and proof story.** The app today signs with a NEAR wallet and proves ownership with NEP-413. EVM needs wallet connection (wagmi or similar) and EIP-191 or SIWE (EIP-4361) proofs for things like the Telegram link.
-- **Events instead of view polling.** Proposals will be read from contract logs. The watcher bot and the alert job need a log reader per chain.
+Before adding more chains, keep these two designs distinct because they have different signing paths and different trust assumptions:
+
+1. **NEAR as the hub + Chain Signatures (current path, PR #75).**
+   - The NEAR contract holds the rule, daily counter, and hold queue.
+   - An agent holds a NEAR function-call key (`propose_payment` only).
+   - For EVM chains (Base, Robinhood Chain), the NEAR contract builds the unsigned EIP-1559 transfer and asks NEAR Chain Signatures (`v1.signer-prod`) to sign it. The derived `0x` address is the same on every EVM chain.
+   - **Trust assumption:** NEAR liveness, the MPC signing network, and the destination chain's RPC/sequencer.
+2. **Native EVM Policy Vault (later self-custody path, Section 5).**
+   - The rule and the funds live on the same EVM chain inside a Solidity vault contract, so **no signing network is needed** — a payment is an ordinary ERC-20 transfer made by the vault.
+   - **No function-call keys:** an EVM key can call anything, so the agent key must hold nothing of value (gas dust only), and the vault must be the only contract that moves funds.
+   - **Different wallet and proof story:** EVM needs wallet connection (`wagmi`) and EIP-191 or SIWE (EIP-4361) proofs for things like the Telegram link, plus log reading (`getLogs`) instead of NEAR view polling.
+   - **Trust assumption:** the EVM chain/sequencer and the vault contract itself (no NEAR or MPC dependency, but each chain has its own vault and daily cap).
 
 ## 3. Chain facts
 
