@@ -102,7 +102,7 @@ function normalise(a: PaymentArgs) {
   const amount = parseAmount(a.amount, dec);
   if (amount === null)
     throw new ToolError(`Amount "${a.amount}" is not valid. Use a plain decimal in ${asset}, such as ${asset === "NEAR" ? "1.5" : "18.50"} (up to ${dec} decimals).`);
-  const recipient = a.chain === "Base" ? a.recipient.trim().toLowerCase() : a.recipient.trim();
+  const recipient = a.chain === "Base" || a.chain === "Robinhood" ? a.recipient.trim().toLowerCase() : a.recipient.trim();
   return { amount, asset, recipient };
 }
 
