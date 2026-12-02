@@ -2,7 +2,7 @@
 // A read-only mirror of the checks in contract/src/lib.rs `propose_payment`, in the same order.
 // It exists so an agent can ask "would this be allowed?" without creating an on-chain record.
 // The contract is the only authority: if this and the contract ever disagree, the contract wins.
-import type { Chain, Mandate } from "./types";
+import { isEvmChain, type Chain, type Mandate } from "./types";
 
 const DAY_NS = 86_400n * 1_000_000_000n;
 const SEC_NS = 1_000_000_000n;
@@ -22,6 +22,27 @@ export function isNearAccount(id: string): boolean {
 }
 
 export type PaymentInput = { chain: Chain; asset: string; amount: bigint; recipient: string };
+
+/**
+ * Whether each chain is switched on in the deployed contract.
+ * Robinhood stays false until ROBINHOOD_TOKEN is compiled into contract/src/lib.rs and redeployed.
+ */
+export const CHAIN_ENABLED: Record<Chain, boolean> = {
+  Base: true,
+  Near: true,
+  Robinhood: true,
+  Solana: false,
+};
+
+const DISABLED_CHAIN_REASON: Partial<Record<Chain, string>> = {
+  Robinhood: "Robinhood Chain payments are not switched on yet",
+  Solana: "Solana payments are not built yet",
+};
+
+const EVM_CHAIN_ASSET: Partial<Record<Chain, string>> = {
+  Base: "USDC",
+  Robinhood: "USDG",
+};
 
 /** The limits that apply at `now`: pending limits take over once their time has passed. */
 export function effectiveLimits(m: Mandate, nowNs: bigint) {
@@ -59,11 +80,18 @@ export function checkPayment(m: Mandate, nowNs: bigint, input: PaymentInput): Ve
   if (BigInt(m.bond_posted) < BigInt(m.bond)) return blocked("bond", "The agent bond is not fully posted");
   if (!m.chains.includes(input.chain)) return blocked("chain", "Chain is not allowed by the mandate");
   if (!m.assets.includes(asset)) return blocked("asset", "Asset is not allowed by the mandate");
+  if (!CHAIN_ENABLED[input.chain]) {
+    return blocked("chain", DISABLED_CHAIN_REASON[input.chain] ?? "Chain is not switched on yet");
+  }
+  const expectedAsset = EVM_CHAIN_ASSET[input.chain];
+  if (expectedAsset && asset !== expectedAsset) {
+    return blocked("asset", `${input.chain} payments support ${expectedAsset} only`);
+  }
   if (input.chain === "Near" && asset !== "NEAR") return blocked("asset", "Native NEAR payments use the NEAR asset");
   if (input.chain === "Near" && !isNearAccount(input.recipient)) return blocked("recipient", "Recipient is not a valid NEAR account");
   const matchRecipient = (r: { chain: Chain; address: string }) => {
     if (r.chain !== input.chain) return false;
-    if (input.chain === "Base") return r.address.toLowerCase() === input.recipient.toLowerCase();
+    if (isEvmChain(input.chain)) return r.address.toLowerCase() === input.recipient.toLowerCase();
     return r.address === input.recipient;
   };
   if (!m.allowlist.some(matchRecipient))

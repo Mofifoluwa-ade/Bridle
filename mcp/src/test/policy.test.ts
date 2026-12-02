@@ -20,8 +20,23 @@ test("the demo cases", () => {
   const m = mandate();
   assert.equal(rule(checkPayment(m, NOW_NS, pay(240_000_000n, { recipient: "0x9999999999999999999999999999999999999999" }))), "recipient");
   assert.equal(rule(checkPayment(m, NOW_NS, pay(900_000_000n))), "per_tx_cap");
-  assert.equal(rule(checkPayment(m, NOW_NS, { chain: "Solana", asset: "USDC", amount: 240_000_000n, recipient: "NotOnTheList" })), "recipient");
-  assert.equal(rule(checkPayment(m, NOW_NS, { chain: "Solana", asset: "USDC", amount: 1_000_000n, recipient: SOL_OK })), "ready");
+  assert.equal(rule(checkPayment(m, NOW_NS, { chain: "Solana", asset: "USDC", amount: 1_000_000n, recipient: SOL_OK })), "chain");
+});
+
+test("Robinhood uses USDG and rejects USDC", () => {
+  const m = mandate({
+    chains: ["Base", "Robinhood"],
+    assets: ["USDC", "USDG"],
+    allowlist: [{ chain: "Base", address: BASE_OK }, { chain: "Robinhood", address: BASE_OK }],
+    spent_today: "0",
+  });
+  assert.equal(checkPayment(m, NOW_NS, { chain: "Robinhood", asset: "USDG", amount: 1_000_000n, recipient: BASE_OK }).outcome, "ready");
+  const bad = checkPayment(m, NOW_NS, { chain: "Robinhood", asset: "USDC", amount: 1_000_000n, recipient: BASE_OK });
+  assert.equal(bad.outcome, "blocked");
+  if (bad.outcome === "blocked") {
+    assert.equal(bad.rule, "asset");
+    assert.equal(bad.reason, "Robinhood payments support USDG only");
+  }
 });
 
 test("each rule, in the contract's order", () => {
