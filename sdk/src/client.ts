@@ -153,7 +153,8 @@ export class Bridle {
   }
 
   private normalise(req: PaymentRequest) {
-    const asset = (req.asset ?? (req.chain === "Near" ? "NEAR" : "USDC")).toUpperCase();
+    const defaultAsset = req.chain === "Near" ? "NEAR" : req.chain === "Robinhood" ? "USDG" : "USDC";
+    const asset = (req.asset ?? defaultAsset).toUpperCase();
     const dec = decimalsOf(asset);
     const amount = parseAmount(req.amount, dec);
     if (amount === null) {

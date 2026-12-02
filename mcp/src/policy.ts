@@ -29,13 +29,18 @@ export type PaymentInput = { chain: Chain; asset: string; amount: bigint; recipi
 export const CHAIN_ENABLED: Record<Chain, boolean> = {
   Base: true,
   Near: true,
-  Robinhood: false,
+  Robinhood: true,
   Solana: false,
 };
 
 const DISABLED_CHAIN_REASON: Partial<Record<Chain, string>> = {
   Robinhood: "Robinhood Chain payments are not switched on yet",
   Solana: "Solana payments are not built yet",
+};
+
+const EVM_CHAIN_ASSET: Partial<Record<Chain, string>> = {
+  Base: "USDC",
+  Robinhood: "USDG",
 };
 
 /** The limits that apply at `now`: pending limits take over once their time has passed. */
@@ -76,6 +81,10 @@ export function checkPayment(m: Mandate, nowNs: bigint, input: PaymentInput): Ve
   if (!m.assets.includes(asset)) return blocked("asset", "Asset is not allowed by the mandate");
   if (!CHAIN_ENABLED[input.chain]) {
     return blocked("chain", DISABLED_CHAIN_REASON[input.chain] ?? "Chain is not switched on yet");
+  }
+  const expectedAsset = EVM_CHAIN_ASSET[input.chain];
+  if (expectedAsset && asset !== expectedAsset) {
+    return blocked("asset", `${input.chain} payments support ${expectedAsset} only`);
   }
   if (input.chain === "Near" && asset !== "NEAR") return blocked("asset", "Native NEAR payments use the NEAR asset");
   if (input.chain === "Near" && !isNearAccount(input.recipient)) return blocked("recipient", "Recipient is not a valid NEAR account");
