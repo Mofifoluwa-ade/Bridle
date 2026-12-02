@@ -22,17 +22,20 @@ export function formatUnits(v: string | bigint, decimals: number = ASSET.decimal
 
 export const usdc = (v: string | bigint) => `${formatUnits(v)} ${ASSET.symbol}`;
 
-export type Unit = "USDC" | "USDG" | "NEAR";
+export type Unit = "USDC" | "USDG" | "USD" | "NEAR";
 export const unitOfAsset = (asset: string): Unit => {
   const upper = asset.toUpperCase();
   if (upper === "NEAR") return "NEAR";
   if (upper === "USDG") return "USDG";
   return "USDC";
 };
-/** A NEAR mandate is NEAR-only; Robinhood-only is USDG; otherwise USDC. */
+/** A NEAR mandate is NEAR-only; Robinhood-only is USDG; mixed Base+Robinhood is USD; otherwise USDC. */
 export const unitOfMandate = (m: { chains: string[] }): Unit => {
   if (m.chains.includes("Near")) return "NEAR";
-  if (m.chains.includes("Robinhood") && !m.chains.includes("Base")) return "USDG";
+  const hasBase = m.chains.includes("Base");
+  const hasRobinhood = m.chains.includes("Robinhood");
+  if (hasRobinhood && !hasBase) return "USDG";
+  if (hasRobinhood && hasBase) return "USD";
   return "USDC";
 };
 export const unitDecimals = (u: Unit) => (u === "NEAR" ? 24 : 6);

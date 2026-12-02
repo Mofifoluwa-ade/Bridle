@@ -180,11 +180,15 @@ function Form() {
   const [chains, setChains] = useState<Chain[]>(preNear ? ["Near"] : ["Base"]);
   // A NEAR mandate is NEAR-only: its caps are in NEAR (24 decimals), not USDC/USDG (6).
   const isNear = chains.includes("Near");
-  const unit: "USDC" | "USDG" | "NEAR" = isNear
+  const hasBase = chains.includes("Base");
+  const hasRobinhood = chains.includes("Robinhood");
+  const unit: "USDC" | "USDG" | "USD" | "NEAR" = isNear
     ? "NEAR"
-    : chains.includes("Robinhood") && !chains.includes("Base")
+    : hasRobinhood && !hasBase
       ? "USDG"
-      : "USDC";
+      : hasRobinhood && hasBase
+        ? "USD"
+        : "USDC";
   const dec = isNear ? 24 : 6;
   const [rows, setRows] = useState<Row[]>([preNear ? { chain: "Near", address: preNear.to } : { chain: "Base", address: "" }]);
   const [perTx, setPerTx] = useState(preNear ? preNear.amt : "25");
