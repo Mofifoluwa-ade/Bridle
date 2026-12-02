@@ -16,7 +16,7 @@ const stages: Stage[] = [
     state: "live",
     items: [
       "Spending rules enforced by a NEAR contract",
-      "Native NEAR, USDC on Base Sepolia, and USDG on Robinhood Chain",
+      "Native NEAR and USDC on Base Sepolia",
       "Payment-request links and one-click Pay",
       "bridle-mcp for agents",
     ],
@@ -26,6 +26,7 @@ const stages: Stage[] = [
     title: "Auditing",
     state: "next",
     items: [
+      "Robinhood Chain testnet (USDG)",
       "Contract audit, done by the author in the open",
       "Findings and fixes published in the docs",
       "A separate executor account",

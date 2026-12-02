@@ -150,3 +150,13 @@ test("waitFor() gives back the current state when time runs out", async () => {
   assert.equal(p.status, "Waiting");
   assert.equal(isFinal(p), false);
 });
+
+test("rule() reports USDG for Robinhood-only and USD for mixed Base+Robinhood mandates", async () => {
+  const rh = mandate({ id: 2, chains: ["Robinhood"], assets: ["USDG"] });
+  const mixed = mandate({ id: 3, chains: ["Base", "Robinhood"], assets: ["USDC", "USDG"] });
+  const b = new Bridle({ contract: "bridle.testnet", fetch: chain({ mandates: { 2: rh, 3: mixed } }) });
+  const rRh = await b.rule(2);
+  const rMixed = await b.rule(3);
+  assert.equal(rRh.unit, "USDG");
+  assert.equal(rMixed.unit, "USD");
+});

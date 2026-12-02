@@ -161,8 +161,8 @@ Notes:
 
 ## 10. Phases
 
-1. **Chain config** (PR #75). A per-chain table in the contract (chain id, token, asset), the executor broadcasting per chain, SDK and MCP treating Robinhood as an EVM chain, and Robinhood Chain testnet added but off until its token address is compiled in. Robinhood publishes no test USDC, so Bridle deploys a throwaway one (`contract/evm/TestUSDC.sol`).
-2. **Switch Robinhood testnet on.** Deploy the token, set it in the contract, redeploy, fund a mandate's address with a little ETH and test USDC, and pay end to end.
+1. **Chain config & USDG activation** (PR #75). A per-chain table in the contract (chain id, token, asset), the executor broadcasting per chain, and SDK and MCP treating Robinhood as an EVM chain using the official Robinhood Chain testnet USDG token (`0x7E955252E15c84f5768B83c41a71F9eba181802F`, 6 decimals). Source-code activation in the repo is distinct from live contract deployment: the contract must be rebuilt and redeployed to `bridle.testnet` before on-chain payments succeed.
+2. **Deploy & verify Robinhood testnet.** Rebuild and deploy the updated contract to `bridle.testnet`, fund a mandate's derived address with a little testnet ETH and USDG, and verify an end-to-end payment.
 3. **EVM owners.** EIP-712 owner signatures verified on NEAR, a nonce, replay protection, and a relayer for NEAR gas. Then MetaMask users never need a NEAR wallet.
 4. **App.** A chain selector, one `0x` address shown with balances per chain, and EVM wallet connection and the EIP-191 proof for Telegram.
 5. **Solana.** Ed25519 signing and a transfer builder, under the same rule and the same counter.

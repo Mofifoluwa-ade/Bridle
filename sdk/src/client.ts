@@ -22,7 +22,7 @@ export type PaymentRequest = {
   amount: string;
   /** Must match an approved recipient. */
   recipient: string;
-  /** Defaults to USDC on Base and NEAR on Near. */
+  /** Defaults to USDC on Base, USDG on Robinhood, and NEAR on Near. */
   asset?: string;
 };
 
@@ -32,7 +32,7 @@ export type RuleSummary = {
   owner: string;
   agent: string;
   chains: Chain[];
-  unit: "USDC" | "NEAR";
+  unit: "USDC" | "USDG" | "USD" | "NEAR";
   /** All amounts below are decimal strings in `unit`. */
   perPaymentCap: string;
   dailyCap: string;
@@ -63,7 +63,14 @@ function explain(e: unknown): string {
   return raw.length > 240 ? raw.slice(0, 240) + "…" : raw;
 }
 
-const unitOf = (m: Mandate): "USDC" | "NEAR" => (m.chains.includes("Near") ? "NEAR" : "USDC");
+const unitOf = (m: Mandate): "USDC" | "USDG" | "USD" | "NEAR" => {
+  if (m.chains.includes("Near")) return "NEAR";
+  const hasBase = m.chains.includes("Base");
+  const hasRobinhood = m.chains.includes("Robinhood");
+  if (hasRobinhood && !hasBase) return "USDG";
+  if (hasRobinhood && hasBase) return "USD";
+  return "USDC";
+};
 
 export class Bridle {
   readonly contract: string;
