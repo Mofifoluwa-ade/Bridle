@@ -243,29 +243,7 @@ function Body() {
           </ul>
         </Card>
 
-        <Card className="lg:col-span-3 p-5 sm:p-6">
-          <Label>Latest payments</Label>
-          <ul className="mt-3 divide-y divide-line dark:divide-dark-border">
-            {d.proposals.slice(0, 12).map((p) => (
-              <li key={p.id}>
-                <Link href={`/app/proposals/${p.id}`} className="flex items-center justify-between gap-3 py-3 hover:opacity-80">
-                  <span className="min-w-0">
-                    <span className="block text-[14.5px] font-medium text-ink dark:text-white">
-                      {amountOf(p)} · Rule #{p.mandate_id}
-                    </span>
-                    <span className="block truncate font-mono text-[12px] text-mute dark:text-dark-mute">
-                      {p.chain} · {shortAddr(p.recipient, 10, 6)} · {timeAgo(proposalMs(p), now)}
-                    </span>
-                  </span>
-                  <span className="flex-none">
-                    <StatusPill status={p.status} />
-                  </span>
-                </Link>
-              </li>
-            ))}
-            {d.proposals.length === 0 && <li className="py-3 text-[14px] text-mute dark:text-dark-mute">No payments yet.</li>}
-          </ul>
-        </Card>
+        <LatestPayments proposals={d.proposals} now={now} />
       </div>
 
       <Visitors />
@@ -354,6 +332,55 @@ const seriesFor = (rows: DailyRow[], event: VisitEvent, days: number): DayPoint[
 };
 
 const totalOf = (s: DayPoint[]) => s.reduce((a, x) => a + x.v, 0);
+
+const PAGE = 15;
+
+/** Newest first. Scrolls inside the card and loads more on demand, so it stays tidy as payments pile up. */
+function LatestPayments({ proposals, now }: { proposals: Proposal[]; now: number }) {
+  const [shown, setShown] = useState(PAGE);
+  const rows = proposals.slice(0, shown);
+  return (
+    <Card className="lg:col-span-3 p-5 sm:p-6">
+      <div className="flex items-baseline justify-between gap-3">
+        <Label>Latest payments</Label>
+        {proposals.length > 0 && (
+          <span className="font-mono text-[12px] text-mute dark:text-dark-mute">
+            {rows.length} of {proposals.length}
+          </span>
+        )}
+      </div>
+      <ul className="mt-3 max-h-[560px] divide-y divide-line overflow-y-auto overscroll-contain pr-1 dark:divide-dark-border">
+        {rows.map((p) => (
+          <li key={p.id}>
+            <Link href={`/app/proposals/${p.id}`} className="flex items-center justify-between gap-3 py-3 hover:opacity-80">
+              <span className="min-w-0">
+                <span className="block text-[14.5px] font-medium text-ink dark:text-white">
+                  {amountOf(p)} · Rule #{p.mandate_id}
+                </span>
+                <span className="block truncate font-mono text-[12px] text-mute dark:text-dark-mute">
+                  {p.chain} · {shortAddr(p.recipient, 10, 6)} · {timeAgo(proposalMs(p), now)}
+                </span>
+              </span>
+              <span className="flex-none">
+                <StatusPill status={p.status} />
+              </span>
+            </Link>
+          </li>
+        ))}
+        {proposals.length === 0 && <li className="py-3 text-[14px] text-mute dark:text-dark-mute">No payments yet.</li>}
+      </ul>
+      {shown < proposals.length && (
+        <button
+          type="button"
+          onClick={() => setShown((n) => n + PAGE)}
+          className="mt-3 h-11 w-full rounded-xl border border-line text-[14px] font-semibold text-ink hover:bg-paper dark:border-dark-border dark:text-white dark:hover:bg-dark-card-hover"
+        >
+          Show {Math.min(PAGE, proposals.length - shown)} more
+        </button>
+      )}
+    </Card>
+  );
+}
 
 function Visitors() {
   const [token, setToken] = useState("");

@@ -17,6 +17,7 @@ export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; pr
   const [data, setData] = useState<Summary | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [shown, setShown] = useState(10);
 
   const load = useCallback(async (t: string) => {
     setBusy(true);
@@ -155,8 +156,8 @@ export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; pr
           {data.recent.length === 0 ? (
             <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">No wallets recorded yet.</p>
           ) : (
-            <ul className="mt-3 divide-y divide-line dark:divide-dark-border">
-              {data.recent.slice(0, 10).map((r) => (
+            <ul className="mt-3 max-h-[420px] divide-y divide-line overflow-y-auto overscroll-contain pr-1 dark:divide-dark-border">
+              {data.recent.slice(0, shown).map((r) => (
                 <li key={r.account} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2.5">
                   <span className="font-mono text-[13px] text-ink dark:text-white" title={r.account}>
                     {shortAddr(r.account, 14, 8)}
@@ -167,6 +168,15 @@ export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; pr
                 </li>
               ))}
             </ul>
+          )}
+          {shown < data.recent.length && (
+            <button
+              type="button"
+              onClick={() => setShown((n) => n + 10)}
+              className="mt-3 h-11 w-full rounded-xl border border-line text-[14px] font-semibold text-ink hover:bg-paper dark:border-dark-border dark:text-white dark:hover:bg-dark-card-hover"
+            >
+              Show more
+            </button>
           )}
         </Card>
       </div>
