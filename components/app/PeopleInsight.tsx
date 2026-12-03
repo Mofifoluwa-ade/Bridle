@@ -1,0 +1,175 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { AreaChart, ChartNote, Funnel } from "@/components/app/charts";
+import { Card, Label } from "@/components/app/ui";
+import { shortAddr, timeAgo } from "@/lib/format";
+import { insightFunnel, rulesByOwner } from "@/lib/insight/funnel";
+import type { Summary } from "@/lib/insight/shared";
+import type { Mandate, Proposal } from "@/lib/types";
+
+const DAYS = 30;
+const PASS_KEY = "bridle_admin_pass";
+
+/** Who connects, where they came from, and how far they get. Only covers visitors who allowed insight. */
+export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; proposals: Proposal[] }) {
+  const [token, setToken] = useState("");
+  const [data, setData] = useState<Summary | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async (t: string) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch("/api/insight/stats", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: t, days: DAYS }) });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error ?? `Request failed (${res.status})`);
+      setData(j as Summary);
+      try {
+        localStorage.setItem(PASS_KEY, t);
+      } catch {}
+    } catch (e) {
+      setData(null);
+      setErr(e instanceof Error ? e.message : "Could not load");
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(PASS_KEY);
+      if (saved) {
+        setToken(saved);
+        void load(saved);
+      }
+    } catch {}
+  }, [load]);
+
+  if (!data) {
+    return (
+      <Card className="p-5 sm:p-6">
+        <Label>People</Label>
+        <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">
+          Who connects, where they came from and how far they get. Only visitors who tapped Allow are included. Enter your owner passphrase to view it.
+        </p>
+        <form
+          className="mt-4 flex flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (token) void load(token);
+          }}
+        >
+          <input
+            type="password"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            placeholder="Owner passphrase"
+            aria-label="Owner passphrase for people"
+            className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-3.5 text-[15px] text-ink focus:border-ink focus:outline-none dark:border-dark-border dark:bg-dark-card dark:text-white"
+          />
+          <button type="submit" disabled={!token || busy} className="h-11 rounded-xl bg-ink px-5 text-[14px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-ink">
+            {busy ? "Checking…" : "Show people"}
+          </button>
+        </form>
+        {err && <p className="mt-2 text-[13px] text-bad">{err}</p>}
+      </Card>
+    );
+  }
+
+  const steps = insightFunnel(data, mandates, proposals);
+  const rules = rulesByOwner(mandates);
+  const dayMs = (d: string) => new Date(`${d}T12:00:00`).getTime();
+  const people = data.daily.map((d) => ({ t: dayMs(d.day), v: d.people }));
+  const visitors = data.daily.map((d) => ({ t: dayMs(d.day), v: d.visitors }));
+  const tiles: [string, number][] = [
+    ["People connected", data.people],
+    [`New, last ${DAYS} days`, data.people_new],
+    ["Came back", data.returning],
+    ["Visitors who allowed", data.visitors],
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="p-5 sm:p-6 lg:col-span-2">
+          <Label>People</Label>
+          <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {tiles.map(([k, v]) => (
+              <div key={k}>
+                <div className="text-2xl font-semibold tracking-tight text-ink dark:text-white tabular-nums">{v}</div>
+                <div className="mt-0.5 text-[12px] text-mute dark:text-dark-mute">{k}</div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-6">
+            <AreaChart
+              height={170}
+              format={(v) => String(Math.round(v))}
+              series={[
+                { label: "New visitors", data: visitors, color: "text-ink dark:text-white", dot: "bg-ink dark:bg-white" },
+                { label: "New wallets", data: people, color: "text-accent dark:text-accent-dark", dot: "bg-accent dark:bg-accent-dark" },
+              ]}
+            />
+          </div>
+          <ChartNote>Only visitors who tapped Allow are counted here. Anonymous totals above count everyone.</ChartNote>
+        </Card>
+        <Card className="p-5 sm:p-6">
+          <Label>How far they get</Label>
+          <div className="mt-4">
+            <Funnel steps={steps} />
+          </div>
+          <p className="mt-4 text-[12px] text-mute dark:text-dark-mute">Rule and payment steps are read from the contract for the {data.recent.length} newest accounts.</p>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="p-5 sm:p-6">
+          <Label>Where they came from</Label>
+          {data.sources.length === 0 ? (
+            <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">Nothing yet. Tag links like <span className="font-mono">?ref=rh-flyer</span>.</p>
+          ) : (
+            <table className="mt-3 w-full text-[14px]">
+              <thead>
+                <tr className="text-left text-[12px] text-mute dark:text-dark-mute">
+                  <th className="py-1.5 font-medium">Source</th>
+                  <th className="py-1.5 text-right font-medium">Visitors</th>
+                  <th className="py-1.5 text-right font-medium">Wallets</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.sources.map((s) => (
+                  <tr key={s.source} className="border-t border-line dark:border-dark-border">
+                    <td className="py-2 font-mono text-[13px] text-ink dark:text-white">{s.source}</td>
+                    <td className="py-2 text-right tabular-nums">{s.visitors}</td>
+                    <td className="py-2 text-right tabular-nums">{s.people}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+        <Card className="p-5 sm:p-6">
+          <Label>Recent accounts</Label>
+          {data.recent.length === 0 ? (
+            <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">No wallets recorded yet.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-line dark:divide-dark-border">
+              {data.recent.slice(0, 10).map((r) => (
+                <li key={r.account} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2.5">
+                  <span className="font-mono text-[13px] text-ink dark:text-white" title={r.account}>
+                    {shortAddr(r.account, 14, 8)}
+                  </span>
+                  <span className="text-[12px] text-mute dark:text-dark-mute">
+                    {r.source} · {rules.get(r.account) ?? 0} rules · seen {timeAgo(Date.parse(r.last_seen))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Instrument_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Track } from "@/components/Track";
+import { InsightBanner } from "@/components/InsightBanner";
 import { Analytics } from "@vercel/analytics/next";
 
 const sans = Instrument_Sans({
@@ -76,6 +77,7 @@ export default function RootLayout({
       <body>
         {children}
         <Track />
+        <InsightBanner />
         <Analytics />
       </body>
     </html>

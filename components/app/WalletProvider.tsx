@@ -1,6 +1,7 @@
 "use client";
 
 import { track } from "@/lib/track";
+import { insightAccount, onConsentChange } from "@/lib/insight/client";
 import { NearConnector } from "@hot-labs/near-connect";
 import { actionCreators } from "@near-js/transactions";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -54,6 +55,15 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const connectingRef = useRef(false);
 
+  // Visitor insight: only does anything once the visitor allowed it (see InsightBanner).
+  // A restored session refreshes "last seen"; a fresh sign-in is reported by the handler below.
+  useEffect(() => {
+    if (!accountId) return;
+    const run = () => insightAccount(accountId, false);
+    run();
+    return onConsentChange(run);
+  }, [accountId]);
+
   useEffect(() => {
     let cancelled = false;
     const near = new NearConnector({
@@ -69,6 +79,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     near.on("wallet:signIn", ({ accounts }) => {
       settledByUser = true;
       track("wallet_connect");
+      if (accounts[0]?.accountId) insightAccount(accounts[0].accountId, true);
       if (!cancelled) setAccountId(accounts[0]?.accountId ?? null);
     });
     near.on("wallet:signOut", () => {
