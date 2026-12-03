@@ -3,17 +3,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { AreaChart, ChartNote, Funnel } from "@/components/app/charts";
 import { Card, Label } from "@/components/app/ui";
+import { watchPass } from "@/lib/adminPass";
 import { shortAddr, timeAgo } from "@/lib/format";
 import { insightFunnel, rulesByOwner } from "@/lib/insight/funnel";
 import type { Summary } from "@/lib/insight/shared";
 import type { Mandate, Proposal } from "@/lib/types";
 
 const DAYS = 30;
-const PASS_KEY = "bridle_admin_pass";
 
 /** Who connects, where they came from, and how far they get. Only covers visitors who allowed insight. */
 export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; proposals: Proposal[] }) {
-  const [token, setToken] = useState("");
   const [data, setData] = useState<Summary | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -26,9 +25,6 @@ export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; pr
       const j = await res.json();
       if (!res.ok) throw new Error(j.error ?? `Request failed (${res.status})`);
       setData(j as Summary);
-      try {
-        localStorage.setItem(PASS_KEY, t);
-      } catch {}
     } catch (e) {
       setData(null);
       setErr(e instanceof Error ? e.message : "Could not load");
@@ -37,42 +33,25 @@ export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; pr
     }
   }, []);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(PASS_KEY);
-      if (saved) {
-        setToken(saved);
-        void load(saved);
-      }
-    } catch {}
-  }, [load]);
+  useEffect(
+    () =>
+      watchPass((t) => {
+        if (t) void load(t);
+        else {
+          setData(null);
+          setErr(null);
+        }
+      }),
+    [load],
+  );
 
   if (!data) {
     return (
       <Card className="p-5 sm:p-6">
         <Label>People</Label>
         <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">
-          Who connects, where they came from and how far they get. Only visitors who tapped Allow are included. Enter your owner passphrase to view it.
+          Who connects, where they came from and how far they get. Only visitors who tapped Allow are included. Unlock with your owner passphrase above to view it.
         </p>
-        <form
-          className="mt-4 flex flex-wrap gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (token) void load(token);
-          }}
-        >
-          <input
-            type="password"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder="Owner passphrase"
-            aria-label="Owner passphrase for people"
-            className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-3.5 text-[15px] text-ink focus:border-ink focus:outline-none dark:border-dark-border dark:bg-dark-card dark:text-white"
-          />
-          <button type="submit" disabled={!token || busy} className="h-11 rounded-xl bg-ink px-5 text-[14px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-ink">
-            {busy ? "Checking…" : "Show people"}
-          </button>
-        </form>
         {err && <p className="mt-2 text-[13px] text-bad">{err}</p>}
       </Card>
     );
