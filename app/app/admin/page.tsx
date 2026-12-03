@@ -5,6 +5,8 @@ import { notFound } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AreaChart, ChartNote, Funnel, StackedBars } from "@/components/app/charts";
 import { Card, Empty, Label, PageHeader, Skeleton, StatusPill } from "@/components/app/ui";
+import { AdminUnlock } from "@/components/app/AdminUnlock";
+import { watchPass } from "@/lib/adminPass";
 import { PeopleInsight } from "@/components/app/PeopleInsight";
 import { useWallet } from "@/components/app/WalletProvider";
 import { usePoll } from "@/hooks/usePoll";
@@ -268,6 +270,7 @@ function Body() {
         </Card>
       </div>
 
+      <AdminUnlock />
       <Visitors />
 
       <PeopleInsight mandates={d.mandates} proposals={d.proposals} />
@@ -356,7 +359,6 @@ const seriesFor = (rows: DailyRow[], event: VisitEvent, days: number): DayPoint[
 const totalOf = (s: DayPoint[]) => s.reduce((a, x) => a + x.v, 0);
 
 function Visitors() {
-  const [token, setToken] = useState("");
   const [rows, setRows] = useState<DailyRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -366,9 +368,6 @@ function Visitors() {
     setErr(null);
     try {
       setRows(await fetchStats(t, 30));
-      try {
-        localStorage.setItem("bridle_admin_pass", t);
-      } catch {}
     } catch (e) {
       setRows(null);
       setErr(e instanceof Error ? e.message : "Could not load");
@@ -377,15 +376,17 @@ function Visitors() {
     }
   }, []);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("bridle_admin_pass");
-      if (saved) {
-        setToken(saved);
-        void load(saved);
-      }
-    } catch {}
-  }, [load]);
+  useEffect(
+    () =>
+      watchPass((t) => {
+        if (t) void load(t);
+        else {
+          setRows(null);
+          setErr(null);
+        }
+      }),
+    [load],
+  );
 
   if (!trackingConfigured) {
     return (
@@ -403,27 +404,8 @@ function Visitors() {
       <Card className="p-5 sm:p-6">
         <Label>Visitors</Label>
         <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">
-          Anonymous daily counts of visits, wallet connects and MCP calls. Enter your owner passphrase to view them.
+          Anonymous daily counts of visits, wallet connects and MCP calls. Unlock with your owner passphrase above to view them.
         </p>
-        <form
-          className="mt-4 flex flex-wrap gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (token) void load(token);
-          }}
-        >
-          <input
-            type="password"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder="Owner passphrase"
-            aria-label="Owner passphrase"
-            className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-3.5 text-[15px] text-ink focus:border-ink focus:outline-none dark:border-dark-border dark:bg-dark-card dark:text-white"
-          />
-          <button type="submit" disabled={!token || busy} className="h-11 rounded-xl bg-ink px-5 text-[14px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-ink">
-            {busy ? "Checking…" : "Show visitors"}
-          </button>
-        </form>
         {err && <p className="mt-2 text-[13px] text-bad">{err}</p>}
       </Card>
     );
