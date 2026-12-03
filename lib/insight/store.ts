@@ -37,12 +37,20 @@ export const pruneOld = () => rpc<number>("bridle_insight_prune", {});
 export const summary = (days: number) => rpc<Summary>("bridle_insight_summary", { p_days: days });
 
 /** The owner passphrase is checked inside the database by the existing counter function. A wrong one raises. */
-export async function passphraseOk(token: string): Promise<boolean> {
+/** "ok" | "wrong" | "error". A storage failure must not look like a wrong passphrase. */
+export async function passphraseCheck(token: string): Promise<"ok" | "wrong" | "error"> {
   try {
-    await rpc("bridle_stats", { p_token: token, p_days: 1 });
-    return true;
+    const res = await fetch(`${URL_()}/rest/v1/rpc/bridle_stats`, {
+      method: "POST",
+      headers: { apikey: KEY()!, authorization: `Bearer ${KEY()}`, "content-type": "application/json" },
+      body: JSON.stringify({ p_token: token, p_days: 1 }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.ok) return "ok";
+    const text = await res.text().catch(() => "");
+    return res.status === 400 && /unauthorized/i.test(text) ? "wrong" : "error";
   } catch {
-    return false;
+    return "error";
   }
 }
 
