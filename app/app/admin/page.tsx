@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AreaChart, ChartNote, Funnel, StackedBars } from "@/components/app/charts";
 import { Card, Empty, Label, PageHeader, Skeleton, StatusPill } from "@/components/app/ui";
+import { PeopleInsight } from "@/components/app/PeopleInsight";
 import { useWallet } from "@/components/app/WalletProvider";
 import { usePoll } from "@/hooks/usePoll";
 import {
@@ -268,6 +269,8 @@ function Body() {
       </div>
 
       <Visitors />
+
+      <PeopleInsight mandates={d.mandates} proposals={d.proposals} />
 
       <p className="text-xs text-mute dark:text-dark-mute">
         Refreshes every 30 seconds. Chain numbers come from public contract data. For stuck payments, run the executor (<span className="font-mono">npm run once</span> in <span className="font-mono">executor/</span>).
