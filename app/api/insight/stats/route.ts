@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { insightConfigured, passphraseOk, summary } from "@/lib/insight/store";
+import { insightConfigured, passphraseCheck, summary } from "@/lib/insight/store";
 import { clientIp, tooMany } from "@/lib/telegram/limit";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,9 @@ export async function POST(req: Request) {
   if (tooMany(clientIp(req), 10)) return NextResponse.json({ error: "Too many tries. Wait a minute." }, { status: 429 });
   const b = (await req.json().catch(() => null)) as { token?: unknown; days?: unknown } | null;
   if (!b || typeof b.token !== "string" || !b.token || b.token.length > 200) return NextResponse.json({ error: "Wrong passphrase" }, { status: 401 });
-  if (!(await passphraseOk(b.token))) return NextResponse.json({ error: "Wrong passphrase" }, { status: 401 });
+  const check = await passphraseCheck(b.token);
+  if (check === "error") return NextResponse.json({ error: "Could not check the passphrase. Try again shortly." }, { status: 502 });
+  if (check === "wrong") return NextResponse.json({ error: "Wrong passphrase" }, { status: 401 });
   const days = Math.min(90, Math.max(7, Number(b.days) || 30));
   try {
     return NextResponse.json(await summary(days), { headers: { "cache-control": "no-store" } });

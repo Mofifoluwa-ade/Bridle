@@ -138,3 +138,4 @@ grant execute on function public.bridle_insight_connect(text, text, boolean) to 
 grant execute on function public.bridle_insight_forget(text) to service_role;
 grant execute on function public.bridle_insight_prune() to service_role;
 grant execute on function public.bridle_insight_summary(integer) to service_role;
+grant execute on function public.bridle_stats(text, integer) to service_role;
