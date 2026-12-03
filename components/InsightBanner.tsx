@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { captureAttribution, getConsent, insightVisit, onConsentChange, setConsent } from "@/lib/insight/client";
+import { captureAttribution, getConsent, insightBlocked, insightVisit, onConsentChange, setConsent } from "@/lib/insight/client";
 
 /**
  * Asks once whether Bridle may remember this browser and the wallet account it connects.
@@ -12,13 +12,45 @@ import { captureAttribution, getConsent, insightVisit, onConsentChange, setConse
 export function InsightBanner() {
   const path = usePathname();
   const [undecided, setUndecided] = useState(false);
+  const [note, setNote] = useState(false);
 
   useEffect(() => {
     captureAttribution();
+    try {
+      setNote(insightBlocked() && !localStorage.getItem("bridle_insight_note"));
+    } catch {}
     setUndecided(getConsent() === null);
     insightVisit();
     return onConsentChange(() => setUndecided(getConsent() === null));
   }, []);
+
+  if (note && !path.startsWith("/api") && !path.startsWith("/app/admin")) {
+    return (
+      <section
+        aria-label="Visitor insight"
+        className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-xl rounded-2xl border border-line bg-white p-4 shadow-lg dark:border-dark-border dark:bg-dark-card sm:inset-x-auto sm:left-6"
+      >
+        <p className="text-[14px] leading-6 text-ink dark:text-white">
+          Your browser sends Do Not Track or Global Privacy Control, so we set no cookie and do not ask. Nothing about you is recorded.{" "}
+          <Link href="/privacy" className="underline underline-offset-2">
+            Details
+          </Link>
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            try {
+              localStorage.setItem("bridle_insight_note", "1");
+            } catch {}
+            setNote(false);
+          }}
+          className="mt-3 h-11 rounded-xl border border-line px-5 text-[14px] font-semibold text-ink hover:bg-paper dark:border-dark-border dark:text-white dark:hover:bg-dark-card-hover"
+        >
+          Got it
+        </button>
+      </section>
+    );
+  }
 
   if (!undecided || path.startsWith("/api") || path.startsWith("/app/admin")) return null;
 
