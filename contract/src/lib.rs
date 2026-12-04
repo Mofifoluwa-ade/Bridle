@@ -49,6 +49,10 @@ const MAX_GAS_LIMIT: u64 = 250_000;
 const MAX_FEE_PER_GAS: u128 = 200_000_000_000; // 200 gwei
 const SIGN_GAS: Gas = Gas::from_tgas(230);
 const CALLBACK_GAS: Gas = Gas::from_tgas(15);
+const LINKDROP_GAS: Gas = Gas::from_tgas(30);
+const LINKDROP_ACCOUNT: &str = "testnet";
+const LINKDROP_FEE: u128 = 1_000_000_000_000_000_000_000_000; // 1 NEAR
+const MAX_FEE_BPS: u16 = 500; // 5% hard ceiling
 
 #[near(serializers = [json, borsh])]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -235,6 +239,25 @@ pub struct Bridle {
     evm_owners: LookupMap<u64, String>,
     /// Replay-protection nonce per lowercase 0x... EVM owner address.
     evm_nonces: LookupMap<String, u64>,
+    /// Account receiving protocol fees (defaults to executor, configurable by contract owner).
+    treasury: AccountId,
+    /// Flat fee (yoctoNEAR) charged when creating a mandate. Defaults to 0.
+    mandate_fee_yocto: u128,
+    /// Flat fee (yoctoNEAR) charged by `create_linkdrop`. Defaults to 0.
+    claim_fee_yocto: u128,
+    /// Fee in basis points (max 500 = 5%) taken from native NEAR mandate payments. Defaults to 0.
+    native_fee_bps: u16,
+    /// Cumulative protocol fees collected in yoctoNEAR.
+    fees_collected: u128,
+}
+
+#[near(serializers = [json])]
+pub struct FeeConfig {
+    pub treasury: AccountId,
+    pub mandate_fee: U128,
+    pub claim_fee: U128,
+    pub native_fee_bps: u16,
+    pub fees_collected: U128,
 }
 
 /// State layout before the audit fixes. Used only by `migrate`.
@@ -267,7 +290,7 @@ impl Bridle {
     #[init]
     pub fn new(executor: AccountId) -> Self {
         Self {
-            executor,
+            executor: executor.clone(),
             next_mandate: 1,
             next_proposal: 1,
             mandates: IterableMap::new(Key::Mandates),
@@ -280,6 +303,11 @@ impl Bridle {
             burned: 0,
             evm_owners: LookupMap::new(Key::EvmOwners),
             evm_nonces: LookupMap::new(Key::EvmNonces),
+            treasury: executor,
+            mandate_fee_yocto: 0,
+            claim_fee_yocto: 0,
+            native_fee_bps: 0,
+            fees_collected: 0,
         }
     }
 
@@ -299,7 +327,7 @@ impl Bridle {
             }
         }
         Self {
-            executor: old.executor,
+            executor: old.executor.clone(),
             next_mandate: old.next_mandate,
             next_proposal: old.next_proposal,
             mandates: old.mandates,
@@ -312,7 +340,61 @@ impl Bridle {
             burned: 0,
             evm_owners: LookupMap::new(Key::EvmOwners),
             evm_nonces: LookupMap::new(Key::EvmNonces),
+            treasury: old.executor,
+            mandate_fee_yocto: 0,
+            claim_fee_yocto: 0,
+            native_fee_bps: 0,
+            fees_collected: 0,
         }
+    }
+
+    /// Configure protocol fees and treasury recipient. Contract account only.
+    #[private]
+    pub fn set_fees(
+        &mut self,
+        treasury: AccountId,
+        mandate_fee: U128,
+        claim_fee: U128,
+        native_fee_bps: u16,
+    ) {
+        require!(native_fee_bps <= MAX_FEE_BPS, "native fee bps exceeds 5% cap");
+        self.treasury = treasury;
+        self.mandate_fee_yocto = mandate_fee.0;
+        self.claim_fee_yocto = claim_fee.0;
+        self.native_fee_bps = native_fee_bps;
+        event(
+            "fees_updated",
+            format!(
+                "{{\"treasury\":\"{}\",\"mandate_fee\":\"{}\",\"claim_fee\":\"{}\",\"native_fee_bps\":{}}}",
+                self.treasury, self.mandate_fee_yocto, self.claim_fee_yocto, self.native_fee_bps
+            ),
+        );
+    }
+
+    /// Claim-link wrapper that takes `claim_fee_yocto` for the treasury and forwards the rest
+    /// (at least 1 NEAR + claim amount) to NEAR's linkdrop contract (`send`).
+    #[payable]
+    pub fn create_linkdrop(&mut self, public_key: near_sdk::PublicKey) -> Promise {
+        let attached = env::attached_deposit().as_yoctonear();
+        require!(
+            attached > LINKDROP_FEE + self.claim_fee_yocto,
+            "attach more than 1 NEAR plus the Bridle claim fee"
+        );
+        let forward = attached - self.claim_fee_yocto;
+        if self.claim_fee_yocto > 0 {
+            self.fees_collected += self.claim_fee_yocto;
+            Promise::new(self.treasury.clone())
+                .transfer(NearToken::from_yoctonear(self.claim_fee_yocto))
+                .detach();
+        }
+        let linkdrop: AccountId = LINKDROP_ACCOUNT.parse().unwrap();
+        let args = near_sdk::serde_json::json!({ "public_key": public_key }).to_string().into_bytes();
+        Promise::new(linkdrop).function_call(
+            "send".to_string(),
+            args,
+            NearToken::from_yoctonear(forward),
+            LINKDROP_GAS,
+        )
     }
 
     // ───────────── owner: mandates ─────────────
@@ -823,8 +905,10 @@ impl Bridle {
             self.proposals.insert(proposal_id, p.clone());
             self.hold(m.id);
             let to: AccountId = p.recipient.parse().unwrap_or_else(|_| env::panic_str("bad recipient"));
+            let fee = p.amount.0.saturating_mul(self.native_fee_bps as u128) / 10_000;
+            let payout = p.amount.0 - fee;
             Promise::new(to)
-                .transfer(NearToken::from_yoctonear(p.amount.0))
+                .transfer(NearToken::from_yoctonear(payout))
                 .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_near_paid(proposal_id))
                 .detach();
             return;
@@ -931,6 +1015,13 @@ impl Bridle {
         }
         self.release(p.mandate_id);
         if result.is_ok() {
+            let fee = p.amount.0.saturating_mul(self.native_fee_bps as u128) / 10_000;
+            if fee > 0 {
+                self.fees_collected += fee;
+                Promise::new(self.treasury.clone())
+                    .transfer(NearToken::from_yoctonear(fee))
+                    .detach();
+            }
             p.status = ProposalStatus::Executed;
             event("executed", format!("{{\"id\":{}}}", proposal_id));
         } else {
@@ -1055,6 +1146,16 @@ impl Bridle {
 
     pub fn get_config(&self) -> Config {
         Config { executor: self.executor.clone(), flag_bond_divisor: 10 }
+    }
+
+    pub fn get_fee_config(&self) -> FeeConfig {
+        FeeConfig {
+            treasury: self.treasury.clone(),
+            mandate_fee: U128(self.mandate_fee_yocto),
+            claim_fee: U128(self.claim_fee_yocto),
+            native_fee_bps: self.native_fee_bps,
+            fees_collected: U128(self.fees_collected),
+        }
     }
 
     pub fn get_mandate(&self, mandate_id: u64) -> Option<Mandate> {
@@ -1193,10 +1294,16 @@ impl Bridle {
         let own_cost = own_bytes as u128 * env::storage_byte_cost().as_yoctonear();
         let attached = env::attached_deposit().as_yoctonear();
         require!(
-            attached >= own_cost + MIN_STORAGE_RESERVE,
-            "attach NEAR for the mandate's storage and its reserve (at least 0.05 NEAR above the storage cost)"
+            attached >= own_cost + MIN_STORAGE_RESERVE + self.mandate_fee_yocto,
+            "attach NEAR for the mandate's storage, its reserve, and the protocol fee"
         );
-        self.reserve.insert(id, attached - own_cost);
+        self.reserve.insert(id, attached - own_cost - self.mandate_fee_yocto);
+        if self.mandate_fee_yocto > 0 {
+            self.fees_collected += self.mandate_fee_yocto;
+            Promise::new(self.treasury.clone())
+                .transfer(NearToken::from_yoctonear(self.mandate_fee_yocto))
+                .detach();
+        }
         event("mandate_created", format!("{{\"id\":{},\"owner\":\"{}\",\"agent\":\"{}\"}}", id, m.owner, m.agent));
         m
     }
@@ -1937,6 +2044,62 @@ mod tests {
         c.execute(p.id);
         ctx("exec.testnet", 0, T0);
         c.report_execution(p.id, "0xabc".into());
+    }
+
+    #[test]
+    fn protocol_fees_mandate_native_and_linkdrop() {
+        let mut c = Bridle::new("exec.testnet".parse().unwrap());
+        c.set_fees(
+            "treasury.testnet".parse().unwrap(),
+            U128(NEAR / 4),      // 0.25 NEAR mandate fee
+            U128(NEAR / 20),     // 0.05 NEAR claim-link fee
+            25,                  // 0.25% native NEAR payment fee
+        );
+        let cfg = c.get_fee_config();
+        assert_eq!(cfg.treasury.as_str(), "treasury.testnet");
+        assert_eq!(cfg.native_fee_bps, 25);
+
+        // Creating a mandate collects mandate_fee
+        ctx("owner.testnet", NEAR, T0);
+        let m = c.create_mandate(
+            "agent.testnet".parse().unwrap(),
+            vec![Chain::Near],
+            vec!["NEAR".into()],
+            vec![Recipient { chain: Chain::Near, address: ADE.into() }],
+            U128(10 * NEAR),
+            U128(20 * NEAR),
+            U128(10 * NEAR),
+            60,
+            U128(0),
+            7,
+        );
+        assert_eq!(c.get_fee_config().fees_collected.0, NEAR / 4);
+
+        // Native NEAR payment deducts 25 bps on success
+        ctx("owner.testnet", 10 * NEAR, T0);
+        c.fund_mandate(m.id);
+        let p = propose_near(&mut c, m.id, 4 * NEAR, ADE);
+        ctx("anyone.testnet", 0, T0);
+        c.execute(p.id);
+        c.on_near_paid(p.id, Ok(()));
+        let expected_native_fee = (4 * NEAR) * 25 / 10_000;
+        assert_eq!(c.get_fee_config().fees_collected.0, NEAR / 4 + expected_native_fee);
+
+        // Linkdrop wrapper collects claim_fee
+        let pk: near_sdk::PublicKey = "ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp".parse().unwrap();
+        ctx("sender.testnet", NEAR + NEAR / 10 + NEAR / 20, T0);
+        let _ = c.create_linkdrop(pk);
+        assert_eq!(
+            c.get_fee_config().fees_collected.0,
+            NEAR / 4 + expected_native_fee + NEAR / 20
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "5% cap")]
+    fn fee_bps_above_cap_is_rejected() {
+        let mut c = Bridle::new("exec.testnet".parse().unwrap());
+        c.set_fees("treasury.testnet".parse().unwrap(), U128(0), U128(0), 501);
     }
 
     impl Bridle {
