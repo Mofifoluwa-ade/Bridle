@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { Account, JsonRpcProvider, KeyPairSigner } from "near-api-js";
 import { CONFIG } from "@/lib/config";
 import { EVM_OWNER_METHODS } from "@/lib/evmAuth";
-import { explainError } from "@/lib/near";
+import { api, explainError } from "@/lib/near";
 
 export const runtime = "nodejs";
 
@@ -45,7 +45,11 @@ export async function POST(req: Request) {
   try {
     const signer = KeyPairSigner.fromSecretKey(cfg.privateKey as `ed25519:${string}`);
     const account = new Account(cfg.accountId, new JsonRpcProvider({ url: CONFIG.rpc }), signer);
-    const deposit = method === "create_mandate_evm" ? 200_000_000_000_000_000_000_000n : 0n;
+    let deposit = 0n;
+    if (method === "create_mandate_evm") {
+      const feeCfg = await api.feeConfig();
+      deposit = 200_000_000_000_000_000_000_000n + BigInt(feeCfg.mandate_fee || "0");
+    }
     const result = await account.callFunction({
       contractId: CONFIG.contractId,
       methodName: method,

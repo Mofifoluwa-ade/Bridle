@@ -2,18 +2,22 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { usePoll } from "@/hooks/usePoll";
 import { ClaimLinks } from "@/components/app/ClaimLinks";
 import { QrCode } from "@/components/app/QrCode";
 import { Btn, Card, Field, Label, Notice, PageHeader, monoInputCls } from "@/components/app/ui";
 import { useWallet } from "@/components/app/WalletProvider";
+import { CONFIG } from "@/lib/config";
 import { formatNear, parseNear, validNearAccount } from "@/lib/format";
 import { LINKDROP_ACCOUNT, LINKDROP_FEE, claimLink, newDrop, saveDrop } from "@/lib/linkdrop";
-import { accountExists } from "@/lib/near";
+import { accountExists, api } from "@/lib/near";
 import { buildRequestLink, cleanMemo } from "@/lib/request";
 
 export default function SendPage() {
   const router = useRouter();
   const { accountId, call, signIn } = useWallet();
+  const feeCfg = usePoll("feeCfg", () => api.feeConfig());
+  const claimFee = BigInt(feeCfg.data?.claim_fee ?? "0");
   const [mode, setMode] = useState<"account" | "link">("account");
   const [made, setMade] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -55,7 +59,16 @@ export default function SendPage() {
       const m = cleanMemo(memo);
       // Save the key before the wallet opens: a wallet that redirects would otherwise lose it.
       saveDrop({ ...drop, amount: amt.toString(), memo: m, createdAt: Date.now(), from: accountId ?? "" });
-      await call({ to: LINKDROP_ACCOUNT, method: "send", args: { public_key: drop.publicKey }, deposit: (amt + LINKDROP_FEE).toString(), gas: "30000000000000" });
+      if (claimFee > 0n && CONFIG.contractId) {
+        await call({
+          method: "create_linkdrop",
+          args: { public_key: drop.publicKey },
+          deposit: (amt + LINKDROP_FEE + claimFee).toString(),
+          gas: "60000000000000",
+        });
+      } else {
+        await call({ to: LINKDROP_ACCOUNT, method: "send", args: { public_key: drop.publicKey }, deposit: (amt + LINKDROP_FEE).toString(), gas: "30000000000000" });
+      }
       setMade(claimLink(window.location.origin, drop.secret, m));
       setRefresh((n) => n + 1);
     } catch (e) {
