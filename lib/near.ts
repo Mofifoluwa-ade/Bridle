@@ -48,6 +48,19 @@ export const api = {
   counts: async () => ({ mandates: await view<number>("count_mandates"), proposals: await view<number>("count_proposals") }),
   nearBalance: (id: number) => view<string>("get_near_balance", { mandate_id: id }),
   config: () => view<{ executor: string; flag_bond_divisor: number }>("get_config"),
+  feeConfig: async (): Promise<{
+    treasury: string;
+    mandate_fee: string;
+    claim_fee: string;
+    native_fee_bps: number;
+    fees_collected: string;
+  }> => {
+    try {
+      return await view("get_fee_config");
+    } catch {
+      return { treasury: "", mandate_fee: "0", claim_fee: "0", native_fee_bps: 0, fees_collected: "0" };
+    }
+  },
 };
 
 /** Turn a wallet or RPC failure into one plain sentence. */
