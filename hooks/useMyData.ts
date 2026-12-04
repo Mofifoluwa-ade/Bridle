@@ -7,7 +7,11 @@ import { usePoll } from "./usePoll";
 
 export function useMyMandates() {
   const { accountId } = useWallet();
-  return usePoll<Mandate[]>(accountId ? `m:${accountId}` : null, () => api.mandatesFor(accountId!));
+  const isEvm = Boolean(accountId && /^0x[0-9a-fA-F]{40}$/.test(accountId));
+  return usePoll<Mandate[]>(
+    accountId ? `m:${accountId}` : null,
+    () => (isEvm ? api.mandatesForEvm(accountId!) : api.mandatesFor(accountId!))
+  );
 }
 
 /** Proposals for the given mandates, newest first. */
