@@ -14,6 +14,11 @@ type Eip1193Provider = {
   removeListener?: (event: string, listener: (...args: unknown[]) => void) => void;
 };
 
+type Eip6963ProviderDetail = {
+  info: { uuid: string; name: string; icon: string; rdns: string };
+  provider: Eip1193Provider;
+};
+
 declare global {
   interface Window {
     ethereum?: Eip1193Provider;
@@ -21,6 +26,7 @@ declare global {
 }
 
 const EVM_STORAGE_KEY = "bridle:evmAddress";
+const EVM_RDNS_KEY = "bridle:evmRdns";
 
 type CallArgs = {
   method: string;
@@ -45,7 +51,7 @@ type WalletCtx = {
   connectionError: string | null;
   clearConnectionError: () => void;
   signIn: () => void;
-  signInEvm: () => Promise<void>;
+  signInEvm: (provider?: Eip1193Provider, rdns?: string) => Promise<void>;
   signInNear: () => void;
   signOut: () => Promise<void>;
   /** Sign and send a function call to the Bridle contract. Throws a readable Error. */
@@ -68,9 +74,11 @@ export function useWallet(): WalletCtx {
 
 export function WalletProvider({ children }: { children: ReactNode }) {
   const connector = useRef<NearConnector | null>(null);
+  const activeEvmProvider = useRef<Eip1193Provider | null>(null);
   const [ready, setReady] = useState(false);
   const [nearAccountId, setNearAccountId] = useState<string | null>(null);
   const [evmAddress, setEvmAddress] = useState<string | null>(null);
+  const [evmProviders, setEvmProviders] = useState<Eip6963ProviderDetail[]>([]);
   const [showChooser, setShowChooser] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
@@ -79,12 +87,33 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const walletKind: WalletKind = evmAddress ? "evm" : nearAccountId ? "near" : null;
   const accountId = evmAddress ?? nearAccountId;
 
+  // Discover EIP-6963 EVM browser wallets (MetaMask, Rabby, Coinbase, Zerion, Phantom, etc.)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const seen = new Map<string, Eip6963ProviderDetail>();
+    const onAnnounce = (ev: Event) => {
+      const detail = (ev as CustomEvent<Eip6963ProviderDetail>).detail;
+      if (!detail?.info?.rdns || !detail?.provider) return;
+      seen.set(detail.info.rdns, detail);
+      setEvmProviders(Array.from(seen.values()));
+    };
+    window.addEventListener("eip6963:announceProvider", onAnnounce);
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    return () => window.removeEventListener("eip6963:announceProvider", onAnnounce);
+  }, []);
+
   // Restore EVM wallet if previously connected and still authorized.
   useEffect(() => {
-    if (typeof window === "undefined" || !window.ethereum) return;
+    if (typeof window === "undefined") return;
     const saved = window.localStorage.getItem(EVM_STORAGE_KEY);
     if (!saved) return;
-    window.ethereum
+    const savedRdns = window.localStorage.getItem(EVM_RDNS_KEY);
+    const matched = savedRdns ? evmProviders.find((p) => p.info.rdns === savedRdns)?.provider : undefined;
+    const provider = matched ?? window.ethereum;
+    if (!provider) return;
+
+    activeEvmProvider.current = provider;
+    provider
       .request({ method: "eth_accounts" })
       .then((res) => {
         const list = Array.isArray(res) ? (res as string[]) : [];
@@ -94,6 +123,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           window.localStorage.setItem(EVM_STORAGE_KEY, norm);
         } else {
           window.localStorage.removeItem(EVM_STORAGE_KEY);
+          window.localStorage.removeItem(EVM_RDNS_KEY);
         }
       })
       .catch(() => {});
@@ -102,18 +132,20 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       const list = Array.isArray(accounts) ? (accounts as string[]) : [];
       if (!list[0]) {
         setEvmAddress(null);
+        activeEvmProvider.current = null;
         window.localStorage.removeItem(EVM_STORAGE_KEY);
+        window.localStorage.removeItem(EVM_RDNS_KEY);
       } else {
         const norm = normalizeEvmAddress(list[0]);
         setEvmAddress(norm);
         window.localStorage.setItem(EVM_STORAGE_KEY, norm);
       }
     };
-    window.ethereum.on?.("accountsChanged", onAccountsChanged);
+    provider.on?.("accountsChanged", onAccountsChanged);
     return () => {
-      window.ethereum?.removeListener?.("accountsChanged", onAccountsChanged);
+      provider.removeListener?.("accountsChanged", onAccountsChanged);
     };
-  }, []);
+  }, [evmProviders]);
 
   useEffect(() => {
     let cancelled = false;
@@ -130,7 +162,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       track("wallet_connect");
       if (!cancelled) {
         setEvmAddress(null);
-        if (typeof window !== "undefined") window.localStorage.removeItem(EVM_STORAGE_KEY);
+        activeEvmProvider.current = null;
+        if (typeof window !== "undefined") {
+          window.localStorage.removeItem(EVM_STORAGE_KEY);
+          window.localStorage.removeItem(EVM_RDNS_KEY);
+        }
         setNearAccountId(accounts[0]?.accountId ?? null);
         setShowChooser(false);
       }
@@ -160,31 +196,38 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signInEvm = useCallback(async () => {
-    if (typeof window === "undefined" || !window.ethereum) {
-      setConnectionError("No EVM browser wallet found. Install MetaMask or Rabby, or use a NEAR wallet.");
-      return;
-    }
-    if (connectingRef.current) return;
-    connectingRef.current = true;
-    setConnecting(true);
-    setConnectionError(null);
-    try {
-      const res = await window.ethereum.request({ method: "eth_requestAccounts" });
-      const list = Array.isArray(res) ? (res as string[]) : [];
-      if (!list[0]) throw new Error("No EVM account returned.");
-      const norm = normalizeEvmAddress(list[0]);
-      setEvmAddress(norm);
-      window.localStorage.setItem(EVM_STORAGE_KEY, norm);
-      track("wallet_connect");
-      setShowChooser(false);
-    } catch (error: unknown) {
-      setConnectionError(explainError(error));
-    } finally {
-      connectingRef.current = false;
-      setConnecting(false);
-    }
-  }, []);
+  const signInEvm = useCallback(
+    async (chosenProvider?: Eip1193Provider, rdns?: string) => {
+      const provider = chosenProvider ?? evmProviders[0]?.provider ?? (typeof window !== "undefined" ? window.ethereum : undefined);
+      const chosenRdns = rdns ?? evmProviders[0]?.info.rdns;
+      if (!provider) {
+        setConnectionError("No EVM browser wallet found. Install MetaMask, Rabby, or Coinbase Wallet, or use NEAR below.");
+        return;
+      }
+      if (connectingRef.current) return;
+      connectingRef.current = true;
+      setConnecting(true);
+      setConnectionError(null);
+      try {
+        const res = await provider.request({ method: "eth_requestAccounts" });
+        const list = Array.isArray(res) ? (res as string[]) : [];
+        if (!list[0]) throw new Error("No EVM account returned from wallet.");
+        const norm = normalizeEvmAddress(list[0]);
+        activeEvmProvider.current = provider;
+        setEvmAddress(norm);
+        window.localStorage.setItem(EVM_STORAGE_KEY, norm);
+        if (chosenRdns) window.localStorage.setItem(EVM_RDNS_KEY, chosenRdns);
+        track("wallet_connect");
+        setShowChooser(false);
+      } catch (error: unknown) {
+        setConnectionError(explainError(error));
+      } finally {
+        connectingRef.current = false;
+        setConnecting(false);
+      }
+    },
+    [evmProviders],
+  );
 
   const signInNear = useCallback(() => {
     setShowChooser(false);
@@ -206,6 +249,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(() => {
     setConnectionError(null);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("eip6963:requestProvider"));
+    }
     setShowChooser(true);
   }, []);
 
@@ -214,7 +260,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     if (evmAddress) {
       setEvmAddress(null);
-      if (typeof window !== "undefined") window.localStorage.removeItem(EVM_STORAGE_KEY);
+      activeEvmProvider.current = null;
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem(EVM_STORAGE_KEY);
+        window.localStorage.removeItem(EVM_RDNS_KEY);
+      }
       return;
     }
     if (!connector.current) return;
@@ -229,8 +279,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         if (to && to !== CONFIG.contractId) {
           throw new Error("EVM background mode only relays calls to the Bridle contract.");
         }
-        if (typeof window === "undefined" || !window.ethereum) {
-          throw new Error("EVM wallet is not available.");
+        const provider = activeEvmProvider.current ?? (typeof window !== "undefined" ? window.ethereum : undefined);
+        if (!provider) {
+          throw new Error("EVM wallet provider is not available. Reconnect your wallet.");
         }
         const relayed = toEvmRelayCall(method, args);
         if (!relayed) {
@@ -247,7 +298,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         });
         let signature: string;
         try {
-          const sig = await window.ethereum.request({
+          const sig = await provider.request({
             method: "personal_sign",
             params: [message, evmAddress],
           });
@@ -384,7 +435,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       {children}
       {showChooser && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
           onClick={() => setShowChooser(false)}
         >
           <div
@@ -407,28 +458,62 @@ export function WalletProvider({ children }: { children: ReactNode }) {
                 ✕
               </button>
             </div>
-            <div className="mt-5 space-y-3">
-              <button
-                type="button"
-                disabled={connecting}
-                onClick={() => void signInEvm()}
-                className="w-full rounded-xl border border-ink bg-ink px-4 py-3 text-left text-white transition hover:opacity-90 disabled:opacity-60 dark:border-white dark:bg-white dark:text-ink"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold">EVM wallet (MetaMask, Rabby, Coinbase)</span>
-                  <span className="rounded-full bg-white/15 px-2 py-0.5 font-mono text-[10px] uppercase dark:bg-ink/10">
-                    No NEAR needed
-                  </span>
-                </div>
-                <p className="mt-1 text-xs opacity-80">
-                  Sign rules and approvals in your EVM wallet; Bridle relays to NEAR in the background.
-                </p>
-              </button>
+
+            {connectionError && (
+              <div className="mt-4 rounded-xl border border-bad/30 bg-bad/10 px-3.5 py-2.5 text-xs leading-relaxed text-bad">
+                {connectionError}
+              </div>
+            )}
+
+            <div className="mt-5 space-y-2.5">
+              {evmProviders.length > 0 ? (
+                evmProviders.map((p) => (
+                  <button
+                    key={p.info.rdns}
+                    type="button"
+                    disabled={connecting}
+                    onClick={() => void signInEvm(p.provider, p.info.rdns)}
+                    className="flex w-full items-center gap-3 rounded-xl border border-line bg-paper px-4 py-3 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={p.info.icon} alt="" className="h-6 w-6 rounded-md flex-none" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold truncate">{p.info.name}</span>
+                        <span className="shrink-0 rounded-full border border-accent/25 bg-accent-tint px-2 py-0.5 font-mono text-[10px] uppercase text-accent dark:bg-accent-tint/15 dark:text-[#46D9A4]">
+                          No NEAR needed
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-mute dark:text-dark-mute">
+                        Sign in your EVM wallet; Bridle relays to NEAR in the background.
+                      </p>
+                    </div>
+                  </button>
+                ))
+              ) : (
+                <button
+                  type="button"
+                  disabled={connecting}
+                  onClick={() => void signInEvm()}
+                  className="w-full rounded-xl border border-line bg-paper px-4 py-3 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">EVM browser wallet</span>
+                    <span className="shrink-0 rounded-full border border-accent/25 bg-accent-tint px-2 py-0.5 font-mono text-[10px] uppercase text-accent dark:bg-accent-tint/15 dark:text-[#46D9A4]">
+                      No NEAR needed
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-mute dark:text-dark-mute">
+                    Sign rules and approvals in MetaMask, Rabby, or Coinbase; Bridle relays to NEAR in the background.
+                  </p>
+                </button>
+              )}
+
               <button
                 type="button"
                 disabled={connecting}
                 onClick={signInNear}
-                className="w-full rounded-xl border border-line bg-paper px-4 py-3 text-left text-ink transition hover:border-ink/40 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white"
+                className="w-full rounded-xl border border-line bg-paper px-4 py-3 text-left text-ink transition hover:border-ink/40 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-white/30"
               >
                 <span className="block text-sm font-semibold">NEAR testnet wallet</span>
                 <p className="mt-1 text-xs text-mute dark:text-dark-mute">
