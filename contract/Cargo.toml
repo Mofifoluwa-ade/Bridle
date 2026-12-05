@@ -8,7 +8,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-near-sdk = "5.7"
+near-sdk = { version = "5.7", features = ["unstable"] }
 
 [profile.release]
 codegen-units = 1

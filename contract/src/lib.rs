@@ -207,6 +207,8 @@ enum Key {
     Holds,
     Reserve,
     Sweeps,
+    EvmOwners,
+    EvmNonces,
 }
 
 #[near(contract_state)]
@@ -229,6 +231,10 @@ pub struct Bridle {
     sweeps: LookupSet<u64>,
     /// Slashed funds that are kept in the contract for good (the burn share).
     burned: u128,
+    /// Optional EVM owner address (lowercase 0x...) per mandate for relayed MetaMask/EVM owners.
+    evm_owners: LookupMap<u64, String>,
+    /// Replay-protection nonce per lowercase 0x... EVM owner address.
+    evm_nonces: LookupMap<String, u64>,
 }
 
 /// State layout before the audit fixes. Used only by `migrate`.
@@ -272,6 +278,8 @@ impl Bridle {
             reserve: LookupMap::new(Key::Reserve),
             sweeps: LookupSet::new(Key::Sweeps),
             burned: 0,
+            evm_owners: LookupMap::new(Key::EvmOwners),
+            evm_nonces: LookupMap::new(Key::EvmNonces),
         }
     }
 
@@ -302,6 +310,8 @@ impl Bridle {
             reserve: LookupMap::new(Key::Reserve),
             sweeps: LookupSet::new(Key::Sweeps),
             burned: 0,
+            evm_owners: LookupMap::new(Key::EvmOwners),
+            evm_nonces: LookupMap::new(Key::EvmNonces),
         }
     }
 
@@ -326,65 +336,71 @@ impl Bridle {
         bond: U128,
         expiry_days: u64,
     ) -> Mandate {
-        require!(!chains.is_empty(), "choose at least one chain");
-        require!(!assets.is_empty(), "choose at least one asset");
-        require!(
-            !chains.contains(&Chain::Near) || chains.len() == 1,
-            "a NEAR mandate cannot be combined with other chains: the caps are in one asset's units"
-        );
-        require!(allowlist.len() <= MAX_ALLOWLIST, "allowlist too long");
-        require!(per_tx_cap.0 > 0 && daily_cap.0 >= per_tx_cap.0, "daily cap must be at least the per-payment cap");
-        require!(cooling_threshold.0 <= per_tx_cap.0, "threshold must not exceed the per-payment cap");
-        require!(
-            (MIN_WINDOW_S..=MAX_WINDOW_S).contains(&challenge_window_s),
-            "challenge window must be 60 to 86400 seconds"
-        );
-        require!(expiry_days >= 1 && expiry_days <= MAX_EXPIRY_DAYS, "expiry must be 1 to 30 days");
-        for r in &allowlist {
-            require!(chains.contains(&r.chain), "allowlist uses a chain the mandate does not allow");
-            require!(!r.address.trim().is_empty() && r.address.len() <= 128, "bad recipient address");
-            match r.chain {
-                Chain::Base => require!(evm::parse_address(&r.address).is_some(), "allowlist has an invalid EVM address"),
-                Chain::Near => require!(r.address.parse::<AccountId>().is_ok(), "allowlist has an invalid NEAR account"),
-                Chain::Solana => {}
-            }
-        }
-        let now = env::block_timestamp();
-        let id = self.next_mandate;
-        self.next_mandate += 1;
-        let m = Mandate {
-            id,
-            owner: env::predecessor_account_id(),
+        self.create_mandate_inner(
+            env::predecessor_account_id(),
             agent,
             chains,
-            assets: assets.into_iter().map(|a| a.to_uppercase()).collect(),
+            assets,
             allowlist,
             per_tx_cap,
             daily_cap,
             cooling_threshold,
             challenge_window_s,
             bond,
-            bond_posted: U128(0),
-            expires_at: U64(now + expiry_days * DAY_NS),
-            state: MandateState::Active,
-            day_index: now / DAY_NS,
-            spent_today: U128(0),
-            created_at: U64(now),
-            pending_limits: None,
-        };
-        self.mandates.insert(id, m.clone());
-        self.reserve.insert(id, 0);
-        let own_bytes = 800
-            + m.allowlist.iter().map(|r| r.address.len() as u64 + 8).sum::<u64>()
-            + m.assets.iter().map(|a| a.len() as u64 + 4).sum::<u64>();
-        let own_cost = own_bytes as u128 * env::storage_byte_cost().as_yoctonear();
-        let attached = env::attached_deposit().as_yoctonear();
-        require!(
-            attached >= own_cost + MIN_STORAGE_RESERVE,
-            "attach NEAR for the mandate's storage and its reserve (at least 0.05 NEAR above the storage cost)"
+            expiry_days,
+        )
+    }
+
+    /// Relayed EVM-owner version of `create_mandate`. The relayer attaches the NEAR storage
+    /// deposit and pays NEAR gas, while the EVM owner authorizes the rule with an EIP-191
+    /// signature verified on-chain via `env::ecrecover`.
+    #[payable]
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_mandate_evm(
+        &mut self,
+        agent: AccountId,
+        chains: Vec<Chain>,
+        assets: Vec<String>,
+        allowlist: Vec<Recipient>,
+        per_tx_cap: U128,
+        daily_cap: U128,
+        cooling_threshold: U128,
+        challenge_window_s: u64,
+        bond: U128,
+        expiry_days: u64,
+        evm_owner: String,
+        nonce: u64,
+        deadline_ms: u64,
+        signature: String,
+    ) -> Mandate {
+        let action = Self::format_create_action(
+            &agent,
+            &chains,
+            &assets,
+            &allowlist,
+            per_tx_cap,
+            daily_cap,
+            cooling_threshold,
+            challenge_window_s,
+            bond,
+            expiry_days,
         );
-        self.reserve.insert(id, attached - own_cost);
-        event("mandate_created", format!("{{\"id\":{},\"owner\":\"{}\",\"agent\":\"{}\"}}", id, m.owner, m.agent));
+        let norm = self.verify_evm_action(&evm_owner, nonce, deadline_ms, &action, &signature);
+        let m = self.create_mandate_inner(
+            env::predecessor_account_id(),
+            agent,
+            chains,
+            assets,
+            allowlist,
+            per_tx_cap,
+            daily_cap,
+            cooling_threshold,
+            challenge_window_s,
+            bond,
+            expiry_days,
+        );
+        self.evm_owners.insert(m.id, norm.clone());
+        event("evm_owner_set", format!("{{\"id\":{},\"evm_owner\":\"{}\"}}", m.id, norm));
         m
     }
 
@@ -392,11 +408,24 @@ impl Bridle {
     /// purpose: it never loops over proposals, so nobody can make it too expensive to call.
     /// Proposals still waiting are closed afterwards with `close_dead_proposal`.
     pub fn revoke(&mut self, mandate_id: u64) {
-        let mut m = self.mandate(mandate_id);
+        let m = self.mandate(mandate_id);
         require!(env::predecessor_account_id() == m.owner, "only the owner can revoke");
-        m.state = MandateState::Revoked;
-        self.mandates.insert(mandate_id, m);
-        event("mandate_revoked", format!("{{\"id\":{}}}", mandate_id));
+        self.revoke_inner(mandate_id, m);
+    }
+
+    /// Relayed EVM-owner revoke.
+    pub fn evm_revoke(
+        &mut self,
+        mandate_id: u64,
+        evm_owner: String,
+        nonce: u64,
+        deadline_ms: u64,
+        signature: String,
+    ) {
+        let norm = self.verify_evm_action(&evm_owner, nonce, deadline_ms, &format!("revoke:{}", mandate_id), &signature);
+        self.require_evm_owner(mandate_id, &norm);
+        let m = self.mandate(mandate_id);
+        self.revoke_inner(mandate_id, m);
     }
 
     /// Anyone can close a Waiting or Ready proposal whose mandate is revoked or expired: it can
@@ -424,38 +453,33 @@ impl Bridle {
         cooling_threshold: U128,
         challenge_window_s: u64,
     ) {
-        let mut m = self.mandate(mandate_id);
+        let m = self.mandate(mandate_id);
         require!(env::predecessor_account_id() == m.owner, "only the owner can change limits");
-        require!(m.state == MandateState::Active, "mandate is revoked");
-        require!(daily_cap.0 >= per_tx_cap.0 && per_tx_cap.0 > 0, "daily cap must be at least the per-payment cap");
-        require!(cooling_threshold.0 <= per_tx_cap.0, "threshold must not exceed the per-payment cap");
-        require!(
-            (MIN_WINDOW_S..=MAX_WINDOW_S).contains(&challenge_window_s),
-            "challenge window must be 60 to 86400 seconds"
+        self.update_limits_inner(mandate_id, m, per_tx_cap, daily_cap, cooling_threshold, challenge_window_s);
+    }
+
+    /// Relayed EVM-owner limit update.
+    #[allow(clippy::too_many_arguments)]
+    pub fn evm_update_limits(
+        &mut self,
+        mandate_id: u64,
+        per_tx_cap: U128,
+        daily_cap: U128,
+        cooling_threshold: U128,
+        challenge_window_s: u64,
+        evm_owner: String,
+        nonce: u64,
+        deadline_ms: u64,
+        signature: String,
+    ) {
+        let action = format!(
+            "update_limits:{}:{}:{}:{}:{}",
+            mandate_id, per_tx_cap.0, daily_cap.0, cooling_threshold.0, challenge_window_s
         );
-        let loosens = per_tx_cap.0 > m.per_tx_cap.0
-            || daily_cap.0 > m.daily_cap.0
-            || cooling_threshold.0 > m.cooling_threshold.0
-            || challenge_window_s < m.challenge_window_s;
-        if loosens {
-            let at = env::block_timestamp() + m.challenge_window_s * SEC_NS;
-            m.pending_limits = Some(PendingLimits {
-                per_tx_cap,
-                daily_cap,
-                cooling_threshold,
-                challenge_window_s,
-                effective_at: U64(at),
-            });
-            event("limits_loosening_queued", format!("{{\"id\":{},\"effective_at\":\"{}\"}}", mandate_id, at));
-        } else {
-            m.per_tx_cap = per_tx_cap;
-            m.daily_cap = daily_cap;
-            m.cooling_threshold = cooling_threshold;
-            m.challenge_window_s = challenge_window_s;
-            m.pending_limits = None;
-            event("limits_tightened", format!("{{\"id\":{}}}", mandate_id));
-        }
-        self.mandates.insert(mandate_id, m);
+        let norm = self.verify_evm_action(&evm_owner, nonce, deadline_ms, &action, &signature);
+        self.require_evm_owner(mandate_id, &norm);
+        let m = self.mandate(mandate_id);
+        self.update_limits_inner(mandate_id, m, per_tx_cap, daily_cap, cooling_threshold, challenge_window_s);
     }
 
     /// Anyone can apply a queued loosening once its delay has passed.
@@ -532,39 +556,26 @@ impl Bridle {
     pub fn owner_withdraw_base(&mut self, mandate_id: u64, amount: U128, recipient: String) -> Proposal {
         let m = self.mandate(mandate_id);
         require!(env::predecessor_account_id() == m.owner, "only the owner can withdraw");
-        require!(amount.0 > 0, "amount must be above zero");
-        require!(evm::parse_address(&recipient).is_some(), "recipient is not a valid EVM address");
-        let now = env::block_timestamp();
-        let id = self.next_proposal;
-        self.next_proposal += 1;
-        let p = Proposal {
-            id,
-            mandate_id,
-            chain: Chain::Base,
-            asset: "USDC".into(),
-            amount,
-            recipient,
-            status: ProposalStatus::Signing,
-            reason: Some("Owner withdrawal".into()),
-            created_at: U64(now),
-            executable_at: U64(now),
-            flagger: None,
-            flag_reason: None,
-            flag_bond: U128(0),
-            tx_hash: None,
-        };
-        self.proposals.insert(id, p.clone());
-        self.sweeps.insert(id);
-        self.hold(mandate_id);
-        self.charge_storage(mandate_id, SIGNING_RECORD_BYTES);
-        event(
-            "ready_to_sign",
-            format!(
-                "{{\"id\":{},\"mandate\":{},\"chain\":\"Base\",\"asset\":\"USDC\",\"amount\":\"{}\",\"recipient\":\"{}\"}}",
-                id, mandate_id, amount.0, p.recipient
-            ),
-        );
-        p
+        self.owner_withdraw_base_inner(mandate_id, amount, recipient)
+    }
+
+    /// Relayed EVM-owner Base USDC withdrawal.
+    #[allow(clippy::too_many_arguments)]
+    pub fn evm_owner_withdraw_base(
+        &mut self,
+        mandate_id: u64,
+        amount: U128,
+        recipient: String,
+        evm_owner: String,
+        nonce: u64,
+        deadline_ms: u64,
+        signature: String,
+    ) -> Proposal {
+        let addr = evm::parse_address(&recipient).unwrap_or_else(|| env::panic_str("recipient is not a valid EVM address"));
+        let action = format!("owner_withdraw_base:{}:{}:0x{}", mandate_id, amount.0, evm::hex(&addr));
+        let norm = self.verify_evm_action(&evm_owner, nonce, deadline_ms, &action, &signature);
+        self.require_evm_owner(mandate_id, &norm);
+        self.owner_withdraw_base_inner(mandate_id, amount, recipient)
     }
 
     // ───────────── agent ─────────────
@@ -707,24 +718,26 @@ impl Bridle {
     // ───────────── owner: decisions ─────────────
 
     pub fn veto(&mut self, proposal_id: u64) {
-        let mut p = self.proposal(proposal_id);
-        let mut m = self.mandate(p.mandate_id);
+        let p = self.proposal(proposal_id);
+        let m = self.mandate(p.mandate_id);
         require!(env::predecessor_account_id() == m.owner, "only the owner can veto");
-        require!(
-            matches!(p.status, ProposalStatus::Waiting | ProposalStatus::Ready | ProposalStatus::Flagged),
-            "too late to veto"
-        );
-        let had_flag = p.status == ProposalStatus::Flagged;
-        self.refund_budget(&mut m, &p);
-        p.status = ProposalStatus::Vetoed;
-        self.mandates.insert(p.mandate_id, m);
-        // A vetoed flagged proposal: the flag was right, so refund the watcher's bond.
-        if had_flag {
-            self.refund_flagger(&mut p);
-            self.release(p.mandate_id);
-        }
-        self.proposals.insert(proposal_id, p);
-        event("vetoed", format!("{{\"id\":{}}}", proposal_id));
+        self.veto_inner(proposal_id, p, m);
+    }
+
+    /// Relayed EVM-owner veto.
+    pub fn evm_veto(
+        &mut self,
+        proposal_id: u64,
+        evm_owner: String,
+        nonce: u64,
+        deadline_ms: u64,
+        signature: String,
+    ) {
+        let norm = self.verify_evm_action(&evm_owner, nonce, deadline_ms, &format!("veto:{}", proposal_id), &signature);
+        let p = self.proposal(proposal_id);
+        self.require_evm_owner(p.mandate_id, &norm);
+        let m = self.mandate(p.mandate_id);
+        self.veto_inner(proposal_id, p, m);
     }
 
     /// Owner answers a flag. `confirm = true`: cancel it and slash the agent bond (40% watcher,
@@ -1059,6 +1072,33 @@ impl Bridle {
             .collect()
     }
 
+    pub fn get_evm_owner(&self, mandate_id: u64) -> Option<String> {
+        self.evm_owners.get(&mandate_id).cloned()
+    }
+
+    pub fn get_evm_nonce(&self, evm_owner: String) -> u64 {
+        let Some(addr) = evm::parse_address(&evm_owner) else {
+            return 0;
+        };
+        let norm = format!("0x{}", evm::hex(&addr));
+        self.evm_nonces.get(&norm).copied().unwrap_or(0)
+    }
+
+    /// Mandates owned by a relayed EVM address (`0x...`).
+    pub fn list_mandates_for_evm(&self, evm_owner: String, from: u64, limit: u64) -> Vec<Mandate> {
+        let Some(addr) = evm::parse_address(&evm_owner) else {
+            return vec![];
+        };
+        let norm = format!("0x{}", evm::hex(&addr));
+        self.mandates
+            .values()
+            .filter(|m| self.evm_owners.get(&m.id).map(|s| s.as_str()) == Some(norm.as_str()))
+            .skip(from as usize)
+            .take(limit.min(100) as usize)
+            .cloned()
+            .collect()
+    }
+
     pub fn get_proposal(&self, proposal_id: u64) -> Option<Proposal> {
         self.proposals.get(&proposal_id).cloned()
     }
@@ -1083,6 +1123,279 @@ impl Bridle {
     }
 
     // ───────────── internals ─────────────
+
+    #[allow(clippy::too_many_arguments)]
+    fn create_mandate_inner(
+        &mut self,
+        owner: AccountId,
+        agent: AccountId,
+        chains: Vec<Chain>,
+        assets: Vec<String>,
+        allowlist: Vec<Recipient>,
+        per_tx_cap: U128,
+        daily_cap: U128,
+        cooling_threshold: U128,
+        challenge_window_s: u64,
+        bond: U128,
+        expiry_days: u64,
+    ) -> Mandate {
+        require!(!chains.is_empty(), "choose at least one chain");
+        require!(!assets.is_empty(), "choose at least one asset");
+        require!(
+            !chains.contains(&Chain::Near) || chains.len() == 1,
+            "a NEAR mandate cannot be combined with other chains: the caps are in one asset's units"
+        );
+        require!(allowlist.len() <= MAX_ALLOWLIST, "allowlist too long");
+        require!(per_tx_cap.0 > 0 && daily_cap.0 >= per_tx_cap.0, "daily cap must be at least the per-payment cap");
+        require!(cooling_threshold.0 <= per_tx_cap.0, "threshold must not exceed the per-payment cap");
+        require!(
+            (MIN_WINDOW_S..=MAX_WINDOW_S).contains(&challenge_window_s),
+            "challenge window must be 60 to 86400 seconds"
+        );
+        require!(expiry_days >= 1 && expiry_days <= MAX_EXPIRY_DAYS, "expiry must be 1 to 30 days");
+        for r in &allowlist {
+            require!(chains.contains(&r.chain), "allowlist uses a chain the mandate does not allow");
+            require!(!r.address.trim().is_empty() && r.address.len() <= 128, "bad recipient address");
+            match r.chain {
+                Chain::Base => require!(evm::parse_address(&r.address).is_some(), "allowlist has an invalid EVM address"),
+                Chain::Near => require!(r.address.parse::<AccountId>().is_ok(), "allowlist has an invalid NEAR account"),
+                Chain::Solana => {}
+            }
+        }
+        let now = env::block_timestamp();
+        let id = self.next_mandate;
+        self.next_mandate += 1;
+        let m = Mandate {
+            id,
+            owner,
+            agent,
+            chains,
+            assets: assets.into_iter().map(|a| a.to_uppercase()).collect(),
+            allowlist,
+            per_tx_cap,
+            daily_cap,
+            cooling_threshold,
+            challenge_window_s,
+            bond,
+            bond_posted: U128(0),
+            expires_at: U64(now + expiry_days * DAY_NS),
+            state: MandateState::Active,
+            day_index: now / DAY_NS,
+            spent_today: U128(0),
+            created_at: U64(now),
+            pending_limits: None,
+        };
+        self.mandates.insert(id, m.clone());
+        self.reserve.insert(id, 0);
+        let own_bytes = 800
+            + m.allowlist.iter().map(|r| r.address.len() as u64 + 8).sum::<u64>()
+            + m.assets.iter().map(|a| a.len() as u64 + 4).sum::<u64>();
+        let own_cost = own_bytes as u128 * env::storage_byte_cost().as_yoctonear();
+        let attached = env::attached_deposit().as_yoctonear();
+        require!(
+            attached >= own_cost + MIN_STORAGE_RESERVE,
+            "attach NEAR for the mandate's storage and its reserve (at least 0.05 NEAR above the storage cost)"
+        );
+        self.reserve.insert(id, attached - own_cost);
+        event("mandate_created", format!("{{\"id\":{},\"owner\":\"{}\",\"agent\":\"{}\"}}", id, m.owner, m.agent));
+        m
+    }
+
+    fn revoke_inner(&mut self, mandate_id: u64, mut m: Mandate) {
+        m.state = MandateState::Revoked;
+        self.mandates.insert(mandate_id, m);
+        event("mandate_revoked", format!("{{\"id\":{}}}", mandate_id));
+    }
+
+    fn update_limits_inner(
+        &mut self,
+        mandate_id: u64,
+        mut m: Mandate,
+        per_tx_cap: U128,
+        daily_cap: U128,
+        cooling_threshold: U128,
+        challenge_window_s: u64,
+    ) {
+        require!(m.state == MandateState::Active, "mandate is revoked");
+        require!(daily_cap.0 >= per_tx_cap.0 && per_tx_cap.0 > 0, "daily cap must be at least the per-payment cap");
+        require!(cooling_threshold.0 <= per_tx_cap.0, "threshold must not exceed the per-payment cap");
+        require!(
+            (MIN_WINDOW_S..=MAX_WINDOW_S).contains(&challenge_window_s),
+            "challenge window must be 60 to 86400 seconds"
+        );
+        let loosens = per_tx_cap.0 > m.per_tx_cap.0
+            || daily_cap.0 > m.daily_cap.0
+            || cooling_threshold.0 > m.cooling_threshold.0
+            || challenge_window_s < m.challenge_window_s;
+        if loosens {
+            let at = env::block_timestamp() + m.challenge_window_s * SEC_NS;
+            m.pending_limits = Some(PendingLimits {
+                per_tx_cap,
+                daily_cap,
+                cooling_threshold,
+                challenge_window_s,
+                effective_at: U64(at),
+            });
+            event("limits_loosening_queued", format!("{{\"id\":{},\"effective_at\":\"{}\"}}", mandate_id, at));
+        } else {
+            m.per_tx_cap = per_tx_cap;
+            m.daily_cap = daily_cap;
+            m.cooling_threshold = cooling_threshold;
+            m.challenge_window_s = challenge_window_s;
+            m.pending_limits = None;
+            event("limits_tightened", format!("{{\"id\":{}}}", mandate_id));
+        }
+        self.mandates.insert(mandate_id, m);
+    }
+
+    fn owner_withdraw_base_inner(&mut self, mandate_id: u64, amount: U128, recipient: String) -> Proposal {
+        require!(amount.0 > 0, "amount must be above zero");
+        require!(evm::parse_address(&recipient).is_some(), "recipient is not a valid EVM address");
+        let now = env::block_timestamp();
+        let id = self.next_proposal;
+        self.next_proposal += 1;
+        let p = Proposal {
+            id,
+            mandate_id,
+            chain: Chain::Base,
+            asset: "USDC".into(),
+            amount,
+            recipient,
+            status: ProposalStatus::Signing,
+            reason: Some("Owner withdrawal".into()),
+            created_at: U64(now),
+            executable_at: U64(now),
+            flagger: None,
+            flag_reason: None,
+            flag_bond: U128(0),
+            tx_hash: None,
+        };
+        self.proposals.insert(id, p.clone());
+        self.sweeps.insert(id);
+        self.hold(mandate_id);
+        self.charge_storage(mandate_id, SIGNING_RECORD_BYTES);
+        event(
+            "ready_to_sign",
+            format!(
+                "{{\"id\":{},\"mandate\":{},\"chain\":\"Base\",\"asset\":\"USDC\",\"amount\":\"{}\",\"recipient\":\"{}\"}}",
+                id, mandate_id, amount.0, p.recipient
+            ),
+        );
+        p
+    }
+
+    fn veto_inner(&mut self, proposal_id: u64, mut p: Proposal, mut m: Mandate) {
+        require!(
+            matches!(p.status, ProposalStatus::Waiting | ProposalStatus::Ready | ProposalStatus::Flagged),
+            "too late to veto"
+        );
+        let had_flag = p.status == ProposalStatus::Flagged;
+        self.refund_budget(&mut m, &p);
+        p.status = ProposalStatus::Vetoed;
+        self.mandates.insert(p.mandate_id, m);
+        if had_flag {
+            self.refund_flagger(&mut p);
+            self.release(p.mandate_id);
+        }
+        self.proposals.insert(proposal_id, p);
+        event("vetoed", format!("{{\"id\":{}}}", proposal_id));
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn format_create_action(
+        agent: &AccountId,
+        chains: &[Chain],
+        assets: &[String],
+        allowlist: &[Recipient],
+        per_tx_cap: U128,
+        daily_cap: U128,
+        cooling_threshold: U128,
+        challenge_window_s: u64,
+        bond: U128,
+        expiry_days: u64,
+    ) -> String {
+        let chains_s: Vec<&str> = chains
+            .iter()
+            .map(|c| match c {
+                Chain::Base => "Base",
+                Chain::Solana => "Solana",
+                Chain::Near => "Near",
+            })
+            .collect();
+        let assets_s: Vec<String> = assets.iter().map(|a| a.to_uppercase()).collect();
+        let allow_s: Vec<String> = allowlist
+            .iter()
+            .map(|r| {
+                let c = match r.chain {
+                    Chain::Base => "Base",
+                    Chain::Solana => "Solana",
+                    Chain::Near => "Near",
+                };
+                let addr = match r.chain {
+                    Chain::Base => evm::parse_address(&r.address)
+                        .map(|a| format!("0x{}", evm::hex(&a)))
+                        .unwrap_or_else(|| r.address.trim().to_lowercase()),
+                    _ => r.address.trim().to_string(),
+                };
+                format!("{}:{}", c, addr)
+            })
+            .collect();
+        format!(
+            "create_mandate:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+            agent,
+            chains_s.join(","),
+            assets_s.join(","),
+            allow_s.join(","),
+            per_tx_cap.0,
+            daily_cap.0,
+            cooling_threshold.0,
+            challenge_window_s,
+            bond.0,
+            expiry_days
+        )
+    }
+
+    fn verify_evm_action(&mut self, evm_owner: &str, nonce: u64, deadline_ms: u64, action: &str, signature: &str) -> String {
+        let expected = evm::parse_address(evm_owner).unwrap_or_else(|| env::panic_str("invalid EVM owner address"));
+        let norm = format!("0x{}", evm::hex(&expected));
+        let deadline_ns = deadline_ms.saturating_mul(1_000_000);
+        require!(env::block_timestamp() <= deadline_ns, "EVM signature expired");
+        let want_nonce = self.evm_nonces.get(&norm).copied().unwrap_or(0);
+        require!(nonce == want_nonce, "bad EVM nonce");
+
+        let msg = format!(
+            "Bridle EVM Owner Action\nContract: {}\nSigner: {}\nNonce: {}\nDeadline: {}\nAction: {}",
+            env::current_account_id(),
+            norm,
+            nonce,
+            deadline_ms,
+            action
+        );
+        let prefixed = format!("\x19Ethereum Signed Message:\n{}{}", msg.len(), msg);
+        let hash = env::keccak256(prefixed.as_bytes());
+        let sig_hex = signature.strip_prefix("0x").or_else(|| signature.strip_prefix("0X")).unwrap_or(signature);
+        require!(sig_hex.len() == 130, "invalid EVM signature length");
+        let mut sig = [0u8; 65];
+        for i in 0..65 {
+            sig[i] = u8::from_str_radix(sig_hex.get(i * 2..i * 2 + 2).unwrap_or(""), 16)
+                .unwrap_or_else(|_| env::panic_str("invalid EVM signature hex"));
+        }
+        let v = if sig[64] >= 27 { sig[64] - 27 } else { sig[64] };
+        require!(v <= 1, "invalid EVM signature recovery id");
+        let mut sig64 = [0u8; 64];
+        sig64.copy_from_slice(&sig[..64]);
+        let pubkey = env::ecrecover(&hash, &sig64, v, true).unwrap_or_else(|| env::panic_str("invalid EVM signature"));
+        let pub_hash = env::keccak256(&pubkey);
+        require!(pub_hash[12..32] == expected, "EVM signature does not match owner");
+
+        self.evm_nonces.insert(norm.clone(), nonce + 1);
+        norm
+    }
+
+    fn require_evm_owner(&self, mandate_id: u64, norm_evm: &str) {
+        let got = self.evm_owners.get(&mandate_id).map(|s| s.as_str());
+        require!(got == Some(norm_evm), "only the EVM owner can do this");
+    }
 
     fn mandate(&self, id: u64) -> Mandate {
         self.mandates.get(&id).cloned().unwrap_or_else(|| env::panic_str("mandate not found"))
