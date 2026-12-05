@@ -80,6 +80,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [evmAddress, setEvmAddress] = useState<string | null>(null);
   const [evmProviders, setEvmProviders] = useState<Eip6963ProviderDetail[]>([]);
   const [showChooser, setShowChooser] = useState(false);
+  const [chooserTab, setChooserTab] = useState<"evm" | "near">("evm");
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const connectingRef = useRef(false);
@@ -446,7 +447,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
               <div>
                 <h2 className="text-lg font-semibold text-ink dark:text-white">Connect wallet</h2>
                 <p className="mt-1 text-xs leading-relaxed text-mute dark:text-dark-mute">
-                  Use an EVM wallet with NEAR handled in the background, or connect a NEAR wallet directly.
+                  {chooserTab === "evm"
+                    ? "Sign rules and approvals in your EVM wallet; NEAR runs in the background."
+                    : "Sign NEAR transactions directly with a NEAR testnet wallet."}
                 </p>
               </div>
               <button
@@ -459,68 +462,98 @@ export function WalletProvider({ children }: { children: ReactNode }) {
               </button>
             </div>
 
+            <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-line bg-paper p-1 dark:border-dark-border dark:bg-dark-bg">
+              <button
+                type="button"
+                onClick={() => {
+                  setChooserTab("evm");
+                  setConnectionError(null);
+                }}
+                className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  chooserTab === "evm"
+                    ? "bg-white text-ink shadow-xs dark:bg-dark-card dark:text-white"
+                    : "text-mute hover:text-ink dark:text-dark-mute dark:hover:text-white"
+                }`}
+              >
+                EVM wallet
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setChooserTab("near");
+                  setConnectionError(null);
+                }}
+                className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  chooserTab === "near"
+                    ? "bg-white text-ink shadow-xs dark:bg-dark-card dark:text-white"
+                    : "text-mute hover:text-ink dark:text-dark-mute dark:hover:text-white"
+                }`}
+              >
+                NEAR wallet
+              </button>
+            </div>
+
             {connectionError && (
-              <div className="mt-4 rounded-xl border border-bad/30 bg-bad/10 px-3.5 py-2.5 text-xs leading-relaxed text-bad">
+              <div className="mt-3 rounded-xl border border-bad/30 bg-bad/10 px-3.5 py-2.5 text-xs leading-relaxed text-bad">
                 {connectionError}
               </div>
             )}
 
-            <div className="mt-5 space-y-2.5">
-              {evmProviders.length > 0 ? (
-                evmProviders.map((p) => (
+            {chooserTab === "evm" ? (
+              <div className="mt-4 max-h-64 space-y-2 overflow-y-auto pr-0.5">
+                {evmProviders.length > 0 ? (
+                  evmProviders.map((p) => (
+                    <button
+                      key={p.info.rdns}
+                      type="button"
+                      disabled={connecting}
+                      onClick={() => void signInEvm(p.provider, p.info.rdns)}
+                      className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-3.5 py-2.5 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={p.info.icon} alt="" className="h-6 w-6 rounded-md flex-none" />
+                        <span className="truncate text-sm font-medium">{p.info.name}</span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] text-accent dark:text-[#46D9A4]">
+                        Connect →
+                      </span>
+                    </button>
+                  ))
+                ) : (
                   <button
-                    key={p.info.rdns}
                     type="button"
                     disabled={connecting}
-                    onClick={() => void signInEvm(p.provider, p.info.rdns)}
-                    className="flex w-full items-center gap-3 rounded-xl border border-line bg-paper px-4 py-3 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
+                    onClick={() => void signInEvm()}
+                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-4 py-3 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={p.info.icon} alt="" className="h-6 w-6 rounded-md flex-none" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold truncate">{p.info.name}</span>
-                        <span className="shrink-0 rounded-full border border-accent/25 bg-accent-tint px-2 py-0.5 font-mono text-[10px] uppercase text-accent dark:bg-accent-tint/15 dark:text-[#46D9A4]">
-                          No NEAR needed
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-xs text-mute dark:text-dark-mute">
-                        Sign in your EVM wallet; Bridle relays to NEAR in the background.
-                      </p>
-                    </div>
+                    <span className="text-sm font-medium">EVM browser wallet</span>
+                    <span className="font-mono text-[11px] text-accent dark:text-[#46D9A4]">
+                      Connect →
+                    </span>
                   </button>
-                ))
-              ) : (
+                )}
+              </div>
+            ) : (
+              <div className="mt-4">
                 <button
                   type="button"
                   disabled={connecting}
-                  onClick={() => void signInEvm()}
-                  className="w-full rounded-xl border border-line bg-paper px-4 py-3 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
+                  onClick={signInNear}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-4 py-3.5 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold">EVM browser wallet</span>
-                    <span className="shrink-0 rounded-full border border-accent/25 bg-accent-tint px-2 py-0.5 font-mono text-[10px] uppercase text-accent dark:bg-accent-tint/15 dark:text-[#46D9A4]">
-                      No NEAR needed
-                    </span>
+                  <div>
+                    <span className="block text-sm font-semibold">NEAR testnet wallet</span>
+                    <p className="mt-0.5 text-xs text-mute dark:text-dark-mute">
+                      Meteor, MyNearWallet, or HOT
+                    </p>
                   </div>
-                  <p className="mt-1 text-xs text-mute dark:text-dark-mute">
-                    Sign rules and approvals in MetaMask, Rabby, or Coinbase; Bridle relays to NEAR in the background.
-                  </p>
+                  <span className="shrink-0 font-mono text-[11px] text-accent dark:text-[#46D9A4]">
+                    Connect →
+                  </span>
                 </button>
-              )}
-
-              <button
-                type="button"
-                disabled={connecting}
-                onClick={signInNear}
-                className="w-full rounded-xl border border-line bg-paper px-4 py-3 text-left text-ink transition hover:border-ink/40 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-white/30"
-              >
-                <span className="block text-sm font-semibold">NEAR testnet wallet</span>
-                <p className="mt-1 text-xs text-mute dark:text-dark-mute">
-                  Sign NEAR transactions directly with Meteor, MyNearWallet, or HOT.
-                </p>
-              </button>
-            </div>
+              </div>
+            )}
           </div>
         </div>
       )}
