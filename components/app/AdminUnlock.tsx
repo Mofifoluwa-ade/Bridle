@@ -15,7 +15,7 @@ export function AdminUnlock() {
     <Card className="p-5 sm:p-6">
       {saved ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[14px] text-mute dark:text-dark-mute">Owner passphrase saved in this browser. Visitors and People are unlocked with it.</p>
+          <p className="text-[14px] text-mute dark:text-dark-mute">Owner passphrase saved in this browser. Visitors and People use it; each card shows its own error if it is rejected.</p>
           <button
             type="button"
             onClick={() => {

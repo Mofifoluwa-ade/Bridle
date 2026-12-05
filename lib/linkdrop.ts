@@ -42,23 +42,23 @@ async function rpc<T = any>(method: string, params: unknown): Promise<T> {
   return body.result as T;
 }
 
-/** NEAR still locked against this key, or null if the key is unknown (already claimed, or not a real link). */
+/**
+ * NEAR still locked against this key, or null when the contract says the key is unknown
+ * (already claimed, or not a real link). A network or RPC failure throws, so callers can say
+ * "could not check" instead of wrongly reporting a live link as claimed.
+ */
 export async function keyBalance(publicKey: string): Promise<bigint | null> {
-  try {
-    const r = await rpc<{ result?: number[]; error?: string }>("query", {
-      request_type: "call_function",
-      finality: "optimistic",
-      account_id: LINKDROP_ACCOUNT,
-      method_name: "get_key_balance",
-      args_base64: btoa(JSON.stringify({ key: publicKey })),
-    });
-    if (r.error || !r.result) return null;
-    const v = JSON.parse(new TextDecoder().decode(new Uint8Array(r.result)));
-    const n = BigInt(String(v));
-    return n > BigInt(0) ? n : null;
-  } catch {
-    return null;
-  }
+  const r = await rpc<{ result?: number[]; error?: string }>("query", {
+    request_type: "call_function",
+    finality: "optimistic",
+    account_id: LINKDROP_ACCOUNT,
+    method_name: "get_key_balance",
+    args_base64: btoa(JSON.stringify({ key: publicKey })),
+  });
+  if (r.error || !r.result) return null;
+  const v = JSON.parse(new TextDecoder().decode(new Uint8Array(r.result)));
+  const n = BigInt(String(v));
+  return n > BigInt(0) ? n : null;
 }
 
 function toBase64(bytes: Uint8Array): string {

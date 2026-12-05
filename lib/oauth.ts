@@ -43,20 +43,8 @@ export function open<T = Record<string, unknown>>(purpose: string, token: string
 
 // --- Clients (dynamic registration, stateless) ---
 
-const HOSTS = new Set(["claude.ai", "claude.com", "www.claude.ai", "chatgpt.com"]);
-
-/** Only the big AI apps and local tools may receive codes. Anything else is refused. */
-export function redirectAllowed(uri: string): boolean {
-  try {
-    const u = new URL(uri);
-    if (u.username || u.password || u.hash) return false;
-    if (u.protocol === "https:") return HOSTS.has(u.hostname);
-    if (u.protocol === "http:") return u.hostname === "localhost" || u.hostname === "127.0.0.1";
-    return false;
-  } catch {
-    return false;
-  }
-}
+export { redirectAllowed } from "./oauthRedirect";
+import { redirectAllowed } from "./oauthRedirect";
 
 const sig = (payload: string) => b64u(createHmac("sha256", keyFor("client")).update(payload).digest()).slice(0, 32);
 
