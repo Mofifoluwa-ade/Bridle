@@ -1,7 +1,7 @@
 "use client";
 
 import { track } from "@/lib/track";
-import { NearConnector } from "@hot-labs/near-connect";
+import { NearConnector, type WalletManifest } from "@hot-labs/near-connect";
 import { actionCreators } from "@near-js/transactions";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CONFIG } from "@/lib/config";
@@ -52,7 +52,7 @@ type WalletCtx = {
   clearConnectionError: () => void;
   signIn: () => void;
   signInEvm: (provider?: Eip1193Provider, rdns?: string) => Promise<void>;
-  signInNear: () => void;
+  signInNear: (walletId?: string) => void;
   signOut: () => Promise<void>;
   /** Sign and send a function call to the Bridle contract. Throws a readable Error. */
   call: (c: CallArgs) => Promise<string | null>;
@@ -79,6 +79,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [nearAccountId, setNearAccountId] = useState<string | null>(null);
   const [evmAddress, setEvmAddress] = useState<string | null>(null);
   const [evmProviders, setEvmProviders] = useState<Eip6963ProviderDetail[]>([]);
+  const [nearWallets, setNearWallets] = useState<WalletManifest[]>([]);
   const [showChooser, setShowChooser] = useState(false);
   const [chooserTab, setChooserTab] = useState<"evm" | "near">("evm");
   const [connecting, setConnecting] = useState(false);
@@ -177,6 +178,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       if (!cancelled) setNearAccountId(null);
     });
 
+    void near.whenManifestLoaded
+      .then(() => {
+        if (!cancelled) setNearWallets(near.availableWallets.map((w) => w.manifest));
+      })
+      .catch(() => {});
+
     void (async () => {
       const restore = near
         .getConnectedWallet()
@@ -230,14 +237,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     [evmProviders],
   );
 
-  const signInNear = useCallback(() => {
+  const signInNear = useCallback((walletId?: string) => {
     setShowChooser(false);
     if (!connector.current || connectingRef.current) return;
     connectingRef.current = true;
     setConnecting(true);
     setConnectionError(null);
     void connector.current
-      .connect()
+      .connect(walletId ? { walletId } : undefined)
       .catch((error: unknown) => {
         console.error("NEAR wallet connection failed:", error);
         setConnectionError(explainError(error));
@@ -535,23 +542,39 @@ export function WalletProvider({ children }: { children: ReactNode }) {
                 )}
               </div>
             ) : (
-              <div className="mt-4">
-                <button
-                  type="button"
-                  disabled={connecting}
-                  onClick={signInNear}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-4 py-3.5 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
-                >
-                  <div>
-                    <span className="block text-sm font-semibold">NEAR testnet wallet</span>
-                    <p className="mt-0.5 text-xs text-mute dark:text-dark-mute">
-                      Meteor, MyNearWallet, or HOT
-                    </p>
-                  </div>
-                  <span className="shrink-0 font-mono text-[11px] text-accent dark:text-[#46D9A4]">
-                    Connect →
-                  </span>
-                </button>
+              <div className="mt-4 max-h-64 space-y-2 overflow-y-auto pr-0.5">
+                {nearWallets.length > 0 ? (
+                  nearWallets.map((w) => (
+                    <button
+                      key={w.id}
+                      type="button"
+                      disabled={connecting}
+                      onClick={() => signInNear(w.id)}
+                      className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-3.5 py-2.5 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        {w.icon && <img src={w.icon} alt="" className="h-6 w-6 rounded-md flex-none" />}
+                        <span className="truncate text-sm font-medium">{w.name}</span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] text-accent dark:text-[#46D9A4]">
+                        Connect →
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <button
+                    type="button"
+                    disabled={connecting}
+                    onClick={() => signInNear()}
+                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-4 py-3 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
+                  >
+                    <span className="text-sm font-medium">Browse NEAR wallets</span>
+                    <span className="font-mono text-[11px] text-accent dark:text-[#46D9A4]">
+                      Connect →
+                    </span>
+                  </button>
+                )}
               </div>
             )}
           </div>
