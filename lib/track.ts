@@ -69,7 +69,12 @@ export type DailyRow = { day: string; event: TrackEvent; n: number };
 export async function fetchStats(token: string, days = 30): Promise<DailyRow[]> {
   if (!trackingConfigured) throw new Error("Tracking is not configured");
   const res = await post("bridle_stats", { p_token: token, p_days: days });
-  if (!res.ok) throw new Error(res.status === 400 || res.status === 401 ? "Wrong passphrase" : `Request failed (${res.status})`);
+  if (!res.ok) {
+    // Only the database's own "unauthorized" means a wrong passphrase. Anything else is a real failure.
+    const body = await res.text().catch(() => "");
+    if ((res.status === 400 || res.status === 401) && /unauthorized/i.test(body)) throw new Error("Wrong passphrase");
+    throw new Error(`Could not read visitor counts (${res.status}). Try again shortly.`);
+  }
   const rows = (await res.json()) as { day: string; event: TrackEvent; n: number | string }[];
   return rows.map((r) => ({ ...r, n: Number(r.n) }));
 }

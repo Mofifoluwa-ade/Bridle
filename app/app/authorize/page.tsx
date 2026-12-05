@@ -6,6 +6,7 @@ import { NeedsWallet } from "@/components/app/Gate";
 import { Btn, Card, Label, Notice } from "@/components/app/ui";
 import { useWallet } from "@/components/app/WalletProvider";
 import { FUND, useWalletAgent } from "@/components/app/useWalletAgent";
+import { redirectAllowed } from "@/lib/oauthRedirect";
 
 const short = (a: string) => `${a.slice(0, 8)}…${a.slice(-6)}`;
 
@@ -25,6 +26,8 @@ function parseRequest(sp: URLSearchParams): Req | { error: string } {
   } catch {
     return { error: "This app is not registered with Bridle. Start again from your AI app." };
   }
+  // Never follow a return address Bridle would not hand a code to (javascript:, data:, unknown hosts).
+  if (!redirectAllowed(redirect)) return { error: "This app asked to return somewhere Bridle does not allow. Start again from your AI app." };
   let host = "";
   try {
     host = new URL(redirect).host;

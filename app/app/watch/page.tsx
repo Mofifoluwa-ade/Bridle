@@ -64,7 +64,13 @@ function Body() {
         <Label>Payments paused for review</Label>
         <span className="font-mono text-[12px] text-mute dark:text-dark-mute">{rows.length} open</span>
       </div>
-      {rows.length === 0 ? (
+      {data.error && !data.data ? (
+        <div className="p-4 sm:p-6">
+          <Notice tone="warn" title="Could not load paused payments">
+            The network did not answer, so we cannot tell what is paused. This is not the same as nothing being paused. It will retry on its own.
+          </Notice>
+        </div>
+      ) : rows.length === 0 ? (
         <Empty title="No paused payments right now">Whenever an agent makes a payment above the pause limit, it pauses here so anyone can check it before it goes through.</Empty>
       ) : (
         rows.map(({ p, m }) => {

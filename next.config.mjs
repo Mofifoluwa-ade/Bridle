@@ -11,6 +11,21 @@ const nextConfig = {
       ],
     };
   },
+  async headers() {
+    // Safe defaults. A full Content-Security-Policy needs testing against the wallet connector, so it is not set here.
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+        ],
+      },
+    ];
+  },
   async redirects() {
     // Pay links used to live inside the app. Keep old links working; the query string carries over.
     return [{ source: "/app/pay", destination: "/pay", permanent: false }];

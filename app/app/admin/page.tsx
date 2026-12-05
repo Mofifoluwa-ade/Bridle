@@ -92,7 +92,7 @@ function Body() {
 
   const now = Date.now();
   const pay = paymentEvents(d.proposals);
-  const usdc = volumeEvents(d.proposals, "USDC");
+  const usdc = volumeEvents(d.proposals, "USD");
   const nearVol = volumeEvents(d.proposals, "NEAR");
   const rules = ruleEvents(d.mandates);
   const activeRules = d.mandates.filter((m) => m.state === "Active" && BigInt(m.expires_at) / 1_000_000n > BigInt(now)).length;
