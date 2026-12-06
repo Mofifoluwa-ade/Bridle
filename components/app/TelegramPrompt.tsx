@@ -24,7 +24,7 @@ export function TelegramPrompt({ hasRule }: { hasRule: boolean }) {
         <span className="font-semibold">Get a Telegram message</span> when your agent needs a decision.
       </p>
       <div className="flex items-center gap-2">
-        <Link href="/app/settings#notifications" className="rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 dark:bg-white dark:text-ink">
+        <Link href="/app/settings#notifications" className="inline-flex min-h-11 items-center rounded-lg bg-ink px-3 text-xs font-semibold text-white hover:opacity-90 dark:bg-white dark:text-ink">
           Set up
         </Link>
         <button
@@ -35,7 +35,7 @@ export function TelegramPrompt({ hasRule }: { hasRule: boolean }) {
               localStorage.setItem(KEY, "1");
             } catch {}
           }}
-          className="px-2 py-1.5 text-xs text-mute hover:text-ink dark:text-dark-mute dark:hover:text-white"
+          className="min-h-11 rounded-lg px-3 text-xs font-medium text-mute underline-offset-2 hover:text-ink hover:underline dark:text-dark-mute dark:hover:text-white"
           aria-label="Hide this"
         >
           Not now

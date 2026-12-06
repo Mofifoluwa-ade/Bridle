@@ -19,7 +19,7 @@ const config: Config = {
         night: "#2A313C",
         dim: "#A3ABB8",
         soft: "#C4CAD4",
-        faint: "#8A93A3",
+        faint: "#687180", // 4.6:1 on the paper background; was 2.9:1
 
         // Accent & Status
         emerald: {
