@@ -196,7 +196,7 @@ export function WalletButton() {
     <div id="tour-wallet-btn" className="flex items-center gap-2">
       <div
         className="hidden flex-none whitespace-nowrap rounded-full border border-line dark:border-dark-border bg-white dark:bg-dark-card px-3 py-1.5 font-mono text-[12px] text-ink dark:text-white sm:flex items-center gap-2 shadow-2xs"
-        title={`${accountId} · ${balance.near} NEAR ≈ ${balance.usd} (Market rate)`}
+        title={`${accountId} · ${balance.near} NEAR ≈ ${balance.usd}${balance.stale ? " (balance may be out of date)" : balance.priceKnown ? " (Market rate)" : " (price unavailable)"}`}
       >
         <span>{shortAddr(accountId, 8, 4)}</span>
         <span className="text-dim dark:text-dark-dim">·</span>

@@ -12,16 +12,31 @@ type BalanceState = {
   totalNear: number;
   nearFormatted: string;
   usd: string;
-  price: number;
+  price: number | null;
+  priceKnown: boolean;
+  stale: boolean;
   loading: boolean;
   isUpdating: boolean;
   statusText: string;
   refresh: () => void;
 };
 
+const PRICE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+function storedPrice(): number | null {
+  try {
+    const parsed = JSON.parse(localStorage.getItem("bridle:near_price") ?? "null");
+    const p = Number(parsed?.price);
+    const t = Number(parsed?.timestamp);
+    if (p > 0 && Number.isFinite(p) && Number.isFinite(t) && Date.now() - t < PRICE_MAX_AGE_MS) return p;
+  } catch {}
+  return null;
+}
+
 let cachedPrice: { price: number; timestamp: number } | null = null;
 
-export async function fetchNearUsdPrice(): Promise<number> {
+/** Live NEAR/USD, or null when no fresh quote exists (never a made-up number). */
+export async function fetchNearUsdPrice(): Promise<number | null> {
   const now = Date.now();
   if (cachedPrice && now - cachedPrice.timestamp < 60000) {
     return cachedPrice.price;
@@ -64,31 +79,14 @@ export async function fetchNearUsdPrice(): Promise<number> {
     }
   } catch {}
 
-  // 3. Try local storage cache
-  try {
-    const stored = localStorage.getItem("bridle:near_price");
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      if (parsed?.price && !isNaN(parsed.price)) {
-        return Number(parsed.price);
-      }
-    }
-  } catch {}
-
-  return 4.48; // Sensible market baseline
+  // 3. Recent cached quote (under 24h), else unknown
+  return storedPrice();
 }
 
-export function useNearPrice(): { price: number; loading: boolean } {
-  const [price, setPrice] = useState<number>(() => {
+export function useNearPrice(): { price: number | null; loading: boolean } {
+  const [price, setPrice] = useState<number | null>(() => {
     if (cachedPrice) return cachedPrice.price;
-    try {
-      const stored = localStorage.getItem("bridle:near_price");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed?.price) return Number(parsed.price);
-      }
-    } catch {}
-    return 4.48;
+    return typeof window === "undefined" ? null : storedPrice();
   });
   const [loading, setLoading] = useState(false);
 
@@ -98,7 +96,7 @@ export function useNearPrice(): { price: number; loading: boolean } {
       setLoading(true);
       const p = await fetchNearUsdPrice();
       if (!cancelled) {
-        setPrice(p);
+        setPrice((prev) => p ?? prev);
         setLoading(false);
       }
     };
@@ -138,6 +136,7 @@ export function useAccountBalance(customAccount?: string | null): BalanceState {
   const [totalNear, setTotalNear] = useState<number>(() => stored?.totalNear ?? 0);
   const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(() => Boolean(stored));
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
+  const [stale, setStale] = useState<boolean>(false);
 
   const fetchBalance = useCallback(async () => {
     if (!targetAccount) {
@@ -195,6 +194,7 @@ export function useAccountBalance(customAccount?: string | null): BalanceState {
       setNear(calcNear);
       setTotalNear(calcTotal);
       setHasLoadedOnce(true);
+      setStale(false);
 
       try {
         localStorage.setItem(
@@ -203,7 +203,8 @@ export function useAccountBalance(customAccount?: string | null): BalanceState {
         );
       } catch {}
     } catch {
-      // Keep previous cached values on failure
+      // Keep the last known balance but flag it so the UI can say it is old
+      setStale(true);
     } finally {
       setIsUpdating(false);
     }
@@ -227,13 +228,12 @@ export function useAccountBalance(customAccount?: string | null): BalanceState {
     return () => clearInterval(interval);
   }, [fetchBalance, targetAccount]);
 
-  const usdValue = +(near * price).toFixed(2);
-  const usdFormatted = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(usdValue);
+  const usdFormatted =
+    price === null
+      ? "—"
+      : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(+(near * price).toFixed(2));
 
-  const statusText = isUpdating ? "Updating price…" : "Updated price";
+  const statusText = stale ? "Couldn't refresh balance" : price === null ? "Price unavailable" : isUpdating ? "Updating price…" : "Updated price";
 
   return {
     account: targetAccount ?? null,
@@ -244,6 +244,8 @@ export function useAccountBalance(customAccount?: string | null): BalanceState {
     nearFormatted: `${near} NEAR`,
     usd: usdFormatted,
     price,
+    priceKnown: price !== null,
+    stale,
     loading: !hasLoadedOnce && isUpdating,
     isUpdating,
     statusText,
