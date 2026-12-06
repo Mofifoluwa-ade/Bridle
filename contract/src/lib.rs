@@ -88,6 +88,9 @@ const MAX_GAS_LIMIT: u64 = 250_000;
 const MAX_FEE_PER_GAS: u128 = 200_000_000_000; // 200 gwei
 const SIGN_GAS: Gas = Gas::from_tgas(230);
 const CALLBACK_GAS: Gas = Gas::from_tgas(15);
+const WD_BALANCE: u8 = 0;
+const WD_RESERVE: u8 = 1;
+const WD_BOND: u8 = 2;
 
 #[near(serializers = [json, borsh])]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -547,7 +550,9 @@ impl Bridle {
         require!(amount.0 > 0 && amount.0 <= bal, "amount exceeds the mandate's NEAR balance");
         self.near_balances.insert(mandate_id, bal - amount.0);
         event("near_withdrawn", format!("{{\"mandate\":{},\"amount\":\"{}\"}}", mandate_id, amount.0));
-        Promise::new(m.owner).transfer(NearToken::from_yoctonear(amount.0))
+        Promise::new(m.owner)
+            .transfer(NearToken::from_yoctonear(amount.0))
+            .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_withdraw_done(WD_BALANCE, mandate_id, amount))
     }
 
     // ───────────── owner: storage reserve ─────────────
@@ -574,7 +579,9 @@ impl Bridle {
         let r = self.reserve.get(&mandate_id).copied().unwrap_or(0);
         require!(amount.0 > 0 && amount.0 <= r, "amount exceeds the storage reserve");
         self.reserve.insert(mandate_id, r - amount.0);
-        Promise::new(m.owner).transfer(NearToken::from_yoctonear(amount.0))
+        Promise::new(m.owner)
+            .transfer(NearToken::from_yoctonear(amount.0))
+            .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_withdraw_done(WD_RESERVE, mandate_id, amount))
     }
 
     /// The owner takes USDC back out of the mandate's Base address, in any state of the mandate
@@ -752,7 +759,9 @@ impl Bridle {
         require!(amt > 0, "no bond posted");
         m.bond_posted = U128(0);
         self.mandates.insert(mandate_id, m.clone());
-        Promise::new(m.agent).transfer(NearToken::from_yoctonear(amt))
+        Promise::new(m.agent)
+            .transfer(NearToken::from_yoctonear(amt))
+            .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_withdraw_done(WD_BOND, mandate_id, U128(amt)))
     }
 
     // ───────────── watchers ─────────────
@@ -982,6 +991,33 @@ impl Bridle {
         Promise::new(signer)
             .function_call("sign".to_string(), args, NearToken::from_yoctonear(1), SIGN_GAS)
             .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_signed(proposal_id))
+    }
+
+    /// After a withdrawal transfer: if it failed (for example the recipient account was deleted),
+    /// put the amount back in the ledger it was taken from, so the money is not stranded in the
+    /// contract with nothing recording who it belongs to.
+    #[private]
+    pub fn on_withdraw_done(&mut self, kind: u8, mandate_id: u64, amount: U128, #[callback_result] result: Result<(), PromiseError>) {
+        if result.is_ok() {
+            return;
+        }
+        match kind {
+            WD_BALANCE => {
+                let b = self.near_balances.get(&mandate_id).copied().unwrap_or(0);
+                self.near_balances.insert(mandate_id, b + amount.0);
+            }
+            WD_RESERVE => {
+                let r = self.reserve.get(&mandate_id).copied().unwrap_or(0);
+                self.reserve.insert(mandate_id, r + amount.0);
+            }
+            WD_BOND => {
+                let mut m = self.mandate(mandate_id);
+                m.bond_posted = U128(m.bond_posted.0 + amount.0);
+                self.mandates.insert(mandate_id, m);
+            }
+            _ => return,
+        }
+        event("withdraw_failed", format!("{{\"mandate\":{},\"kind\":{},\"amount\":\"{}\"}}", mandate_id, kind, amount.0));
     }
 
     #[private]
