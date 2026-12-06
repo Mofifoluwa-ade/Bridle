@@ -3,7 +3,7 @@ import { buildProposalAlert } from "@/lib/alerts/build";
 import { telegramKeyboard, telegramText } from "@/lib/alerts/notifier";
 import { api } from "@/lib/near";
 import { sendText } from "@/lib/telegram/send";
-import { alreadySent, chatsFor, markSent, telegramConfigured } from "@/lib/telegram/store";
+import { chatsFor, claimSent, releaseSent, telegramConfigured } from "@/lib/telegram/store";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -30,21 +30,29 @@ async function run(req: Request) {
   const chats = await chatsFor([...new Set(owners.values())]);
 
   let sent = 0;
+  let failed = 0;
   for (const p of proposals) {
     const owner = owners.get(p.mandate_id);
     const chat = owner ? chats[owner] : undefined;
     if (!chat) continue;
     const key = `${p.id}:${p.status}`;
-    if (await alreadySent(key)) continue;
     const alert = buildProposalAlert(p, now, APP);
     if (!alert) continue;
+    try {
+      if (!(await claimSent(key))) continue;
+    } catch {
+      failed++;
+      continue;
+    }
     const ok = await sendText(chat, telegramText(alert), { parse_mode: "HTML", reply_markup: telegramKeyboard(alert) });
     if (ok) {
-      await markSent(key);
       sent++;
+    } else {
+      failed++;
+      await releaseSent(key).catch(() => {});
     }
   }
-  return NextResponse.json({ checked: proposals.length, sent });
+  return NextResponse.json({ checked: proposals.length, sent, failed }, { status: failed > 0 && sent === 0 ? 502 : 200 });
 }
 
 export const GET = run;
