@@ -16,7 +16,7 @@ import { useWallet } from "@/components/app/WalletProvider";
 import { useMyMandates, useProposalsFor } from "@/hooks/useMyData";
 import { useNow } from "@/hooks/usePoll";
 import { CONFIG } from "@/lib/config";
-import { amountOf, nsToMs, timeAgo, unitOfMandate, usdc } from "@/lib/format";
+import { amountOf, nsToMs, spentToday, timeAgo, unitOfMandate, usdc } from "@/lib/format";
 import { useAccountBalance } from "@/hooks/useNearBalance";
 import type { Proposal, Mandate } from "@/lib/types";
 import { MandatePolicySummary } from "@/components/app/MandateCard";
@@ -116,7 +116,7 @@ export default function Dashboard() {
   // Dashboard totals are USDC only; a NEAR rule has its own unit.
   const usdcMandates = activeMandates.filter((m) => unitOfMandate(m) === "USDC");
   const spent = usdcMandates.reduce(
-    (a, m) => a + BigInt(m.spent_today || "0"),
+    (a, m) => a + spentToday(m),
     BigInt(0)
   );
   const cap = usdcMandates.reduce(
