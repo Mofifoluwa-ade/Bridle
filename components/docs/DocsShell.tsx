@@ -66,12 +66,18 @@ export function DocsShell() {
 
   // On every page/anchor change: jump to the anchor if there is one, else back to the top; close the sheet.
   useEffect(() => {
+    // Next re-applies the route title right after hydration, so set ours a tick later.
+    const title = `${pageBySlug(slug)?.label ?? "Docs"} | Bridle docs`;
+    const tt = setTimeout(() => {
+      document.title = title;
+    }, 60);
     setSheetOpen(false);
     setQuery("");
     setActiveAnchor("");
     const isAnchor = hash && hash !== slug && pageForAnchor(hash);
     if (isAnchor) requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView());
     else window.scrollTo({ top: 0 });
+    return () => clearTimeout(tt);
   }, [hash, slug]);
 
   // Scrollspy for the in-page anchors listed under the current page.
