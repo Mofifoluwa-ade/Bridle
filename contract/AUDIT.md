@@ -27,6 +27,7 @@ This review does not show the contract is free of bugs. It lists what was found 
 | 9 | Low | Agent-supplied strings had no length cap | SOURCE | Fixed |
 | 10 | Info | Burn share sent to the all-zero implicit account | SOURCE | Fixed (kept in contract) |
 | 11 | Low | Failed withdrawal transfer left the ledger debited, stranding the money | TESTED | Fixed (`on_withdraw_done` rollback) |
+| 12 | Low | A signed proposal the executor never reports holds the agent bond forever | TESTED | Fixed (`release_stale_signing`) |
 
 ### 1. Unbounded loops in `revoke` and `withdraw_bond` (High)
 
@@ -105,11 +106,18 @@ never checked the result. If the recipient account no longer existed, the NEAR s
 nothing recording an owner. Each now chains `on_withdraw_done`, which restores the amount to the ledger it
 was taken from when the transfer fails. Tests: `g_*`. Needs a redeploy; not run on testnet.
 
+### 12. Unreported signed proposals (Low)
+
+A Signing proposal with a stored signature could only be closed by the executor. If the executor went away,
+the proposal held the agent's bond permanently. After 7 days anyone can call `release_stale_signing`. It
+marks the proposal Expired and frees the bond hold, but does not refund the daily budget, because the
+signature is still a valid transaction. Tests: `h_*`. Needs a redeploy.
+
 ## Trust assumptions (by design, not fixed)
 
 - **Executor.** Trusted to broadcast signed transactions and report truthfully. It cannot change token,
-  recipient or amount, and fees and gas are capped. If it never reports on a signed proposal, that proposal
-  stays in Signing and holds the agent bond.
+  recipient or amount, and fees and gas are capped. If it never reports on a signed proposal, anyone can
+  release the bond hold after 7 days (the budget stays spent).
 - **Owner can slash the agent bond.** The owner can flag their own proposal from a second account and
   confirm it. The bond is only as safe as the owner is honest.
 - **Daily cap is a UTC calendar day.** An agent can spend one cap just before midnight and another just

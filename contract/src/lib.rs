@@ -92,6 +92,8 @@ const WD_BALANCE: u8 = 0;
 const WD_RESERVE: u8 = 1;
 const WD_BOND: u8 = 2;
 
+const STALE_SIGNING_NS: u64 = 7 * DAY_NS;
+
 #[near(serializers = [json, borsh])]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Chain {
@@ -1125,6 +1127,28 @@ impl Bridle {
         self.mandates.insert(p.mandate_id, m);
         self.proposals.insert(proposal_id, p);
         event("signing_timed_out", format!("{{\"id\":{}}}", proposal_id));
+    }
+
+    /// A signature exists but the executor never reported (offline, lost the key). After a week
+    /// anyone can close the proposal so the agent's bond is not held forever. The budget is NOT
+    /// refunded: the signature is still a valid transaction someone could broadcast.
+    pub fn release_stale_signing(&mut self, proposal_id: u64) {
+        let mut p = self.proposal(proposal_id);
+        require!(p.status == ProposalStatus::Signing, "proposal is not in signing state");
+        require!(p.chain != Chain::Near, "native NEAR payments settle on-chain");
+        require!(
+            self.signing.contains_key(&proposal_id),
+            "no signature yet; use timeout_signing"
+        );
+        require!(
+            env::block_timestamp() >= p.executable_at.0 + STALE_SIGNING_NS,
+            "the executor still has time to report"
+        );
+        self.release(p.mandate_id);
+        p.status = ProposalStatus::Expired;
+        p.reason = Some("No execution report within 7 days; the budget stays spent".into());
+        self.proposals.insert(proposal_id, p);
+        event("stale_signing_released", format!("{{\"id\":{}}}", proposal_id));
     }
 
     // ───────────── views ─────────────
