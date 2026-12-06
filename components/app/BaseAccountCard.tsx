@@ -105,10 +105,11 @@ export function BaseAccountCard({
     } catch {}
   };
 
+  const ethPrice = useEthPrice();
+
   if (evmChains.length === 0) return null;
 
   const expiredOrRevoked = mandate.state === "Revoked" || Date.now() >= Number(BigInt(mandate.expires_at) / 1_000_000n);
-  const ethPrice = useEthPrice();
   const usd = (n: number) => `≈ ${n.toLocaleString("en-US", { style: "currency", currency: "USD" })}`;
 
   const title =
