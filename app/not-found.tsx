@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
+
+export const metadata: Metadata = { title: "Page not found | Bridle", robots: { index: false } };
 
 export default function NotFound() {
   return (

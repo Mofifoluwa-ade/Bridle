@@ -49,6 +49,8 @@ export default function ClaimClient() {
   const [secret, setSecret] = useState<string | null | undefined>(undefined);
   const [memo, setMemo] = useState("");
   const [bal, setBal] = useState<bigint | null | undefined>(undefined);
+  const [checkFailed, setCheckFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [name, setName] = useState("");
   const [existing, setExisting] = useState("");
@@ -68,11 +70,14 @@ export default function ClaimClient() {
   useEffect(() => {
     if (!secret) return;
     let live = true;
-    keyBalance(publicKeyOf(secret)!).then((b) => live && setBal(b));
+    setCheckFailed(false);
+    keyBalance(publicKeyOf(secret)!)
+      .then((b) => live && setBal(b))
+      .catch(() => live && setCheckFailed(true));
     return () => {
       live = false;
     };
-  }, [secret]);
+  }, [secret, attempt]);
 
   const full = `${name}.testnet`;
   useEffect(() => {
@@ -147,6 +152,24 @@ export default function ClaimClient() {
           )
         }
       />
+    );
+  }
+
+  if (secret && checkFailed && bal === undefined) {
+    return (
+      <div className="mx-auto w-full max-w-[520px] text-center">
+        <div className="rounded-[28px] border border-line bg-white p-8 shadow-sm dark:border-dark-border dark:bg-dark-card sm:p-11">
+          <h1 className="text-[22px] font-semibold tracking-tight sm:text-[26px]">Could not check this link</h1>
+          <p className="mx-auto mt-3 max-w-[380px] text-[15px] leading-relaxed text-mute dark:text-dark-mute">
+            The network did not answer, so we cannot tell if the payment is still waiting. Your link is fine. Try again in a moment.
+          </p>
+          <div className="mt-7 flex flex-col justify-center gap-2.5 sm:flex-row">
+            <button type="button" onClick={() => setAttempt((n) => n + 1)} className="h-11 rounded-xl bg-ink px-5 text-[14px] font-semibold text-white dark:bg-white dark:text-ink">
+              Try again
+            </button>
+          </div>
+        </div>
+      </div>
     );
   }
 
