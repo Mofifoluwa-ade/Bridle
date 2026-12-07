@@ -4,14 +4,14 @@
 
 ## For agents
 
-- [MCP page](https://bridle-agent.vercel.app/mcp): what the server does and how to set it up
-- [Bridle for agents](https://bridle-agent.vercel.app/agents.md): MCP setup, tools, amounts and rules, in one page
-- [Behaviour guide](https://bridle-agent.vercel.app/bridle-agent-skill.md): how to act inside a mandate
+- [MCP page](https://usebridle.xyz/mcp): what the server does and how to set it up
+- [Bridle for agents](https://usebridle.xyz/agents.md): MCP setup, tools, amounts and rules, in one page
+- [Behaviour guide](https://usebridle.xyz/bridle-agent-skill.md): how to act inside a mandate
 - [MCP server source](https://github.com/Mofifoluwa-ade/Bridle/tree/main/mcp): stdio server with list_mandates, get_mandate, check_payment, propose_payment, get_proposal, list_proposals
 
 ## Docs
 
-- [Documentation](https://bridle-agent.vercel.app/docs): the agent tool schema, rules and examples
+- [Documentation](https://usebridle.xyz/docs): the agent tool schema, rules and examples
 - [Repository](https://github.com/Mofifoluwa-ade/Bridle): app, contract and MCP server
 - [Contract](https://testnet.nearblocks.io/address/bridle.testnet): NEAR testnet
 

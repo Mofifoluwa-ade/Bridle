@@ -8,7 +8,7 @@ import { alreadySent, chatsFor, markSent, telegramConfigured } from "@/lib/teleg
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-const APP = (process.env.BRIDLE_APP_URL ?? "https://bridle-agent.vercel.app").replace(/\/+$/, "");
+const APP = (process.env.BRIDLE_APP_URL ?? "https://usebridle.xyz").replace(/\/+$/, "");
 
 /**
  * Run every few minutes by a scheduler (Vercel cron or the GitHub workflow). Looks at the latest

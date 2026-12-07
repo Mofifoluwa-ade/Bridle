@@ -4,7 +4,7 @@
   "description": "Use a Bridle spending rule from code: read the limits, dry-run a payment, and propose it as the agent. The contract decides; the SDK can never change a rule.",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/Mofifoluwa-ade/Bridle.git", "directory": "sdk" },
-  "homepage": "https://bridle-agent.vercel.app",
+  "homepage": "https://usebridle.xyz",
   "keywords": ["ai-agents", "near", "payments", "policy", "spending-limits", "bridle", "sdk"],
   "type": "module",
   "main": "dist/index.js",

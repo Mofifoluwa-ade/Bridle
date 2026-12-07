@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-const BASE = "https://bridle-agent.vercel.app";
+const BASE = "https://usebridle.xyz";
 const PATHS = ["/", "/how-it-works", "/mcp", "/docs", "/break", "/brand", "/support", "/privacy", "/terms"];
 
 export default function sitemap(): MetadataRoute.Sitemap {
