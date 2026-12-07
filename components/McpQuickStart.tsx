@@ -28,7 +28,7 @@ export function McpQuickStart() {
             Give your agent a route into Bridle.
           </h2>
           <p className="mt-5 max-w-[490px] text-[15px] sm:text-[17px] leading-[1.7] text-[#A3ABB8]">
-            Install the MCP server with npx. Your agent can inspect mandates, check a payment and submit a proposal. The contract remains the authority.
+            Install the MCP server with npx. Your agent can inspect rules, check a payment and submit a proposal. The contract remains the authority.
           </p>
           <ul className="mt-7 space-y-3 text-[13px] sm:text-sm text-[#C5CBD4]">
             <li className="flex gap-3"><span className="font-mono text-[#46D9A4]">01</span><span>Node.js 22.22.2 or newer</span></li>

@@ -8,7 +8,7 @@ import { ogMeta } from "@/lib/og";
 export const metadata: Metadata = ogMeta({
   kind: "Support",
   title: "Bridle support",
-  sub: "Help with connecting agents, understanding mandates and reporting issues.",
+  sub: "Help with connecting agents, understanding rules and reporting issues.",
   description: "Contact Bridle support or report a technical issue.",
 });
 
@@ -24,7 +24,7 @@ export default function SupportPage() {
           Need a hand with Bridle?
         </h1>
         <p className="mt-5 max-w-[620px] text-base sm:text-lg leading-[1.65] text-mute dark:text-dark-mute">
-          For help connecting an AI app, understanding an agent mandate, or reporting a problem, contact the Bridle team.
+          For help connecting an AI app, understanding an agent rule, or reporting a problem, contact the Bridle team.
         </p>
         <div className="mt-10 grid max-w-[760px] gap-4 sm:grid-cols-2">
           <section className="rounded-2xl border border-line bg-white/70 p-5 dark:border-dark-border dark:bg-dark-card/70">

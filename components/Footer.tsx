@@ -27,7 +27,7 @@ const groups = [
   {
     title: "Use Bridle",
     links: [
-      { href: "/app/mandates/new", label: "Create a mandate" },
+      { href: "/app/mandates/new", label: "Create a rule" },
       { href: "/app", label: "Open dashboard" },
       { href: "https://testnet.nearblocks.io/address/bridle.testnet", label: "NEAR testnet contract", external: true },
       { href: "https://sepolia.basescan.org", label: "Base Sepolia explorer", external: true },

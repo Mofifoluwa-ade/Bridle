@@ -37,12 +37,12 @@ export function Hero() {
           </p>
           <div className="mt-7 sm:mt-9 flex flex-wrap gap-3">
             <PrimaryButton href="/app/mandates/new" large>
-              Create a mandate <span aria-hidden className="ml-2">↗</span>
+              Create a rule <span aria-hidden className="ml-2">↗</span>
             </PrimaryButton>
             <SecondaryButton href="/mcp">Connect an agent</SecondaryButton>
           </div>
           <p className="mt-6 max-w-[520px] text-[13px] leading-[1.65] text-mute dark:text-dark-mute">
-            Your agent proposes payments with a restricted NEAR function-call key. It cannot change the mandate or move funds directly.
+            Your agent proposes payments with a restricted NEAR function-call key. It cannot change the rule or move funds directly.
           </p>
           <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-5 font-mono text-[10px] uppercase tracking-[0.1em] text-mute dark:border-dark-border dark:text-dark-mute">
             <span className="inline-flex items-center gap-2"><ChainLogo chain="near" size={16} />Native payments</span>

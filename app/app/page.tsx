@@ -261,7 +261,7 @@ export default function Dashboard() {
 
               <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <Link href="/app/mandates/new" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ink dark:bg-white px-3 py-2.5 text-xs font-semibold text-white dark:text-ink hover:opacity-90 transition-opacity">
-                  <span aria-hidden="true">＋</span> New mandate
+                  <span aria-hidden="true">＋</span> New rule
                 </Link>
                 <Link href="/app/agent" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line dark:border-dark-border px-3 py-2.5 text-xs font-semibold text-ink dark:text-white hover:bg-paper dark:hover:bg-dark-card-hover transition-colors">
                   <span aria-hidden="true">↗</span> Test agent
@@ -293,7 +293,7 @@ export default function Dashboard() {
               <div>
                 <div className="text-3xl sm:text-4xl font-semibold tracking-[-0.04em] text-ink dark:text-white">Connect your wallet</div>
                 <p className="mt-2 max-w-lg text-xs leading-relaxed text-mute dark:text-dark-mute">
-                  Connect a NEAR testnet wallet to view its balance, manage spending mandates, and review agent payment proposals.
+                  Connect a NEAR testnet wallet to view its balance, manage spending rules, and review agent payment proposals.
                 </p>
               </div>
               <Btn size="sm" onClick={signIn} disabled={!ready} className="shrink-0">
@@ -305,7 +305,7 @@ export default function Dashboard() {
 
         <div className="grid grid-cols-1 sm:grid-cols-3 border-t border-line dark:border-dark-border bg-paper/50 dark:bg-dark-bg/40">
           <div className="p-4 sm:px-5">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-mute dark:text-dark-mute">Active mandates</div>
+            <div className="text-[10px] font-mono uppercase tracking-wider text-mute dark:text-dark-mute">Active rules</div>
             <div className="mt-1 text-xl font-semibold tracking-tight text-ink dark:text-white tabular-nums">{activeMandates.length}</div>
             <p className="mt-0.5 text-[11px] text-mute dark:text-dark-mute">
               {accountId ? (needsDepositMandates.length > 0 ? `${needsDepositMandates.length} awaiting agent deposit` : `${displayMandates.length} total created`) : "Connect wallet to view mandates"}
@@ -343,9 +343,9 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* Side-by-Side 2-Column Split: Mandates (Left) & Payment Feed (Right) */}
+      {/* Side-by-Side 2-Column Split: Rules (Left) & Payment Feed (Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Left Column: Mandates */}
+        {/* Left Column: Rules */}
         <section className="lg:col-span-5 flex flex-col gap-3 min-w-0">
           <div className="rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card p-4 sm:p-5 text-ink dark:text-dark-text shadow-sm flex flex-col min-w-0">
             <div className="flex items-center justify-between pb-3 border-b border-line dark:border-dark-border">
@@ -536,10 +536,10 @@ function proposalStatusDetail(status: Proposal["status"]): string {
   switch (status) {
     case "Waiting": return "Paused for the owner review window";
     case "Flagged": return "Flagged for community review";
-    case "Ready": return "Cleared by the mandate rules";
+    case "Ready": return "Cleared by the rule rules";
     case "Signing": return "Execution is in progress";
     case "Executed": return "Execution completed";
-    case "Rejected": return "Stopped by a mandate rule";
+    case "Rejected": return "Stopped by a rule rule";
     case "Cancelled": return "Cancelled";
     case "Vetoed": return "Vetoed by the owner";
     case "Expired": return "Review window expired";
