@@ -7,11 +7,11 @@ const mail = (subject: string, body: string) =>
 const faqs = [
   {
     q: "What can an agent's key do?",
-    a: "The MCP server uses a restricted NEAR function-call key to submit propose_payment calls. It cannot transfer funds, change a mandate or withdraw a balance. Read-only tools and payment checks work without that key.",
+    a: "The MCP server uses a restricted NEAR function-call key to submit propose_payment calls. It cannot transfer funds, change a rule or withdraw a balance. Read-only tools and payment checks work without that key.",
   },
   {
     q: "Which networks and assets are supported?",
-    a: "NEAR-native payments are made from a balance funded by the mandate owner. Base USDC transfers have been verified on Base Sepolia through NEAR Chain Signatures and the executor. Solana support is planned, not implemented. NEAR-native mandates are NEAR-only so their spending limits stay denominated in NEAR.",
+    a: "NEAR-native payments are made from a balance funded by the rule owner. Base USDC transfers have been verified on Base Sepolia through NEAR Chain Signatures and the executor. Solana support is planned, not implemented. NEAR-native mandates are NEAR-only so their spending limits stay denominated in NEAR.",
   },
   {
     q: "What happens when a payment is outside the rules?",
@@ -19,7 +19,7 @@ const faqs = [
   },
   {
     q: "What happens when a payment needs review?",
-    a: "A proposal above the mandate's threshold waits through its challenge window. A watcher can flag it and the owner can veto it. A flagged proposal does not execute unless the owner dismisses the flag.",
+    a: "A proposal above the rule's threshold waits through its challenge window. A watcher can flag it and the owner can veto it. A flagged proposal does not execute unless the owner dismisses the flag.",
   },
   {
     q: "How do I connect an agent?",

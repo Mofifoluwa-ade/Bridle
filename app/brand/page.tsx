@@ -98,7 +98,7 @@ const rewrites = [
   ["Your agent was hacked", "The agent tried to overspend. Blocked."],
 ];
 
-const useWords = ["mandate", "propose", "veto", "revoke", "limit", "bond", "approved recipient", "steer", "agent", "contract", "payment", "transfer", "blocked", "waiting", "frozen"];
+const useWords = ["rule", "propose", "veto", "revoke", "limit", "bond", "approved recipient", "steer", "agent", "contract", "payment", "transfer", "blocked", "waiting", "frozen"];
 const avoidWords = ["trustless", "unhackable", "guaranteed", "100% safe", "revolutionary", "AI-powered", "next-gen", "seamless", "drained", "rugged", "exploited", "nuked"];
 
 const contexts = [
@@ -197,7 +197,7 @@ export default function BrandPage() {
               <Heading n="01" eyebrow="Essence" title="Bridle is the brand of steering." copy="It makes agent autonomy safe by putting a clear, checkable limit around what an agent can do." />
               <div className="grid gap-4 sm:grid-cols-2">
                 {[
-                  ["What it is", "A NEAR contract that lets an AI agent spend across chains without holding a key, inside a mandate the owner signs once."],
+                  ["What it is", "A NEAR contract that lets an AI agent spend across chains without holding a key, inside a rule the owner signs once."],
                   ["Who it is for", "Developers and teams who want agents to move money and need to cap the downside, and anyone who must grasp the idea in one glance."],
                   ["The promise", "You set the limits once, the contract enforces them, and you keep the veto."],
                   ["What “Bridle” means", "A bridle does not stop a horse. It lets the rider set the direction while the horse does the work. Here the agent does the work, and your rules set where it can go."],

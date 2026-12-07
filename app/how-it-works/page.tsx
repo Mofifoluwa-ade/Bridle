@@ -8,25 +8,25 @@ import { Nav } from "@/components/Nav";
 export const metadata: Metadata = ogMeta({
   kind: "How it works",
   title: "One rule. Four fields. No keys.",
-  sub: "How an owner-signed mandate bounds what an AI agent can spend.",
-  description: "One mandate, four fields, no keys. How an owner-signed mandate bounds what an AI agent can spend, and what happens to every payment it proposes.",
+  sub: "How an owner-signed rule bounds what an AI agent can spend.",
+  description: "One rule, four fields, no keys. How an owner-signed rule bounds what an AI agent can spend, and what happens to every payment it proposes.",
 });
 
 const steps = [
   {
     n: "01",
-    title: "You write the mandate",
-    body: "A mandate is the rulebook for one agent. You set a per-payment cap, a daily cap, the chains and assets allowed, the recipients it may pay, a pause threshold for larger payments, and an expiry. You can write it as a sentence and sign it once. Raising a limit later waits out a delay, so a hijacked session cannot loosen it instantly.",
+    title: "You write the rule",
+    body: "A rule is the rulebook for one agent. You set a per-payment cap, a daily cap, the chains and assets allowed, the recipients it may pay, a pause threshold for larger payments, and an expiry. You can write it as a sentence and sign it once. Raising a limit later waits out a delay, so a hijacked session cannot loosen it instantly.",
   },
   {
     n: "02",
     title: "The agent proposes",
-    body: "The agent never holds a spend key. It sends four fields: chain, asset, amount and recipient. That is the only action it has. It cannot edit the mandate, add a recipient or sign anything itself.",
+    body: "The agent never holds a spend key. It sends four fields: chain, asset, amount and recipient. That is the only action it has. It cannot edit the rule, add a recipient or sign anything itself.",
   },
   {
     n: "03",
     title: "The contract decides",
-    body: "The contract checks the proposal against the mandate in a fixed order. A payment that passes is queued for signing. One that breaks a rule is refused, with the rule named. One over your pause threshold waits through a challenge window.",
+    body: "The contract checks the proposal against the rule in a fixed order. A payment that passes is queued for signing. One that breaks a rule is refused, with the rule named. One over your pause threshold waits through a challenge window.",
   },
 ];
 
@@ -35,11 +35,11 @@ const outcomes = [
   { tag: "Waiting", text: "Over the pause threshold. Held for the challenge window while you or a watcher can step in." },
   { tag: "Flagged", text: "A watcher put up a bond to challenge it. It stops until you decide." },
   { tag: "Vetoed", text: "You said no. It never executes." },
-  { tag: "Rejected", text: "Broke a rule: wrong chain or asset, recipient not approved, over a cap, or the mandate is revoked or expired." },
+  { tag: "Rejected", text: "Broke a rule: wrong chain or asset, recipient not approved, over a cap, or the rule is revoked or expired." },
 ];
 
 const checks = [
-  "Mandate is not revoked or expired",
+  "Rule is not revoked or expired",
   "Agent bond is posted",
   "Chain is allowed",
   "Asset is allowed",
@@ -56,7 +56,7 @@ export default function HowItWorksPage() {
       <Container className="pt-14 sm:pt-24 pb-16 sm:pb-28">
         <Eyebrow>How it works</Eyebrow>
         <h1 className="max-w-[760px] text-[clamp(32px,5vw,56px)] font-semibold leading-[1.05] tracking-heading text-ink dark:text-white">
-          One mandate. Four fields. No keys.
+          One rule. Four fields. No keys.
         </h1>
         <p className="mt-5 max-w-[640px] text-base sm:text-lg leading-[1.65] text-mute dark:text-dark-mute">
           Bridle lets an AI agent spend without holding a key. You set the limits, the agent proposes payments, and a
