@@ -12,11 +12,27 @@ const nextConfig = {
     };
   },
   async headers() {
-    // Safe defaults. A full Content-Security-Policy needs testing against the wallet connector, so it is not set here.
+    // Content-Security-Policy runs in report-only mode first: it logs violations (see /api/csp-report) without
+    // blocking anything, so it can be checked against the wallet connector before being enforced.
+    const csp = [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https:",
+      "font-src 'self' data:",
+      "connect-src 'self' https: wss:",
+      "frame-src 'self' https:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'self'",
+      "report-uri /api/csp-report",
+    ].join("; ");
     return [
       {
         source: "/:path*",
         headers: [
+          { key: "Content-Security-Policy-Report-Only", value: csp },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
