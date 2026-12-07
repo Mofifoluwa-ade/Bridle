@@ -545,7 +545,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <button
                     type="button"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="p-1 text-mute dark:text-dark-mute hover:text-ink dark:hover:text-white"
+                    aria-label="Close menu"
+                    className="flex h-11 w-11 items-center justify-center text-mute dark:text-dark-mute hover:text-ink dark:hover:text-white"
                   >
                     ✕
                   </button>
@@ -781,7 +782,8 @@ function SetupNotice() {
       <button
         type="button"
         onClick={() => setDismissed(true)}
-        className="text-mute hover:text-ink dark:hover:text-white px-1.5 py-0.5 rounded text-[11px] flex-none"
+        aria-label="Dismiss"
+        className="text-mute hover:text-ink dark:hover:text-white flex h-9 w-9 items-center justify-center rounded text-[12px] flex-none"
       >
         ✕
       </button>

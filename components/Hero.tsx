@@ -2,6 +2,7 @@ import { Container, Eyebrow, PrimaryButton, SecondaryButton } from "./Container"
 import { ChainLogo } from "./ChainLogo";
 import { HeroGrid } from "./HeroGrid";
 import { MandateCard } from "./MandateCard";
+import { CONFIG } from "@/lib/config";
 
 export function Hero() {
   return (
@@ -43,6 +44,18 @@ export function Hero() {
           </div>
           <p className="mt-6 max-w-[520px] text-[13px] leading-[1.65] text-mute dark:text-dark-mute">
             Your agent proposes payments with a restricted NEAR function-call key. It cannot change the mandate or move funds directly.
+          </p>
+          <p className="mt-3 max-w-[520px] text-[13px] leading-[1.65] text-mute dark:text-dark-mute">
+            Test tokens only, nothing real is at stake.{" "}
+            {CONFIG.contractId ? (
+              <a href={`${CONFIG.explorer}/address/${CONFIG.contractId}`} target="_blank" rel="noopener noreferrer" className="inline-block py-1 underline underline-offset-2 hover:text-ink dark:hover:text-white">
+                See the contract on the explorer
+              </a>
+            ) : null}
+            {CONFIG.contractId ? " · " : null}
+            <a href="https://github.com/Mofifoluwa-ade/Bridle" target="_blank" rel="noopener noreferrer" className="inline-block py-1 underline underline-offset-2 hover:text-ink dark:hover:text-white">
+              Source on GitHub
+            </a>
           </p>
           <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-5 font-mono text-[10px] uppercase tracking-[0.1em] text-mute dark:border-dark-border dark:text-dark-mute">
             <span className="inline-flex items-center gap-2"><ChainLogo chain="near" size={16} />Native payments</span>
