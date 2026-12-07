@@ -115,3 +115,9 @@ export function validAddress(chain: "Base" | "Robinhood" | "Solana" | "Near", a:
 export function validNearAccount(a: string): boolean {
   return /^(([a-z\d]+[-_])*[a-z\d]+\.)*([a-z\d]+[-_])*[a-z\d]+$/.test(a) && a.length >= 2 && a.length <= 64;
 }
+
+/** Today's spend for a mandate. The contract only resets `spent_today` on the next payment, so a stored value from an earlier UTC day counts as zero. */
+export function spentToday(m: { spent_today?: string; day_index: number }, nowMs: number = Date.now()): bigint {
+  if (Math.floor(nowMs / 86_400_000) !== Number(m.day_index)) return BigInt(0);
+  return BigInt(m.spent_today || "0");
+}
