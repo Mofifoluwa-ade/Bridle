@@ -82,11 +82,22 @@ export async function chatsFor(accounts: string[]): Promise<Record<string, numbe
   return Object.fromEntries(rows.map((r) => [r.account, r.chat_id]));
 }
 
-export async function alreadySent(key: string): Promise<boolean> {
-  const rows = await json<unknown[]>(await rest(`bridle_tg_sent?key=eq.${enc(key)}&select=key&limit=1`));
+/**
+ * Atomically claim an alert key. True only for the caller that inserted it, so two overlapping
+ * scheduler runs cannot both send the same alert. Throws if storage fails (never guess "not sent").
+ */
+export async function claimSent(key: string): Promise<boolean> {
+  const rows = await json<unknown[]>(
+    await rest(
+      "bridle_tg_sent?on_conflict=key",
+      { method: "POST", body: JSON.stringify({ key }) },
+      "resolution=ignore-duplicates,return=representation",
+    ),
+  );
   return rows.length > 0;
 }
 
-export async function markSent(key: string): Promise<void> {
-  await rest("bridle_tg_sent?on_conflict=key", { method: "POST", body: JSON.stringify({ key }) }, "resolution=ignore-duplicates");
+/** Give a claim back after a failed send so the next run retries it. */
+export async function releaseSent(key: string): Promise<void> {
+  await rest(`bridle_tg_sent?key=eq.${enc(key)}`, { method: "DELETE" });
 }
