@@ -109,7 +109,7 @@ export default function McpPage() {
           <div className="mt-6 rounded-2xl border border-line bg-white/70 p-5 dark:border-dark-border dark:bg-dark-card/70">
             <h3 className="text-base font-semibold text-ink dark:text-white">Connect without a local install</h3>
             <p className={`mt-2 ${body}`}>Use Bridle’s hosted MCP endpoint with OAuth 2.1. Create or restore your agent, approve the AI app in Bridle, and connect without copying an agent key.</p>
-            <p className="mt-3 break-all font-mono text-[13px] text-ink dark:text-white">https://bridle-agent.vercel.app/mcp</p>
+            <p className="mt-3 break-all font-mono text-[13px] text-ink dark:text-white">https://usebridle.xyz/mcp</p>
             <Link href="/app/connect" className={`mt-4 inline-flex ${link}`}>Connect your agent in Bridle →</Link>
           </div>
           <div className="mt-6 grid gap-4">

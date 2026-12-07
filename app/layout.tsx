@@ -20,7 +20,7 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://bridle-agent.vercel.app"),
+  metadataBase: new URL("https://usebridle.xyz"),
   title: "Bridle — Steer your agents. Don't trust them.",
   description:
     "Bridle lets AI agents make payments within strict spending limits, without ever holding a private key.",
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
     title: "Bridle — Steer your agents. Don't trust them.",
     description:
       "Policy-bound payments for AI agents. Set the limits. Let the contract enforce them.",
-    url: "https://bridle-agent.vercel.app/",
+    url: "https://usebridle.xyz/",
     siteName: "Bridle",
     type: "website",
     images: [

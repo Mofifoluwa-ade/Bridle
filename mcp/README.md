@@ -21,7 +21,7 @@ It is deliberately small. The contract is the authority, and this server is a th
 
 ## Connect without installing anything
 
-Owners can connect an AI app to the hosted Bridle MCP endpoint at `https://bridle-agent.vercel.app/mcp` from [Connect your agent](https://bridle-agent.vercel.app/app/connect). Bridle uses OAuth 2.1 with PKCE: the owner approves the app in Bridle, and the app receives a scoped agent token. No private key is pasted into the AI chat or connector settings. The endpoint exposes the same agent-only tool surface as the local server. The personal `/mcp/<token>` link remains an advanced fallback and should be treated like a password.
+Owners can connect an AI app to the hosted Bridle MCP endpoint at `https://usebridle.xyz/mcp` from [Connect your agent](https://usebridle.xyz/app/connect). Bridle uses OAuth 2.1 with PKCE: the owner approves the app in Bridle, and the app receives a scoped agent token. No private key is pasted into the AI chat or connector settings. The endpoint exposes the same agent-only tool surface as the local server. The personal `/mcp/<token>` link remains an advanced fallback and should be treated like a password.
 
 ## Run
 
