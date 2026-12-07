@@ -47,6 +47,18 @@ export function useWallet(): WalletCtx {
   return c;
 }
 
+/** Hash of a submitted transaction, or null when the wallet redirected. Throws if the chain reports the execution failed (a wallet "success" can still be a contract panic). */
+function txHash(out: unknown): string | null {
+  if (!out || typeof out !== "object" || !("transaction" in out)) return null;
+  const o = out as { transaction: { hash?: string }; status?: unknown };
+  const status = o.status as { Failure?: unknown } | string | undefined;
+  if (status && typeof status === "object" && "Failure" in status && status.Failure) {
+    const f = JSON.stringify(status.Failure);
+    throw new Error(`The transaction was submitted but failed on-chain: ${f.length > 300 ? f.slice(0, 300) + "…" : f}`);
+  }
+  return (o.transaction.hash as string) ?? null;
+}
+
 export function WalletProvider({ children }: { children: ReactNode }) {
   const connector = useRef<NearConnector | null>(null);
   const [ready, setReady] = useState(false);
@@ -151,7 +163,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           actions: [actionCreators.functionCall(method, args, BigInt(gas), BigInt(deposit))],
         });
         // Browser wallets may redirect and return no outcome; extensions can return the transaction.
-        return out && "transaction" in out ? (out.transaction.hash as string) : null;
+        return txHash(out);
       } catch (error) {
         throw new Error(explainError(error));
       }
@@ -198,7 +210,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       try {
         const wallet = await connector.current.wallet();
         const out = await wallet.signAndSendTransaction({ receiverId: to, actions: [actionCreators.transfer(BigInt(yocto))] });
-        return out && "transaction" in out ? (out.transaction.hash as string) : null;
+        return txHash(out);
       } catch (error) {
         throw new Error(explainError(error));
       }
@@ -219,7 +231,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
             actionCreators.functionCall(c.method, c.args, BigInt(c.gas ?? "100000000000000"), BigInt(c.deposit ?? "0")),
           ),
         });
-        return out && "transaction" in out ? (out.transaction.hash as string) : null;
+        return txHash(out);
       } catch (error) {
         throw new Error(explainError(error));
       }
