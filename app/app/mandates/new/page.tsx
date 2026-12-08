@@ -8,6 +8,7 @@ import { Btn, Card, Field, HelpButton, HelpDropdown, HelpGuideMenu, Label, Notic
 import { useWallet } from "@/components/app/WalletProvider";
 import { loadAgent } from "@/lib/agentLink";
 import { CHAINS, CONFIG } from "@/lib/config";
+import { feeConfig } from "@/lib/near";
 import { duration, formatNearWithUsd, money, parseNear, parseUnits, validAddress, validNearAccount } from "@/lib/format";
 import type { Chain } from "@/lib/types";
 import { parsePayment, parseRule } from "@/lib/sentence";
@@ -344,10 +345,12 @@ function Form() {
     setBusy(true);
     setErr(null);
     try {
+      const fees = await feeConfig();
       const hash = await call({
         method: "create_mandate",
-        // Pays for the mandate's storage; the rest is its storage reserve for the agent's proposals.
-        deposit: "200000000000000000000000",
+        // Pays for the mandate's storage and the protocol fee; the rest is its storage reserve
+        // for the agent's proposals.
+        deposit: (BigInt("200000000000000000000000") + fees.mandateFee).toString(),
         args: {
           agent,
           chains,

@@ -138,3 +138,25 @@ signature is still a valid transaction. Tests: `h_*`. Needs a redeploy.
 reserve and are not charged, so they keep working; they are still exposed to nothing new, but the spam
 path in finding 2 stays open only through new mandates, which now pay. Deploying and migrating needs the
 contract account key; it was not done here.
+
+## Protocol fees (added with `FeeConfig`)
+
+Fees are off until the contract account calls `set_fees`. Design choices, each from a flaw in the first attempt:
+
+- **Fees are pulled, not pushed.** They accrue in `fees_accrued` and only the treasury can `withdraw_fees`;
+  a failed payout restores the amount (`on_fees_paid`). A treasury account that cannot receive NEAR can
+  never block creating a rule.
+- **Claim links refund on failure.** `create_linkdrop` forwards the deposit minus the claim fee to the
+  linkdrop account, and `on_linkdrop_sent` returns everything (fee included) to the sender if that call
+  fails. The fee is counted only after the call succeeds.
+- **The linkdrop account is configurable** (`testnet` by default), not hardcoded.
+- **No fee on payments.** A percentage taken from an approved payment would pay the recipient less than the
+  owner's rule allowed, so there is only a flat fee when a rule is created and a flat fee per claim link.
+- **A rule's fee is fixed at creation.** Changing the schedule never touches existing rules. Each fee is
+  capped at 1 NEAR, so a compromised contract key cannot turn fees into a drain.
+- The web app reads `get_fee_config` before attaching a deposit and shows an error if that read fails,
+  instead of assuming zero.
+
+Upgrade: `migrate_v4` moves a contract with the audit-fix layout to this one (fees start at zero); `migrate`
+(from the native-NEAR layout) now installs the same defaults. The send page now calls `create_linkdrop`, so
+the contract must be redeployed before this web change goes live. Not deployed or run on testnet.

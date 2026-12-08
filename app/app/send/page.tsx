@@ -7,8 +7,9 @@ import { QrCode } from "@/components/app/QrCode";
 import { Btn, Card, Field, Label, Notice, PageHeader, monoInputCls } from "@/components/app/ui";
 import { useWallet } from "@/components/app/WalletProvider";
 import { formatNear, parseNear, validNearAccount } from "@/lib/format";
-import { LINKDROP_ACCOUNT, LINKDROP_FEE, claimLink, newDrop, saveDrop } from "@/lib/linkdrop";
-import { accountExists } from "@/lib/near";
+import { CONFIG } from "@/lib/config";
+import { LINKDROP_FEE, claimLink, newDrop, saveDrop } from "@/lib/linkdrop";
+import { accountExists, feeConfig } from "@/lib/near";
 import { buildRequestLink, cleanMemo } from "@/lib/request";
 
 export default function SendPage() {
@@ -55,7 +56,9 @@ export default function SendPage() {
       const m = cleanMemo(memo);
       // Save the key before the wallet opens: a wallet that redirects would otherwise lose it.
       saveDrop({ ...drop, amount: amt.toString(), memo: m, createdAt: Date.now(), from: accountId ?? "" });
-      await call({ to: LINKDROP_ACCOUNT, method: "send", args: { public_key: drop.publicKey }, deposit: (amt + LINKDROP_FEE).toString(), gas: "30000000000000" });
+      // Goes through the Bridle contract so that a failed link is refunded to you automatically.
+      const fees = await feeConfig();
+      await call({ to: CONFIG.contractId, method: "create_linkdrop", args: { public_key: drop.publicKey }, deposit: (amt + LINKDROP_FEE + fees.claimFee).toString(), gas: "80000000000000" });
       setMade(claimLink(window.location.origin, drop.secret, m));
       setRefresh((n) => n + 1);
     } catch (e) {
