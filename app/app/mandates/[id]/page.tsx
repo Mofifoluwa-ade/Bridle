@@ -2,7 +2,7 @@
 
 import { ChainSelect, ChainTag } from "@/components/app/ChainSelect";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BaseAccountCard } from "@/components/app/BaseAccountCard";
 import { ConfirmDialog } from "@/components/app/ConfirmDialog";
 import { NeedsContract } from "@/components/app/Gate";
@@ -15,6 +15,7 @@ import { useNow, usePoll } from "@/hooks/usePoll";
 import { CONFIG } from "@/lib/config";
 import { countdown, duration, formatNear, formatNearWithUsd, money, nsToMs, parseNear, parseUnits, unitDecimals, unitOfMandate } from "@/lib/format";
 import { api } from "@/lib/near";
+import { getRuleName, setRuleName } from "@/lib/ruleNames";
 import type { Chain } from "@/lib/types";
 
 function RecipientRow({ chain, address }: { chain: Chain; address: string }) {
@@ -78,6 +79,9 @@ function Body({ id }: { id: number }) {
   const [err, setErr] = useState<string | null>(null);
   const [edit, setEdit] = useState(false);
   const [confirmStop, setConfirmStop] = useState(false);
+  const [name, setName] = useState("");
+  const [renaming, setRenaming] = useState(false);
+  useEffect(() => setName(getRuleName(id)), [id]);
 
   if (m.error) return <Notice tone="bad" title="Could not read the contract">{m.error}</Notice>;
   if (m.loading) return <Skeleton className="h-96" />;
@@ -122,11 +126,32 @@ function Body({ id }: { id: number }) {
     <>
       <TxBanner what="Transaction" />
       <PageHeader
-        title={`Rule #${mandate.id}`}
-        lead={`Created by ${mandate.owner} for AI agent ${mandate.agent}.`}
+        title={name || `Rule #${mandate.id}`}
+        lead={`${name ? `Rule #${mandate.id}. ` : ""}Created by ${mandate.owner} for AI agent ${mandate.agent}.`}
         action={<MandateStatePill m={mandate} now={now} />}
       />
       {err && <div className="mb-6"><Notice tone="bad" title="That did not go through">{err}</Notice></div>}
+
+      <div className="mb-5 -mt-2">
+        {renaming ? (
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setName(setRuleName(id, name));
+              setRenaming(false);
+            }}
+          >
+            <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="e.g. Rent agent" aria-label="Name for this rule" className="w-56 rounded-lg border border-line bg-white px-3 py-1.5 text-[14px] dark:border-dark-border dark:bg-dark-card" />
+            <Btn size="sm" type="submit">Save name</Btn>
+            <Btn size="sm" variant="outline" type="button" onClick={() => { setName(getRuleName(id)); setRenaming(false); }}>Cancel</Btn>
+          </form>
+        ) : (
+          <button type="button" onClick={() => setRenaming(true)} className="text-[13px] text-mute underline underline-offset-4 hover:text-ink dark:text-dark-mute dark:hover:text-white">
+            {name ? "Rename" : "Give this rule a name"} <span className="no-underline">(only you see it, on this browser)</span>
+          </button>
+        )}
+      </div>
 
       {!accountId && <div className="mb-6"><Notice title="You are viewing this rule in view-only mode"><button className="font-semibold text-ink underline" onClick={signIn}>Connect your wallet</button> to make changes.</Notice></div>}
 
