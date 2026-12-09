@@ -46,7 +46,8 @@ export const api = {
   config: () => view<{ executor: string; flag_bond_divisor: number }>("get_config"),
 };
 
-export type Fees = { mandateFee: bigint; claimFee: bigint };
+/** `legacy` is true when the contract predates fees (no `get_fee_config`), so it has no `create_linkdrop` either. */
+export type Fees = { mandateFee: bigint; claimFee: bigint; legacy: boolean };
 
 /**
  * Protocol fees the contract currently charges. A contract that predates fees has no such method,
@@ -56,10 +57,10 @@ export type Fees = { mandateFee: bigint; claimFee: bigint };
 export async function feeConfig(): Promise<Fees> {
   try {
     const f = await view<{ mandate_fee: string; claim_fee: string }>("get_fee_config");
-    return { mandateFee: BigInt(f.mandate_fee), claimFee: BigInt(f.claim_fee) };
+    return { mandateFee: BigInt(f.mandate_fee), claimFee: BigInt(f.claim_fee), legacy: false };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    if (/MethodNotFound|MethodResolveError|method .* not found|no such method/i.test(msg)) return { mandateFee: BigInt(0), claimFee: BigInt(0) };
+    if (/MethodNotFound|MethodResolveError|method .* not found|no such method/i.test(msg)) return { mandateFee: BigInt(0), claimFee: BigInt(0), legacy: true };
     throw new Error("Could not read the current fees. Try again in a moment.");
   }
 }

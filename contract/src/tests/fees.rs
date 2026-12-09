@@ -82,7 +82,7 @@ fn only_the_treasury_withdraws_fees() {
     let mut c = with_fees();
     create(&mut c, NEAR);
     ctx("owner.testnet", 0, T0);
-    c.withdraw_fees();
+    let _ = c.withdraw_fees();
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn failed_linkdrop_keeps_no_fee_and_refunds_the_sender() {
 fn linkdrop_needs_more_than_the_fee() {
     let mut c = with_fees();
     ctx("owner.testnet", FEE, T0);
-    c.create_linkdrop("ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp".parse().unwrap());
+    let _ = c.create_linkdrop("ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp".parse().unwrap());
 }
 
 #[test]

@@ -8,7 +8,7 @@ import { Btn, Card, Field, Label, Notice, PageHeader, monoInputCls } from "@/com
 import { useWallet } from "@/components/app/WalletProvider";
 import { formatNear, parseNear, validNearAccount } from "@/lib/format";
 import { CONFIG } from "@/lib/config";
-import { LINKDROP_FEE, claimLink, newDrop, saveDrop } from "@/lib/linkdrop";
+import { LINKDROP_ACCOUNT, LINKDROP_FEE, claimLink, newDrop, saveDrop } from "@/lib/linkdrop";
 import { accountExists, feeConfig } from "@/lib/near";
 import { buildRequestLink, cleanMemo } from "@/lib/request";
 
@@ -56,9 +56,14 @@ export default function SendPage() {
       const m = cleanMemo(memo);
       // Save the key before the wallet opens: a wallet that redirects would otherwise lose it.
       saveDrop({ ...drop, amount: amt.toString(), memo: m, createdAt: Date.now(), from: accountId ?? "" });
-      // Goes through the Bridle contract so that a failed link is refunded to you automatically.
+      // Through the Bridle contract a failed link is refunded automatically. A contract that
+      // predates fees has no such method, so use the linkdrop account directly there.
       const fees = await feeConfig();
-      await call({ to: CONFIG.contractId, method: "create_linkdrop", args: { public_key: drop.publicKey }, deposit: (amt + LINKDROP_FEE + fees.claimFee).toString(), gas: "80000000000000" });
+      if (fees.legacy) {
+        await call({ to: LINKDROP_ACCOUNT, method: "send", args: { public_key: drop.publicKey }, deposit: (amt + LINKDROP_FEE).toString(), gas: "30000000000000" });
+      } else {
+        await call({ to: CONFIG.contractId, method: "create_linkdrop", args: { public_key: drop.publicKey }, deposit: (amt + LINKDROP_FEE + fees.claimFee).toString(), gas: "80000000000000" });
+      }
       setMade(claimLink(window.location.origin, drop.secret, m));
       setRefresh((n) => n + 1);
     } catch (e) {

@@ -159,4 +159,4 @@ Fees are off until the contract account calls `set_fees`. Design choices, each f
 
 Upgrade: `migrate_v4` moves a contract with the audit-fix layout to this one (fees start at zero); `migrate`
 (from the native-NEAR layout) now installs the same defaults. The send page now calls `create_linkdrop`, so
-the contract must be redeployed before this web change goes live. Not deployed or run on testnet.
+an older contract still works (the page falls back to the linkdrop account directly), but link refunds need the redeploy. Not deployed or run on testnet.
