@@ -369,7 +369,7 @@ export default function BrandPage() {
                 {[
                   ["/bridle-mark.svg", "Mark (SVG)"],
                   ["/logo.png", "Logo (PNG)"],
-                  ["/bridle-og-final.png", "Social image (PNG)"],
+                  ["/bridle-og-v2.png", "Social image (PNG)"],
                 ].map(([href, label]) => (
                   <a key={href} href={href} download className="inline-flex min-h-[44px] items-center rounded-full border border-rule px-5 text-[14px] font-semibold transition-colors hover:bg-white dark:border-dark-border dark:hover:bg-dark-card">
                     {label} <span aria-hidden className="ml-2">↓</span>
