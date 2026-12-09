@@ -26,6 +26,7 @@ This review does not show the contract is free of bugs. It lists what was found 
 | 8 | Low | Allowlist entries not validated per chain; Solana and non-USDC Base proposals can never be signed | TESTED | Fixed |
 | 9 | Low | Agent-supplied strings had no length cap | SOURCE | Fixed |
 | 10 | Info | Burn share sent to the all-zero implicit account | SOURCE | Fixed (kept in contract) |
+| 11 | Low | Failed withdrawal transfer left the ledger debited, stranding the money | TESTED | Fixed (`on_withdraw_done` rollback) |
 
 ### 1. Unbounded loops in `revoke` and `withdraw_bond` (High)
 
@@ -97,6 +98,13 @@ owner could clear them. Fix: only Flagged and Signing proposals hold the bond. T
   Ed25519 key; whether a signature can be forged for it depends on the NEAR verifier, which was not checked.
   Keeping the funds in the contract removes the question.
 
+### 11. Failed withdrawal transfers (Low)
+
+`withdraw_near`, `withdraw_storage_reserve` and `withdraw_bond` debited the ledger before the transfer and
+never checked the result. If the recipient account no longer existed, the NEAR stayed in the contract with
+nothing recording an owner. Each now chains `on_withdraw_done`, which restores the amount to the ledger it
+was taken from when the transfer fails. Tests: `g_*`. Needs a redeploy; not run on testnet.
+
 ## Trust assumptions (by design, not fixed)
 
 - **Executor.** Trusted to broadcast signed transactions and report truthfully. It cannot change token,
@@ -107,8 +115,6 @@ owner could clear them. Fix: only Flagged and Signing proposals hold the bond. T
 - **Daily cap is a UTC calendar day.** An agent can spend one cap just before midnight and another just
   after.
 - **Owner key** can loosen limits after one challenge window (60 seconds minimum). Tightening is instant.
-- **Native NEAR out of contract.** `withdraw_near`, `withdraw_bond` and `withdraw_storage_reserve` debit
-  state before the transfer and do not restore it if the transfer fails (for example a deleted account).
 
 ## Not demonstrated
 
