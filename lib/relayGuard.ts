@@ -29,8 +29,8 @@ export function relayAction(method: string, a: Record<string, unknown>): string 
       return `veto:${Number(a.proposal_id)}`;
     case "evm_update_limits":
       return `update_limits:${Number(a.mandate_id)}:${a.per_tx_cap}:${a.daily_cap}:${a.cooling_threshold}:${a.challenge_window_s}`;
-    case "evm_owner_withdraw_base":
-      return `owner_withdraw_base:${Number(a.mandate_id)}:${a.amount}:${normalizeEvmAddress(String(a.recipient))}`;
+    case "evm_owner_withdraw":
+      return `owner_withdraw:${Number(a.mandate_id)}:${String(a.chain)}:${a.amount}:${normalizeEvmAddress(String(a.recipient))}`;
     default:
       return null;
   }

@@ -49,13 +49,29 @@ assert.equal(
   })?.action,
   "update_limits:4:10:20:5:300"
 );
-assert.equal(
-  toEvmRelayCall("owner_withdraw_base", {
-    mandate_id: 4,
-    amount: "1000000",
-    recipient: "0x2222222222222222222222222222222222222222",
-  })?.relayMethod,
-  "evm_owner_withdraw_base"
+const wd = toEvmRelayCall("owner_withdraw_evm", {
+  mandate_id: 4,
+  chain: "Robinhood",
+  amount: "1000000",
+  recipient: "0x2222222222222222222222222222222222222222",
+});
+assert.equal(wd?.relayMethod, "evm_owner_withdraw");
+assert.equal(wd?.action, "owner_withdraw:4:Robinhood:1000000:0x2222222222222222222222222222222222222222");
+
+// Robinhood allowlist addresses are normalised like Base ones, matching the contract's signed action.
+assert.ok(
+  toEvmRelayCall("create_mandate", {
+    agent: "agent.testnet",
+    chains: ["Robinhood"],
+    assets: ["usdg"],
+    allowlist: [{ chain: "Robinhood", address: "0xAAAAaaaaAAAAaaaaAAAAaaaaAAAAaaaaAAAAaaaa" }],
+    per_tx_cap: "1",
+    daily_cap: "2",
+    cooling_threshold: "1",
+    challenge_window_s: 600,
+    bond: "0",
+    expiry_days: 7,
+  })?.action.includes("Robinhood:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 );
 
 // 4. non-owner / agent methods are not relayed

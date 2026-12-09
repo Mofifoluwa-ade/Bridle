@@ -5,7 +5,7 @@ export const EVM_OWNER_METHODS = new Set([
   "evm_revoke",
   "evm_veto",
   "evm_update_limits",
-  "evm_owner_withdraw_base",
+  "evm_owner_withdraw",
 ] as const);
 
 export function normalizeEvmAddress(addr: string): `0x${string}` {
@@ -31,7 +31,7 @@ export function formatCreateAction(p: {
   const assets = p.assets.map((a) => a.toUpperCase()).join(",");
   const allow = p.allowlist
     .map((r) => {
-      const addr = r.chain === "Base" ? normalizeEvmAddress(r.address) : r.address.trim();
+      const addr = r.chain === "Base" || r.chain === "Robinhood" ? normalizeEvmAddress(r.address) : r.address.trim();
       return `${r.chain}:${addr}`;
     })
     .join(",");
@@ -133,15 +133,17 @@ export function toEvmRelayCall(
       }),
     };
   }
-  if (method === "owner_withdraw_base") {
+  if (method === "owner_withdraw_evm" || method === "owner_withdraw_base") {
     const mandate_id = Number(args.mandate_id);
+    const chain = method === "owner_withdraw_base" ? "Base" : String(args.chain);
     const recipient = normalizeEvmAddress(String(args.recipient));
-    const action = `owner_withdraw_base:${mandate_id}:${args.amount}:${recipient}`;
+    const action = `owner_withdraw:${mandate_id}:${chain}:${args.amount}:${recipient}`;
     return {
-      relayMethod: "evm_owner_withdraw_base",
+      relayMethod: "evm_owner_withdraw",
       action,
       buildArgs: (evm_owner, nonce, deadline_ms, signature) => ({
         mandate_id,
+        chain,
         amount: args.amount,
         recipient: args.recipient,
         evm_owner,
