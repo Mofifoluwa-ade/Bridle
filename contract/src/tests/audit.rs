@@ -395,3 +395,33 @@ fn g_failed_reserve_withdrawal_restores_the_reserve() {
     c.on_withdraw_done(WD_RESERVE, id, U128(before), Err(PromiseError::Failed));
     assert_eq!(c.get_storage_reserve(id).0, before);
 }
+
+// ── H: a signed proposal nobody reports cannot hold the bond forever ──
+
+#[test]
+fn h_stale_signed_proposal_is_released_but_budget_stays_spent() {
+    let (mut c, p) = signing_proposal();
+    request(&mut c, p.id, 0);
+    ctx("exec.testnet", 0, T0);
+    let _ = c.on_signed(p.id, Ok(sig(0)));
+    ctx("anyone.testnet", 0, T0 + 7 * DAY_NS);
+    c.release_stale_signing(p.id);
+    assert_eq!(c.get_proposal(p.id).unwrap().status, ProposalStatus::Expired);
+    assert_eq!(c.get_mandate(p.mandate_id).unwrap().spent_today.0, 18_000_000);
+    // the bond is free again once the mandate is over
+    ctx("owner.testnet", 0, T0 + 7 * DAY_NS);
+    c.revoke(p.mandate_id);
+    ctx("agent.testnet", 0, T0 + 7 * DAY_NS);
+    let _ = c.withdraw_bond(p.mandate_id);
+}
+
+#[test]
+#[should_panic(expected = "still has time")]
+fn h_signed_proposal_is_not_released_early() {
+    let (mut c, p) = signing_proposal();
+    request(&mut c, p.id, 0);
+    ctx("exec.testnet", 0, T0);
+    let _ = c.on_signed(p.id, Ok(sig(0)));
+    ctx("anyone.testnet", 0, T0 + 6 * DAY_NS);
+    c.release_stale_signing(p.id);
+}
