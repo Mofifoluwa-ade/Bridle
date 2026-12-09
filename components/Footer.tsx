@@ -27,7 +27,7 @@ const groups = [
   {
     title: "Use Bridle",
     links: [
-      { href: "/app/mandates/new", label: "Create a mandate" },
+      { href: "/app/mandates/new", label: "Create a rule" },
       { href: "/app", label: "Open dashboard" },
       { href: "https://testnet.nearblocks.io/address/bridle.testnet", label: "NEAR testnet contract", external: true },
       { href: "https://sepolia.basescan.org", label: "Base Sepolia explorer", external: true },
@@ -64,15 +64,15 @@ export function Footer() {
             {groups.map((group) => (
               <div key={group.title}>
                 <h3 className="font-mono text-[10px] uppercase tracking-[0.15em] text-[#46D9A4]">{group.title}</h3>
-                <ul className="mt-5 space-y-3.5">
+                <ul className="mt-4 space-y-0.5">
                   {group.links.map((item) => (
                     <li key={item.href}>
                       {item.external ? (
-                        <a href={item.href} target="_blank" rel="noopener noreferrer" className="text-[13px] text-[#A3ABB8] transition-colors hover:text-white">
+                        <a href={item.href} target="_blank" rel="noopener noreferrer" className="inline-block py-2.5 text-[13px] text-[#A3ABB8] transition-colors hover:text-white">
                           {item.label}<span aria-hidden className="ml-1 text-[10px]">↗</span>
                         </a>
                       ) : (
-                        <Link href={item.href} className="text-[13px] text-[#A3ABB8] transition-colors hover:text-white">
+                        <Link href={item.href} className="inline-block py-2.5 text-[13px] text-[#A3ABB8] transition-colors hover:text-white">
                           {item.label}
                         </Link>
                       )}
@@ -83,14 +83,14 @@ export function Footer() {
             ))}
           </div>
         </div>
-        <div className="flex flex-col gap-4 py-6 text-[11px] text-[#687384] sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 py-6 text-[12px] text-[#8A93A3] sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} Bridle. Open source, built in public.</p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono uppercase tracking-[0.09em]">
-            <Link href="/privacy" className="transition-colors hover:text-white">Privacy</Link>
-            <Link href="/terms" className="transition-colors hover:text-white">Terms</Link>
-            <Link href="/support" className="transition-colors hover:text-white">Support</Link>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-0 font-mono uppercase tracking-[0.09em]">
+            <Link href="/privacy" className="inline-block py-2 transition-colors hover:text-white">Privacy</Link>
+            <Link href="/terms" className="inline-block py-2 transition-colors hover:text-white">Terms</Link>
+            <Link href="/support" className="inline-block py-2 transition-colors hover:text-white">Support</Link>
             <span>Policy before payment</span>
-            <a href="https://github.com/Mofifoluwa-ade/Bridle" target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-white">Source ↗</a>
+            <a href="https://github.com/Mofifoluwa-ade/Bridle" target="_blank" rel="noopener noreferrer" className="inline-block py-2 transition-colors hover:text-white">Source ↗</a>
           </div>
         </div>
       </Container>

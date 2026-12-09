@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-const APP = (process.env.BRIDLE_APP_URL ?? "https://bridle-agent.vercel.app").replace(/\/+$/, "");
+const APP = (process.env.BRIDLE_APP_URL ?? "https://usebridle.xyz").replace(/\/+$/, "");
 
 /**
  * One-call webhook registration. POST with `Authorization: Bearer <CRON_SECRET>` after a deploy and

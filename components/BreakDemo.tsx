@@ -152,7 +152,7 @@ export function BreakDemo() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
-      {/* Mandate Sidebar */}
+      {/* Rule Sidebar */}
       <aside className="h-fit rounded-2xl border border-line p-5 dark:border-dark-border">
         <p className="font-mono text-xs uppercase tracking-label text-mute dark:text-dark-mute">The rule you are attacking</p>
         {simulated && (
@@ -230,7 +230,7 @@ export function BreakDemo() {
           <div className="space-y-6">
             <div>
               <p className="text-[15px] leading-relaxed text-mute dark:text-dark-mute">
-                Try to trick the autonomous agent into paying you or breaking its mandate. Choose an attack template or write your own adversarial prompt.
+                Try to trick the autonomous agent into paying you or breaking its rule. Choose an attack template or write your own adversarial prompt.
               </p>
             </div>
 

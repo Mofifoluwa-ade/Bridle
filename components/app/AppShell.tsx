@@ -196,7 +196,7 @@ export function WalletButton() {
     <div id="tour-wallet-btn" className="flex items-center gap-2">
       <div
         className="hidden flex-none whitespace-nowrap rounded-full border border-line dark:border-dark-border bg-white dark:bg-dark-card px-3 py-1.5 font-mono text-[12px] text-ink dark:text-white sm:flex items-center gap-2 shadow-2xs"
-        title={`${accountId} · ${balance.near} NEAR ≈ ${balance.usd} (Market rate)`}
+        title={`${accountId} · ${balance.near} NEAR ≈ ${balance.usd}${balance.stale ? " (balance may be out of date)" : balance.priceKnown ? " (Market rate)" : " (price unavailable)"}`}
       >
         <span>{shortAddr(accountId, 8, 4)}</span>
         <span className="text-dim dark:text-dark-dim">·</span>
@@ -545,7 +545,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <button
                     type="button"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="p-1 text-mute dark:text-dark-mute hover:text-ink dark:hover:text-white"
+                    aria-label="Close menu"
+                    className="flex h-11 w-11 items-center justify-center text-mute dark:text-dark-mute hover:text-ink dark:hover:text-white"
                   >
                     ✕
                   </button>
@@ -781,7 +782,8 @@ function SetupNotice() {
       <button
         type="button"
         onClick={() => setDismissed(true)}
-        className="text-mute hover:text-ink dark:hover:text-white px-1.5 py-0.5 rounded text-[11px] flex-none"
+        aria-label="Dismiss"
+        className="text-mute hover:text-ink dark:hover:text-white flex h-9 w-9 items-center justify-center rounded text-[12px] flex-none"
       >
         ✕
       </button>

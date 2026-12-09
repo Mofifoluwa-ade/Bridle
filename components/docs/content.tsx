@@ -331,7 +331,7 @@ function CoreConceptsPage() {
                   </thead>
                   <tbody className="divide-y divide-line dark:divide-dark-border">
                     <tr>
-                      <td className="p-4 font-semibold text-ink dark:text-white">Spending Rule (Mandate)</td>
+                      <td className="p-4 font-semibold text-ink dark:text-white">Spending rule</td>
                       <td className="p-4 text-mute dark:text-dark-mute">The boundary signed by the owner defining max spends and allowed recipients.</td>
                       <td className="p-4 text-mute dark:text-dark-mute">The contract blocks any request outside these bounds.</td>
                     </tr>
@@ -792,7 +792,7 @@ function ContractOverviewPage() {
                       <tr>
                         <td className="p-3.5 font-bold text-ink dark:text-white">withdraw_bond</td>
                         <td className="p-3.5 text-mute dark:text-dark-mute">mandate_id</td>
-                        <td className="p-3.5 font-sans text-mute dark:text-dark-mute">Withdraws security deposit when a mandate is expired or revoked.</td>
+                        <td className="p-3.5 font-sans text-mute dark:text-dark-mute">Withdraws security deposit when a rule is expired or revoked.</td>
                       </tr>
                     </tbody>
                   </table>
@@ -867,12 +867,12 @@ function ContractOverviewPage() {
                       <tr>
                         <td className="p-3.5 text-accent dark:text-[#46D9A4]">get_mandate</td>
                         <td className="p-3.5 text-mute dark:text-dark-mute">&#123; mandate_id: number &#125;</td>
-                        <td className="p-3.5 text-ink dark:text-white">Mandate object or null</td>
+                        <td className="p-3.5 text-ink dark:text-white">Rule object or null</td>
                       </tr>
                       <tr>
                         <td className="p-3.5 text-accent dark:text-[#46D9A4]">list_mandates_for</td>
                         <td className="p-3.5 text-mute dark:text-dark-mute">&#123; account_id: string, from, limit &#125;</td>
-                        <td className="p-3.5 text-ink dark:text-white">List of Mandates</td>
+                        <td className="p-3.5 text-ink dark:text-white">List of Rules</td>
                       </tr>
                       <tr>
                         <td className="p-3.5 text-accent dark:text-[#46D9A4]">get_proposal</td>

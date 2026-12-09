@@ -348,7 +348,7 @@ function Form() {
       const fees = await feeConfig();
       const hash = await call({
         method: "create_mandate",
-        // Pays for the mandate's storage and the protocol fee; the rest is its storage reserve
+        // Pays for the rule's storage and the protocol fee; the rest is its storage reserve
         // for the agent's proposals.
         deposit: (BigInt("200000000000000000000000") + fees.mandateFee).toString(),
         args: {
@@ -532,7 +532,7 @@ function Form() {
                 <div className="flex items-center gap-2">
                   <legend className="text-[14.5px] font-semibold text-ink dark:text-white">Enabled networks</legend>
                   <HelpButton
-                    content="One asset per mandate: USDC on Base, or native NEAR on the NEAR network. A recipient must belong to an enabled network. Cross-chain payments on disabled networks are immediately blocked."
+                    content="One asset per rule: USDC on Base, or native NEAR on the NEAR network. A recipient must belong to an enabled network. Cross-chain payments on disabled networks are immediately blocked."
                     title="Enabled Networks"
                   />
                 </div>

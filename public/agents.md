@@ -4,14 +4,14 @@ Bridle lets an AI agent spend within limits its owner signs once. A NEAR contrac
 
 Status: NEAR testnet, version 0.1. Base signing through NEAR Chain Signatures has been verified end to end on testnet (a USDC transfer on Base Sepolia, 2026-11-07), and Solana is planned, not built. Report "cleared" unless the proposal shows it was executed.
 
-- App: https://bridle-agent.vercel.app
+- App: https://usebridle.xyz
 - Repo: https://github.com/Mofifoluwa-ade/Bridle
 - Contract: `bridle.testnet` on NEAR testnet
-- Behaviour guide for agents: https://bridle-agent.vercel.app/bridle-agent-skill.md
+- Behaviour guide for agents: https://usebridle.xyz/bridle-agent-skill.md
 
 ## Connect with MCP
 
-The MCP server is available in two ways: a hosted remote endpoint at `https://bridle-agent.vercel.app/mcp` (OAuth 2.1 + PKCE; approve the AI app in Bridle, no key pasted into the client), or the local npm package `bridle-mcp` (Node 22.22.2+, stdio). To connect the hosted version, open https://bridle-agent.vercel.app/app/connect.
+The MCP server is available in two ways: a hosted remote endpoint at `https://usebridle.xyz/mcp` (OAuth 2.1 + PKCE; approve the AI app in Bridle, no key pasted into the client), or the local npm package `bridle-mcp` (Node 22.22.2+, stdio). To connect the hosted version, open https://usebridle.xyz/app/connect.
 
 Claude Desktop, Cursor and most MCP clients take this shape:
 
@@ -70,4 +70,4 @@ The MCP takes decimal USDC: `18.50`. The raw contract call takes the smallest un
 
 ## Without MCP
 
-Call `propose_payment` on the contract directly with `mandate_id`, `chain` (`Base` or `Near`), `asset` (`USDC`), `amount` (smallest units, string) and `recipient`. See https://bridle-agent.vercel.app/docs.
+Call `propose_payment` on the contract directly with `mandate_id`, `chain` (`Base` or `Near`), `asset` (`USDC`), `amount` (smallest units, string) and `recipient`. See https://usebridle.xyz/docs.

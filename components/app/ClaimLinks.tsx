@@ -16,8 +16,17 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
 
   const load = useCallback(async () => {
     const drops = loadDrops();
-    const checked = await Promise.all(drops.map(async (d) => ({ ...d, waiting: (await keyBalance(d.publicKey)) !== null })));
-    setRows(checked);
+    // A failed check must not read as "Claimed": keep the last known answer, or show "Checking".
+    const checked = await Promise.all(
+      drops.map(async (d) => {
+        try {
+          return { ...d, waiting: (await keyBalance(d.publicKey)) !== null } as Row;
+        } catch {
+          return { ...d, waiting: undefined as unknown as boolean | null } as Row;
+        }
+      }),
+    );
+    setRows((prev) => checked.map((c) => (c.waiting === undefined ? { ...c, waiting: prev.find((r) => r.publicKey === c.publicKey)?.waiting ?? null } : c)));
   }, []);
 
   useEffect(() => {

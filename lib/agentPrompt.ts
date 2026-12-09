@@ -1,6 +1,6 @@
 // The text the "Copy agent prompt" button puts on the clipboard. One source, so the hero and the
 // /mcp page always agree. It tells an agent where to read, and how to behave inside a mandate.
-export const SITE = "https://bridle-agent.vercel.app";
+export const SITE = "https://usebridle.xyz";
 
 export const AGENT_PROMPT = `You can spend money through Bridle, which limits what you are allowed to pay. Your owner signed a mandate (caps, approved recipients, a review window). A contract checks every payment you propose.
 

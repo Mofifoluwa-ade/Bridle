@@ -32,7 +32,7 @@ export function InsightBanner() {
       >
         <p className="text-[14px] leading-6 text-ink dark:text-white">
           Your browser sends Do Not Track or Global Privacy Control, so we set no cookie and do not ask. Nothing about you is recorded.{" "}
-          <Link href="/privacy" className="underline underline-offset-2">
+          <Link href="/privacy" className="inline-block py-2 underline underline-offset-2">
             Details
           </Link>
         </p>
@@ -57,26 +57,26 @@ export function InsightBanner() {
   return (
     <section
       aria-label="Visitor insight"
-      className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-xl rounded-2xl border border-line bg-white p-4 shadow-lg dark:border-dark-border dark:bg-dark-card sm:inset-x-auto sm:left-6"
+      className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-3xl flex-col gap-3 rounded-2xl border border-line bg-white p-3.5 shadow-lg dark:border-dark-border dark:bg-dark-card sm:inset-x-auto sm:left-6 sm:flex-row sm:items-center sm:gap-4"
     >
-      <p className="text-[14px] leading-6 text-ink dark:text-white">
-        Help us see who uses Bridle? If you allow, we set one first-party cookie and note your wallet account and which link brought you here. No ads, no third parties.{" "}
-        <Link href="/privacy" className="underline underline-offset-2">
+      <p className="text-[13.5px] leading-5 text-ink dark:text-white">
+        Allow one first-party cookie so we can see which links bring wallets here? No ads, no third parties.{" "}
+        <Link href="/privacy" className="inline-block py-2 underline underline-offset-2">
           Details
         </Link>
       </p>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="flex flex-none gap-2">
         <button
           type="button"
           onClick={() => setConsent("yes")}
-          className="h-11 rounded-xl bg-ink px-5 text-[14px] font-semibold text-white dark:bg-white dark:text-ink"
+          className="h-11 flex-1 rounded-xl bg-ink px-5 text-[14px] font-semibold text-white dark:bg-white dark:text-ink sm:flex-none"
         >
           Allow
         </button>
         <button
           type="button"
           onClick={() => setConsent("no")}
-          className="h-11 rounded-xl border border-line px-5 text-[14px] font-semibold text-ink hover:bg-paper dark:border-dark-border dark:text-white dark:hover:bg-dark-card-hover"
+          className="h-11 flex-1 rounded-xl border border-line px-5 text-[14px] font-semibold text-ink hover:bg-paper dark:border-dark-border dark:text-white dark:hover:bg-dark-card-hover sm:flex-none"
         >
           No thanks
         </button>

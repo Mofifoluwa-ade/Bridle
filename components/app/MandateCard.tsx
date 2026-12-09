@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { duration, formatNear, money, nsToMs, unitOfMandate } from "@/lib/format";
+import { duration, formatNear, money, nsToMs, spentToday, unitOfMandate } from "@/lib/format";
 import type { Mandate } from "@/lib/types";
 import { Card, Label, Pill } from "./ui";
 
@@ -17,7 +17,7 @@ export function MandateStatePill({ m, now }: { m: Mandate; now: number }) {
 export function Budget({ m }: { m: Mandate }) {
   const unit = unitOfMandate(m);
   const cap = BigInt(m.daily_cap);
-  const spent = BigInt(m.spent_today);
+  const spent = spentToday(m);
   const pct =
     cap === BigInt(0) ? 0 : Number((spent * BigInt(1000)) / cap) / 10;
   return (
@@ -49,7 +49,7 @@ export function Budget({ m }: { m: Mandate }) {
 export function MandatePolicySummary({ m }: { m: Mandate }) {
   const unit = unitOfMandate(m);
   const cap = BigInt(m.daily_cap);
-  const spent = BigInt(m.spent_today);
+  const spent = spentToday(m);
   const remaining = cap > spent ? cap - spent : BigInt(0);
   const pct = cap === BigInt(0) ? 0 : Number((spent * BigInt(1000)) / cap) / 10;
 

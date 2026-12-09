@@ -5,7 +5,7 @@ import { ChainLogo } from "./ChainLogo";
 
 /**
  * Hero card. A ~13 second loop that shows the whole product:
- * the mandate writes itself and goes active, then three decisions arrive
+ * the rule writes itself and goes active, then three decisions arrive
  * (approved, blocked, held), the owner vetoes the held one, and it repeats.
  *
  * Pauses when off-screen or the tab is hidden. With prefers-reduced-motion
@@ -111,7 +111,7 @@ export function MandateCard() {
       <div
         ref={root}
         role="img"
-        aria-label="Animated illustration: a mandate goes active, then one payment is approved, one is blocked, and one is held until the owner vetoes it."
+        aria-label="Animated illustration: a rule goes active, then one payment is approved, one is blocked, and one is held until the owner vetoes it."
         className="rounded-3xl border border-line dark:border-dark-border bg-white dark:bg-dark-card p-5 sm:p-7 md:p-8 shadow-sm transition-colors text-ink dark:text-dark-text"
       >
         <div aria-hidden>

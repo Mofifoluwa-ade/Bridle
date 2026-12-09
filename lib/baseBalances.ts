@@ -49,9 +49,16 @@ export async function fetchEvmBalances(chain: EvmChain, address: `0x${string}`):
   });
 
   if (!res.ok) throw new Error(`${label} RPC returned ${res.status}`);
-  const results = await res.json();
-  const ethHex = results.find((r: { id: number; result?: string }) => r.id === 1)?.result ?? "0x0";
-  const tokenHex = results.find((r: { id: number; result?: string }) => r.id === 2)?.result ?? "0x0";
+  const results = (await res.json()) as { id: number; result?: string; error?: { message?: string } }[];
+  const pick = (id: number, what: string) => {
+    const r = Array.isArray(results) ? results.find((x) => x.id === id) : undefined;
+    if (!r || r.error || typeof r.result !== "string" || !/^0x[0-9a-fA-F]*$/.test(r.result)) {
+      throw new Error(`${label} RPC could not read ${what}`);
+    }
+    return r.result === "0x" ? "0x0" : r.result;
+  };
+  const ethHex = pick(1, "native balance");
+  const tokenHex = pick(2, "token balance");
 
   const rawEth = BigInt(ethHex);
   const rawToken = BigInt(tokenHex);

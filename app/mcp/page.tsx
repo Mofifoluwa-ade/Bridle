@@ -15,14 +15,14 @@ export const metadata: Metadata = ogMeta({
 });
 
 const tools = [
-  ["list_mandates", "Find the mandates that name you as the agent."],
+  ["list_mandates", "Find the rules that name you as the agent."],
   ["get_mandate", "Caps, what is left today, review threshold, approved recipients."],
   ["check_payment", "Dry run: allowed, held for review, or blocked, and which rule decides. Sends nothing."],
   ["propose_payment", "Propose a payment. The contract decides. Needs the agent key."],
   ["get_proposal", "Where one proposal stands, and why."],
-  ["list_proposals", "Recent proposals for a mandate."],
+  ["list_proposals", "Recent proposals for a rule."],
   ["get_supported_networks", "Live testnet payment networks and assets; planned chains are clearly marked."],
-  ["get_agent_status", "Your agent identity, mandate counts and available permissions."],
+  ["get_agent_status", "Your agent identity, rule counts and available permissions."],
   ["get_payment_receipt", "Destination transaction hash and explorer link after execution."],
 ];
 
@@ -64,11 +64,11 @@ export default function McpPage() {
       <Container className="pt-14 sm:pt-24 pb-16 sm:pb-28">
         <Eyebrow>For agents</Eyebrow>
         <h1 className="max-w-[760px] text-[clamp(32px,5vw,56px)] font-semibold leading-[1.05] tracking-heading text-ink dark:text-white">
-          Give your agent a mandate, over MCP
+          Give your agent a rule, over MCP
         </h1>
         <p className={`mt-5 max-w-[640px] text-base sm:text-lg ${body}`}>
           The Bridle MCP server lets an agent read its limits, check a payment before sending it, and propose it. The
-          contract decides. The agent can submit on-chain proposals but cannot directly call destination transfer methods; a cleared proposal may later be executed by the configured executor under the mandate.
+          contract decides. The agent can submit on-chain proposals but cannot directly call destination transfer methods; a cleared proposal may later be executed by the configured executor under the rule.
         </p>
         <div className="mt-7 flex flex-wrap items-center gap-4">
           <CopyPromptButton text={AGENT_PROMPT} label="Copy agent prompt" />
@@ -109,7 +109,7 @@ export default function McpPage() {
           <div className="mt-6 rounded-2xl border border-line bg-white/70 p-5 dark:border-dark-border dark:bg-dark-card/70">
             <h3 className="text-base font-semibold text-ink dark:text-white">Connect without a local install</h3>
             <p className={`mt-2 ${body}`}>Use Bridle’s hosted MCP endpoint with OAuth 2.1. Create or restore your agent, approve the AI app in Bridle, and connect without copying an agent key.</p>
-            <p className="mt-3 break-all font-mono text-[13px] text-ink dark:text-white">https://bridle-agent.vercel.app/mcp</p>
+            <p className="mt-3 break-all font-mono text-[13px] text-ink dark:text-white">https://usebridle.xyz/mcp</p>
             <Link href="/app/connect" className={`mt-4 inline-flex ${link}`}>Connect your agent in Bridle →</Link>
           </div>
           <div className="mt-6 grid gap-4">
@@ -160,7 +160,7 @@ export default function McpPage() {
         <section className="mt-16 sm:mt-20" aria-labelledby="limits-title">
           <h2 id="limits-title" className={h2}>What an agent cannot do</h2>
           <p className={`mt-4 max-w-[680px] ${body}`}>
-            There are no tools to create, loosen, revoke or veto a mandate, flag a payment, or withdraw a bond. Those
+            There are no tools to create, loosen, revoke or veto a rule, flag a payment, or withdraw a bond. Those
             are owner actions, and a test fails if one is ever added. An agent cannot widen its own limits, add a
             recipient, or send to anyone off the approved list.
           </p>
@@ -183,7 +183,7 @@ export default function McpPage() {
           <h2 id="more-title" className={h2}>For machines and for reading</h2>
           <ul className={`mt-5 grid gap-2 ${body}`}>
             <li><a className={link} href="/agents.md">/agents.md</a>: setup, tools, amounts and rules on one page</li>
-            <li><a className={link} href="/bridle-agent-skill.md">/bridle-agent-skill.md</a>: how an agent should behave inside a mandate</li>
+            <li><a className={link} href="/bridle-agent-skill.md">/bridle-agent-skill.md</a>: how an agent should behave inside a rule</li>
             <li><a className={link} href="/llms.txt">/llms.txt</a>: index for agents</li>
             <li><a className={link} href="https://github.com/Mofifoluwa-ade/Bridle/tree/main/mcp" target="_blank" rel="noopener noreferrer">Server source</a> on GitHub</li>
             <li><Link className={link} href="/docs">Docs</Link>: the tool schema and rules</li>

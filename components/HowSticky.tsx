@@ -8,20 +8,20 @@ import { Container, Eyebrow } from "./Container";
 const steps = [
   {
     n: "01",
-    title: "You set the mandate",
+    title: "You set the rule",
     body: "Choose a network and an asset, approve recipients, and set per-payment, daily and review limits. Set them as low or as high as you like. You sign the rules once, on NEAR.",
     note: "Owner-defined authority",
   },
   {
     n: "02",
     title: "Your agent proposes",
-    body: "The agent submits a payment request through MCP with a restricted function-call key. It cannot add recipients, raise limits or change the mandate.",
+    body: "The agent submits a payment request through MCP with a restricted function-call key. It cannot add recipients, raise limits or change the rule.",
     note: "A narrow proposal interface",
   },
   {
     n: "03",
     title: "The contract decides",
-    body: "It clears, holds or blocks each request. NEAR payments come from the mandate's funded balance; Base USDC goes through NEAR Chain Signatures and an executor.",
+    body: "It clears, holds or blocks each request. NEAR payments come from the rule's funded balance; Base USDC goes through NEAR Chain Signatures and an executor.",
     note: "Policy enforced on-chain",
   },
 ];
@@ -98,7 +98,7 @@ function Visual({ i }: { i: number }) {
         </pre>
         <ul className="mt-4 space-y-2 text-[13px]">
           <li className="flex gap-2.5 text-ink dark:text-white"><span aria-hidden className="text-accent dark:text-accent-dark">✓</span>Can propose a payment</li>
-          <li className="flex gap-2.5 text-mute dark:text-dark-mute"><span aria-hidden>✕</span>Cannot change the mandate</li>
+          <li className="flex gap-2.5 text-mute dark:text-dark-mute"><span aria-hidden>✕</span>Cannot change the rule</li>
           <li className="flex gap-2.5 text-mute dark:text-dark-mute"><span aria-hidden>✕</span>Cannot move funds directly</li>
         </ul>
       </div>

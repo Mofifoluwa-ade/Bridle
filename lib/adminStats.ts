@@ -1,4 +1,5 @@
-import { formatUnits, unitOfAsset, yoctoToNearNumber } from "./format";
+import { unitOfAsset, yoctoToNearNumber } from "./format";
+import { stableToNumber } from "./units";
 import type { Mandate, Proposal, ProposalStatus } from "./types";
 
 export const DAY_MS = 86_400_000;
@@ -42,12 +43,12 @@ export const paymentEvents = (ps: Proposal[]) => ps.map((p) => ({ ts: ms(p.creat
 export const ruleEvents = (ms_: Mandate[]) => ms_.map((m) => ({ ts: ms(m.created_at), v: 1 }));
 
 /** Money that actually left, by asset. Only payments that reached Executed count. */
-export const volumeEvents = (ps: Proposal[], unit: "USDC" | "NEAR") =>
+export const volumeEvents = (ps: Proposal[], unit: "USD" | "NEAR") =>
   ps
-    .filter((p) => p.status === "Executed" && unitOfAsset(p.asset) === unit)
+    .filter((p) => p.status === "Executed" && (unit === "NEAR" ? unitOfAsset(p.asset) === "NEAR" : unitOfAsset(p.asset) === "USDC" || unitOfAsset(p.asset) === "USDG"))
     .map((p) => ({
       ts: ms(p.created_at),
-      v: unit === "NEAR" ? yoctoToNearNumber(p.amount) : Number(formatUnits(p.amount)),
+      v: unit === "NEAR" ? yoctoToNearNumber(p.amount) : stableToNumber(p.amount),
     }));
 
 export const sum = (xs: { v: number }[]) => xs.reduce((a, x) => a + x.v, 0);

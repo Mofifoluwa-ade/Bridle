@@ -44,7 +44,7 @@ export function GET(req: Request) {
 
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 24, color: "rgba(255,255,255,0.5)" }}>
           <div style={{ display: "flex" }}>Steer your agents, don&apos;t trust them.</div>
-          <div style={{ display: "flex" }}>bridle-agent.vercel.app</div>
+          <div style={{ display: "flex" }}>usebridle.xyz</div>
         </div>
       </div>
     ),

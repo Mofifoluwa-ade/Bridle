@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
+
+export const metadata: Metadata = { title: "Page not found | Bridle", robots: { index: false } };
 
 export default function NotFound() {
   return (
@@ -23,8 +26,8 @@ export default function NotFound() {
       <section className="relative z-10 mx-auto flex w-full max-w-[1120px] flex-1 items-center px-6 pb-20 pt-10 sm:px-10 sm:pb-28">
         <div className="grid w-full items-center gap-14 lg:grid-cols-[1fr_0.85fr] lg:gap-20">
           <div className="max-w-[590px]">
-            <p className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.18em] text-[#46D9A4]">
-              <span className="h-px w-8 bg-[#46D9A4]/70" />
+            <p className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.18em] text-[#0B7A55] dark:text-[#46D9A4]">
+              <span className="h-px w-8 bg-[#0B7A55]/70 dark:bg-[#46D9A4]/70" />
               Error 404 · Route not found
             </p>
             <h1 className="mt-7 text-[clamp(48px,8vw,88px)] font-semibold leading-[0.98] tracking-[-0.065em] text-[#111827] dark:text-white">

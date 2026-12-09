@@ -14,13 +14,13 @@ const principles: { number: string; title: string; body: string; icon: ReactNode
   {
     number: "01",
     title: "Policy before payment",
-    body: "Every proposal is checked by the NEAR contract against the mandate — not by an agent prompt or a dashboard-side rule.",
+    body: "Every proposal is checked by the NEAR contract against the rule — not by an agent prompt or a dashboard-side rule.",
     icon: <Icon><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z" /><path d="M8.5 12l2.2 2.2 4.8-5" /></Icon>,
   },
   {
     number: "02",
     title: "Authority stays bounded",
-    body: "The agent's function-call key is restricted to proposing payments. It cannot edit the mandate or move funds directly.",
+    body: "The agent's function-call key is restricted to proposing payments. It cannot edit the rule or move funds directly.",
     icon: <Icon><circle cx="8" cy="15" r="4" /><path d="M11 12l9-9M17 6l3 3" /></Icon>,
   },
   {
@@ -48,7 +48,7 @@ export function Principles() {
               Autonomy, without handing over the keys.
             </h2>
             <p className="max-w-[330px] text-sm leading-[1.7] text-[#A3ABB8]">
-              The agent can ask. The mandate decides what is allowed.
+              The agent can ask. The rule decides what is allowed.
             </p>
           </div>
           <SpotlightGrid className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
