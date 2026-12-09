@@ -8,7 +8,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-near-sdk = "5.7"
+near-sdk = { version = "5.7", features = ["unstable"] }
 
 [profile.release]
 codegen-units = 1
@@ -19,4 +19,6 @@ panic = "abort"
 overflow-checks = true
 
 [dev-dependencies]
+k256 = { version = "0.13", features = ["ecdsa"] }
+sha3 = "0.10"
 near-sdk = { version = "5.7", features = ["unit-testing"] }

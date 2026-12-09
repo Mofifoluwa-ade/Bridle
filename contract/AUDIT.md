@@ -160,3 +160,25 @@ Fees are off until the contract account calls `set_fees`. Design choices, each f
 Upgrade: `migrate_v4` moves a contract with the audit-fix layout to this one (fees start at zero); `migrate`
 (from the native-NEAR layout) now installs the same defaults. The send page now calls `create_linkdrop`, so
 an older contract still works (the page falls back to the linkdrop account directly), but link refunds need the redeploy. Not deployed or run on testnet.
+
+## EVM owners through a relayer (rebuilt from #85)
+
+A rule can be owned by an EVM address. A relayer account pays NEAR gas and the deposit; the owner authorises each
+action with an EIP-191 signature that the contract checks with `env::ecrecover` (`create_mandate_evm`, `evm_revoke`,
+`evm_veto`, `evm_update_limits`, `evm_owner_withdraw`). Differences from the first version:
+
+- **The relayer key is not an owner key.** The stored `owner` of these rules is the relayer account, so every direct
+  owner method (`revoke`, `update_limits`, `veto`, `resolve_flag`, `owner_withdraw_evm`, funding and withdrawing NEAR
+  balance, and the owner's shortcut past a challenge window) refuses a rule that has an EVM owner. A leaked relayer
+  key can submit only what an owner signed. It can still withdraw the storage reserve (its own deposit) and receives
+  the owner share of a slashed bond, because the stored owner is its account.
+- **Signatures are bound to the contract, signer, nonce, deadline and exact action.** The nonce is per EVM address and
+  is consumed on success; a failed call rolls it back. Malleable (high-s) signatures are rejected.
+- **No native NEAR rules for EVM owners.** Their caps are in NEAR and the owner has no NEAR account to be paid at.
+- **Multi-chain:** the signed `create_mandate` action names chains with their real names (`Base`, `Robinhood`), and
+  withdrawals name the chain, so Robinhood rules work.
+- `list_mandates_for_evm` walks every rule (O(n)); keep `limit` small and move to an index when there are many rules.
+- Known gaps: EVM owners cannot resolve a flag yet (flags expire on their own), and nonces are sequential, so a
+  signed action that is never relayed blocks the next one until it expires.
+
+Upgrade: the state gains two maps. From a contract running the fees layout (#101) call `migrate_v5`; from the audit-fix layout call `migrate_v4`; from the native-NEAR layout call `migrate`. Each installs empty EVM maps. Not deployed or run on testnet.
