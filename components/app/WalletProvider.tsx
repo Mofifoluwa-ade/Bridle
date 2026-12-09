@@ -2,11 +2,32 @@
 
 import { track } from "@/lib/track";
 import { insightAccount, onConsentChange } from "@/lib/insight/client";
-import { NearConnector } from "@hot-labs/near-connect";
+import { NearConnector, type WalletManifest } from "@hot-labs/near-connect";
 import { actionCreators } from "@near-js/transactions";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CONFIG } from "@/lib/config";
-import { explainError } from "@/lib/near";
+import { buildEvmOwnerMessage, normalizeEvmAddress, toEvmRelayCall } from "@/lib/evmAuth";
+import { api, explainError } from "@/lib/near";
+
+type Eip1193Provider = {
+  request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
+  on?: (event: string, listener: (...args: unknown[]) => void) => void;
+  removeListener?: (event: string, listener: (...args: unknown[]) => void) => void;
+};
+
+type Eip6963ProviderDetail = {
+  info: { uuid: string; name: string; icon: string; rdns: string };
+  provider: Eip1193Provider;
+};
+
+declare global {
+  interface Window {
+    ethereum?: Eip1193Provider;
+  }
+}
+
+const EVM_STORAGE_KEY = "bridle:evmAddress";
+const EVM_RDNS_KEY = "bridle:evmRdns";
 
 type CallArgs = {
   method: string;
@@ -19,13 +40,20 @@ type CallArgs = {
   to?: string;
 };
 
+export type WalletKind = "evm" | "near" | null;
+
 type WalletCtx = {
   ready: boolean;
   accountId: string | null;
+  walletKind: WalletKind;
+  evmAddress: string | null;
+  nearAccountId: string | null;
   connecting: boolean;
   connectionError: string | null;
   clearConnectionError: () => void;
   signIn: () => void;
+  signInEvm: (provider?: Eip1193Provider, rdns?: string) => Promise<void>;
+  signInNear: (walletId?: string) => void;
   signOut: () => Promise<void>;
   /** Sign and send a function call to the Bridle contract. Throws a readable Error. */
   call: (c: CallArgs) => Promise<string | null>;
@@ -61,11 +89,80 @@ function txHash(out: unknown): string | null {
 
 export function WalletProvider({ children }: { children: ReactNode }) {
   const connector = useRef<NearConnector | null>(null);
+  const activeEvmProvider = useRef<Eip1193Provider | null>(null);
   const [ready, setReady] = useState(false);
-  const [accountId, setAccountId] = useState<string | null>(null);
+  const [nearAccountId, setNearAccountId] = useState<string | null>(null);
+  const [evmAddress, setEvmAddress] = useState<string | null>(null);
+  const [evmProviders, setEvmProviders] = useState<Eip6963ProviderDetail[]>([]);
+  const [nearWallets, setNearWallets] = useState<WalletManifest[]>([]);
+  const [showChooser, setShowChooser] = useState(false);
+  const [chooserTab, setChooserTab] = useState<"evm" | "near">("evm");
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const connectingRef = useRef(false);
+
+  const walletKind: WalletKind = evmAddress ? "evm" : nearAccountId ? "near" : null;
+  const accountId = evmAddress ?? nearAccountId;
+
+  // Discover EIP-6963 EVM browser wallets (MetaMask, Rabby, Coinbase, Zerion, Phantom, etc.)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const seen = new Map<string, Eip6963ProviderDetail>();
+    const onAnnounce = (ev: Event) => {
+      const detail = (ev as CustomEvent<Eip6963ProviderDetail>).detail;
+      if (!detail?.info?.rdns || !detail?.provider) return;
+      seen.set(detail.info.rdns, detail);
+      setEvmProviders(Array.from(seen.values()));
+    };
+    window.addEventListener("eip6963:announceProvider", onAnnounce);
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    return () => window.removeEventListener("eip6963:announceProvider", onAnnounce);
+  }, []);
+
+  // Restore EVM wallet if previously connected and still authorized.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const saved = window.localStorage.getItem(EVM_STORAGE_KEY);
+    if (!saved) return;
+    const savedRdns = window.localStorage.getItem(EVM_RDNS_KEY);
+    const matched = savedRdns ? evmProviders.find((p) => p.info.rdns === savedRdns)?.provider : undefined;
+    const provider = matched ?? window.ethereum;
+    if (!provider) return;
+
+    activeEvmProvider.current = provider;
+    provider
+      .request({ method: "eth_accounts" })
+      .then((res) => {
+        const list = Array.isArray(res) ? (res as string[]) : [];
+        if (list[0]) {
+          const norm = normalizeEvmAddress(list[0]);
+          setEvmAddress(norm);
+          window.localStorage.setItem(EVM_STORAGE_KEY, norm);
+        } else {
+          window.localStorage.removeItem(EVM_STORAGE_KEY);
+          window.localStorage.removeItem(EVM_RDNS_KEY);
+        }
+      })
+      .catch(() => {});
+
+    const onAccountsChanged = (accounts: unknown) => {
+      const list = Array.isArray(accounts) ? (accounts as string[]) : [];
+      if (!list[0]) {
+        setEvmAddress(null);
+        activeEvmProvider.current = null;
+        window.localStorage.removeItem(EVM_STORAGE_KEY);
+        window.localStorage.removeItem(EVM_RDNS_KEY);
+      } else {
+        const norm = normalizeEvmAddress(list[0]);
+        setEvmAddress(norm);
+        window.localStorage.setItem(EVM_STORAGE_KEY, norm);
+      }
+    };
+    provider.on?.("accountsChanged", onAccountsChanged);
+    return () => {
+      provider.removeListener?.("accountsChanged", onAccountsChanged);
+    };
+  }, [evmProviders]);
 
   // Visitor insight: only does anything once the visitor allowed it (see InsightBanner).
   // A restored session refreshes "last seen"; a fresh sign-in is reported by the handler below.
@@ -80,8 +177,6 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     const near = new NearConnector({
       network: CONFIG.network,
-      // Bridle submits contract calls on NEAR testnet. This keeps wallets that
-      // advertise testnet transaction support (including Meteor) discoverable.
       features: { testnet: true, signAndSendTransaction: true },
     });
     connector.current = near;
@@ -92,16 +187,28 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       settledByUser = true;
       track("wallet_connect");
       if (accounts[0]?.accountId) insightAccount(accounts[0].accountId, true);
-      if (!cancelled) setAccountId(accounts[0]?.accountId ?? null);
+      if (!cancelled) {
+        setEvmAddress(null);
+        activeEvmProvider.current = null;
+        if (typeof window !== "undefined") {
+          window.localStorage.removeItem(EVM_STORAGE_KEY);
+          window.localStorage.removeItem(EVM_RDNS_KEY);
+        }
+        setNearAccountId(accounts[0]?.accountId ?? null);
+        setShowChooser(false);
+      }
     });
     near.on("wallet:signOut", () => {
       settledByUser = true;
-      if (!cancelled) setAccountId(null);
+      if (!cancelled) setNearAccountId(null);
     });
 
-    // NEAR Connect can retain the selected wallet between page loads.
-    // Use getConnectedWallet() rather than wallet() so a transient extension/RPC
-    // hiccup on reload does not delete "selected-wallet" from storage.
+    void near.whenManifestLoaded
+      .then(() => {
+        if (!cancelled) setNearWallets(near.availableWallets.map((w) => w.manifest));
+      })
+      .catch(() => {});
+
     void (async () => {
       const restore = near
         .getConnectedWallet()
@@ -110,50 +217,152 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
       const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000));
       const initial = await Promise.race([restore, timeout]);
-      if (!cancelled && !settledByUser && initial) {
-        setAccountId(initial);
+      if (!cancelled) {
+        if (!settledByUser && initial) setNearAccountId(initial);
+        setReady(true);
       }
-      if (!cancelled) setReady(true);
 
       // If restore finishes after the 5s UI-ready timeout, still hydrate the session
       // as long as the user hasn't explicitly signed in or out in the meantime.
       const late = await restore;
       if (!cancelled && !settledByUser && late) {
-        setAccountId(late);
+        setNearAccountId(late);
       }
     })();
 
     return () => {
       cancelled = true;
+      connector.current = null;
     };
   }, []);
 
-  const signIn = useCallback(() => {
+  const signInEvm = useCallback(
+    async (chosenProvider?: Eip1193Provider, rdns?: string) => {
+      const provider = chosenProvider ?? evmProviders[0]?.provider ?? (typeof window !== "undefined" ? window.ethereum : undefined);
+      const chosenRdns = rdns ?? evmProviders[0]?.info.rdns;
+      if (!provider) {
+        setConnectionError("No EVM browser wallet found. Install MetaMask, Rabby, or Coinbase Wallet, or use NEAR below.");
+        return;
+      }
+      if (connectingRef.current) return;
+      connectingRef.current = true;
+      setConnecting(true);
+      setConnectionError(null);
+      try {
+        const res = await provider.request({ method: "eth_requestAccounts" });
+        const list = Array.isArray(res) ? (res as string[]) : [];
+        if (!list[0]) throw new Error("No EVM account returned from wallet.");
+        const norm = normalizeEvmAddress(list[0]);
+        activeEvmProvider.current = provider;
+        setEvmAddress(norm);
+        window.localStorage.setItem(EVM_STORAGE_KEY, norm);
+        if (chosenRdns) window.localStorage.setItem(EVM_RDNS_KEY, chosenRdns);
+        track("wallet_connect");
+        setShowChooser(false);
+      } catch (error: unknown) {
+        setConnectionError(explainError(error));
+      } finally {
+        connectingRef.current = false;
+        setConnecting(false);
+      }
+    },
+    [evmProviders],
+  );
+
+  const signInNear = useCallback((walletId?: string) => {
+    setShowChooser(false);
     if (!connector.current || connectingRef.current) return;
     connectingRef.current = true;
     setConnecting(true);
     setConnectionError(null);
-    void connector.current.connect().catch((error: unknown) => {
-      console.error("NEAR wallet connection failed:", error);
-      setConnectionError(explainError(error));
-    }).finally(() => {
-      connectingRef.current = false;
-      setConnecting(false);
-    });
+    void connector.current
+      .connect(walletId ? { walletId } : undefined)
+      .catch((error: unknown) => {
+        console.error("NEAR wallet connection failed:", error);
+        setConnectionError(explainError(error));
+      })
+      .finally(() => {
+        connectingRef.current = false;
+        setConnecting(false);
+      });
+  }, []);
+
+  const signIn = useCallback(() => {
+    setConnectionError(null);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("eip6963:requestProvider"));
+    }
+    setShowChooser(true);
   }, []);
 
   const clearConnectionError = useCallback(() => setConnectionError(null), []);
 
   const signOut = useCallback(async () => {
+    if (evmAddress) {
+      setEvmAddress(null);
+      activeEvmProvider.current = null;
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem(EVM_STORAGE_KEY);
+        window.localStorage.removeItem(EVM_RDNS_KEY);
+      }
+      return;
+    }
     if (!connector.current) return;
     await connector.current.disconnect();
-    setAccountId(null);
-  }, []);
+    setNearAccountId(null);
+  }, [evmAddress]);
 
   const call = useCallback(
     async ({ method, args, deposit = "0", gas = "100000000000000", to }: CallArgs) => {
+      if (walletKind === "evm" && evmAddress) {
+        if (!CONFIG.contractId) throw new Error("NEXT_PUBLIC_BRIDLE_CONTRACT is not set.");
+        if (to && to !== CONFIG.contractId) {
+          throw new Error("EVM background mode only relays calls to the Bridle contract.");
+        }
+        const provider = activeEvmProvider.current ?? (typeof window !== "undefined" ? window.ethereum : undefined);
+        if (!provider) {
+          throw new Error("EVM wallet provider is not available. Reconnect your wallet.");
+        }
+        const relayed = toEvmRelayCall(method, args);
+        if (!relayed) {
+          throw new Error(`Action "${method}" requires a NEAR wallet.`);
+        }
+        const nonce = await api.evmNonce(evmAddress);
+        const deadlineMs = Date.now() + 5 * 60_000;
+        const message = buildEvmOwnerMessage({
+          contractId: CONFIG.contractId,
+          evmOwner: evmAddress,
+          nonce,
+          deadlineMs,
+          action: relayed.action,
+        });
+        let signature: string;
+        try {
+          const sig = await provider.request({
+            method: "personal_sign",
+            params: [message, evmAddress],
+          });
+          signature = String(sig);
+        } catch (error) {
+          throw new Error(explainError(error));
+        }
+        const res = await fetch("/api/relay", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            method: relayed.relayMethod,
+            args: relayed.buildArgs(evmAddress, nonce, deadlineMs, signature),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data?.error || `Relay failed (${res.status})`);
+        }
+        return null;
+      }
+
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
-      if (!accountId) throw new Error("Connect your NEAR wallet before submitting this transaction.");
+      if (!nearAccountId) throw new Error("Connect your wallet before submitting this transaction.");
       const receiverId = to ?? CONFIG.contractId;
       if (!receiverId) throw new Error("NEXT_PUBLIC_BRIDLE_CONTRACT is not set.");
       try {
@@ -168,23 +377,23 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         throw new Error(explainError(error));
       }
     },
-    [accountId, ready],
+    [walletKind, evmAddress, nearAccountId, ready],
   );
 
   const signMessage = useCallback(
     async (message: string, recipient: string, nonce: Uint8Array) => {
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
-      if (!accountId) throw new Error("Connect your NEAR wallet first.");
+      if (!nearAccountId) throw new Error("Connect a NEAR wallet for NEP-413 message signing.");
       try {
         const wallet = await connector.current.wallet();
-        const out = await wallet.signMessage({ message, recipient, nonce, network: CONFIG.network, signerId: accountId });
+        const out = await wallet.signMessage({ message, recipient, nonce, network: CONFIG.network, signerId: nearAccountId });
         if (!out?.signature) throw new Error("The wallet did not return a signature.");
         return out.signature;
       } catch (error) {
         throw new Error(explainError(error));
       }
     },
-    [accountId, ready],
+    [nearAccountId, ready],
   );
 
   const signMessageFull = useCallback(
@@ -206,7 +415,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const transfer = useCallback(
     async (to: string, yocto: string) => {
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
-      if (!accountId) throw new Error("Connect your NEAR wallet before submitting this transaction.");
+      if (!nearAccountId) throw new Error("Connect a NEAR wallet before transferring NEAR.");
       try {
         const wallet = await connector.current.wallet();
         const out = await wallet.signAndSendTransaction({ receiverId: to, actions: [actionCreators.transfer(BigInt(yocto))] });
@@ -215,13 +424,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         throw new Error(explainError(error));
       }
     },
-    [accountId, ready],
+    [nearAccountId, ready],
   );
 
   const callBatch = useCallback(
     async (calls: CallArgs[]) => {
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
-      if (!accountId) throw new Error("Connect your NEAR wallet before submitting this transaction.");
+      if (!nearAccountId) throw new Error("Connect a NEAR wallet before submitting a batch transaction.");
       if (!CONFIG.contractId) throw new Error("NEXT_PUBLIC_BRIDLE_CONTRACT is not set.");
       try {
         const wallet = await connector.current.wallet();
@@ -236,13 +445,192 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         throw new Error(explainError(error));
       }
     },
-    [accountId, ready],
+    [nearAccountId, ready],
   );
 
   const value = useMemo<WalletCtx>(
-    () => ({ ready, accountId, connecting, connectionError, clearConnectionError, signIn, signOut, call, signMessage, signMessageFull, transfer, callBatch }),
-    [ready, accountId, connecting, connectionError, clearConnectionError, signIn, signOut, call, signMessage, signMessageFull, transfer, callBatch],
+    () => ({
+      ready,
+      accountId,
+      walletKind,
+      evmAddress,
+      nearAccountId,
+      connecting,
+      connectionError,
+      clearConnectionError,
+      signIn,
+      signInEvm,
+      signInNear,
+      signOut,
+      call,
+      signMessage,
+      signMessageFull,
+      transfer,
+      callBatch,
+    }),
+    [
+      ready,
+      accountId,
+      walletKind,
+      evmAddress,
+      nearAccountId,
+      connecting,
+      connectionError,
+      clearConnectionError,
+      signIn,
+      signInEvm,
+      signInNear,
+      signOut,
+      call,
+      signMessage,
+      signMessageFull,
+      transfer,
+      callBatch,
+    ],
   );
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+      {showChooser && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+          onClick={() => setShowChooser(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-xl dark:border-dark-border dark:bg-dark-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-semibold text-ink dark:text-white">Connect wallet</h2>
+                <p className="mt-1 text-xs leading-relaxed text-mute dark:text-dark-mute">
+                  {chooserTab === "evm"
+                    ? "Sign rules and approvals in your EVM wallet; NEAR runs in the background."
+                    : "Sign NEAR transactions directly with a NEAR testnet wallet."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowChooser(false)}
+                className="rounded-lg px-2 py-1 text-sm text-mute hover:text-ink dark:hover:text-white"
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-line bg-paper p-1 dark:border-dark-border dark:bg-dark-bg">
+              <button
+                type="button"
+                onClick={() => {
+                  setChooserTab("evm");
+                  setConnectionError(null);
+                }}
+                className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  chooserTab === "evm"
+                    ? "bg-white text-ink shadow-xs dark:bg-dark-card dark:text-white"
+                    : "text-mute hover:text-ink dark:text-dark-mute dark:hover:text-white"
+                }`}
+              >
+                EVM wallet
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setChooserTab("near");
+                  setConnectionError(null);
+                }}
+                className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  chooserTab === "near"
+                    ? "bg-white text-ink shadow-xs dark:bg-dark-card dark:text-white"
+                    : "text-mute hover:text-ink dark:text-dark-mute dark:hover:text-white"
+                }`}
+              >
+                NEAR wallet
+              </button>
+            </div>
+
+            {connectionError && (
+              <div className="mt-3 rounded-xl border border-bad/30 bg-bad/10 px-3.5 py-2.5 text-xs leading-relaxed text-bad">
+                {connectionError}
+              </div>
+            )}
+
+            {chooserTab === "evm" ? (
+              <div className="mt-4 max-h-64 space-y-2 overflow-y-auto pr-0.5">
+                {evmProviders.length > 0 ? (
+                  evmProviders.map((p) => (
+                    <button
+                      key={p.info.rdns}
+                      type="button"
+                      disabled={connecting}
+                      onClick={() => void signInEvm(p.provider, p.info.rdns)}
+                      className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-3.5 py-2.5 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={p.info.icon} alt="" className="h-6 w-6 rounded-md flex-none" />
+                        <span className="truncate text-sm font-medium">{p.info.name}</span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] text-accent dark:text-[#46D9A4]">
+                        Connect →
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <button
+                    type="button"
+                    disabled={connecting}
+                    onClick={() => void signInEvm()}
+                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-4 py-3 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
+                  >
+                    <span className="text-sm font-medium">EVM browser wallet</span>
+                    <span className="font-mono text-[11px] text-accent dark:text-[#46D9A4]">
+                      Connect →
+                    </span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="mt-4 max-h-64 space-y-2 overflow-y-auto pr-0.5">
+                {nearWallets.length > 0 ? (
+                  nearWallets.map((w) => (
+                    <button
+                      key={w.id}
+                      type="button"
+                      disabled={connecting}
+                      onClick={() => signInNear(w.id)}
+                      className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-3.5 py-2.5 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        {w.icon && <img src={w.icon} alt="" className="h-6 w-6 rounded-md flex-none" />}
+                        <span className="truncate text-sm font-medium">{w.name}</span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] text-accent dark:text-[#46D9A4]">
+                        Connect →
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <button
+                    type="button"
+                    disabled={connecting}
+                    onClick={() => signInNear()}
+                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-4 py-3 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
+                  >
+                    <span className="text-sm font-medium">Browse NEAR wallets</span>
+                    <span className="font-mono text-[11px] text-accent dark:text-[#46D9A4]">
+                      Connect →
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </Ctx.Provider>
+  );
 }

@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { usePoll } from "@/hooks/usePoll";
 import { CONFIG } from "@/lib/config";
 import { countdown, formatNear, formatNearWithUsd } from "@/lib/format";
+import { api } from "@/lib/near";
 import type { Mandate, Proposal } from "@/lib/types";
 import { Btn, Notice, inputCls } from "./ui";
 import { useWallet } from "./WalletProvider";
@@ -10,12 +12,15 @@ import { useWallet } from "./WalletProvider";
 /** Every action the connected account may take on one proposal. Shows only what applies. */
 export function ProposalActions({ proposal: p, mandate: m, now, onDone, intent = null }: { proposal: Proposal; mandate: Mandate; now: number; onDone: () => void; intent?: "approve" | "block" | null }) {
   const { accountId, call, signIn } = useWallet();
+  const evmOwner = usePoll(`pevm${m.id}`, () => api.evmOwner(m.id));
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [flagging, setFlagging] = useState(false);
 
-  const isOwner = accountId === m.owner;
+  const isOwner =
+    accountId === m.owner ||
+    Boolean(evmOwner.data && accountId && accountId.toLowerCase() === evmOwner.data.toLowerCase());
   const execAt = Number(BigInt(p.executable_at) / BigInt(1_000_000));
   const windowOpen = now < execAt;
   const run = async (key: string, method: string, args: Record<string, unknown>, deposit?: string) => {
