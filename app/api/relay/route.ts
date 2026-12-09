@@ -2,10 +2,22 @@ import { NextResponse } from "next/server";
 import { Account, JsonRpcProvider, KeyPairSigner } from "near-api-js";
 import { CONFIG } from "@/lib/config";
 import { EVM_OWNER_METHODS } from "@/lib/evmAuth";
-import { explainError } from "@/lib/near";
+import { explainError, view } from "@/lib/near";
 import { WindowLimiter, precheckRelay } from "@/lib/relayGuard";
 
 export const runtime = "nodejs";
+
+/** Protocol fee per new rule. A contract without fees has no `get_fee_config`, which means no fee; any other failure stops the call. */
+async function mandateFee(): Promise<bigint> {
+  try {
+    const f = await view<{ mandate_fee: string }>("get_fee_config");
+    return BigInt(f.mandate_fee);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/MethodNotFound|MethodResolveError|method .* not found|no such method/i.test(msg)) return 0n;
+    throw new Error("Could not read the current fees. Try again in a moment.");
+  }
+}
 
 // Per-IP and global ceilings. In-memory (per server instance): a speed bump so one caller cannot burn
 // the relayer's gas or its create-rule deposits; the signature precheck below is the real gate.
@@ -63,7 +75,8 @@ export async function POST(req: Request) {
   try {
     const signer = KeyPairSigner.fromSecretKey(cfg.privateKey as `ed25519:${string}`);
     const account = new Account(cfg.accountId, new JsonRpcProvider({ url: CONFIG.rpc }), signer);
-    const deposit = method === "create_mandate_evm" ? 200_000_000_000_000_000_000_000n : 0n;
+    // The contract needs storage + reserve (0.2 NEAR) plus the protocol fee; the relayer pays both.
+    const deposit = method === "create_mandate_evm" ? 200_000_000_000_000_000_000_000n + (await mandateFee()) : 0n;
     const result = await account.callFunction({
       contractId: CONFIG.contractId,
       methodName: method,

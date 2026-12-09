@@ -126,6 +126,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     if (!saved) return;
     const savedRdns = window.localStorage.getItem(EVM_RDNS_KEY);
     const matched = savedRdns ? evmProviders.find((p) => p.info.rdns === savedRdns)?.provider : undefined;
+    // With several wallets installed, `window.ethereum` may be a different one from the one the
+    // person used. If we know which wallet it was, wait for it to announce itself (this effect runs
+    // again when it does) rather than asking the wrong wallet and concluding they signed out.
+    if (savedRdns && !matched) return;
     const provider = matched ?? window.ethereum;
     if (!provider) return;
 
@@ -296,6 +300,36 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearConnectionError = useCallback(() => setConnectionError(null), []);
+
+  // Chooser: close on Escape, lock page scroll, and put focus inside while it is open.
+  const chooserRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!showChooser) return;
+    const prev = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    chooserRef.current?.querySelector<HTMLElement>("button[role='tab'][aria-selected='true']")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setShowChooser(false);
+        return;
+      }
+      if (e.key !== "Tab" || !chooserRef.current) return;
+      const f = chooserRef.current.querySelectorAll<HTMLElement>("button:not([disabled])");
+      if (!f.length) return;
+      const first = f[0];
+      const last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+      prev?.focus?.();
+    };
+  }, [showChooser]);
 
   const signOut = useCallback(async () => {
     if (evmAddress) {
@@ -494,16 +528,20 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       {children}
       {showChooser && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/50 p-4 backdrop-blur-[2px] sm:items-center"
           onClick={() => setShowChooser(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-xl dark:border-dark-border dark:bg-dark-card"
+            ref={chooserRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wallet-chooser-title"
+            className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-2xl dark:border-dark-border dark:bg-dark-card"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 className="text-lg font-semibold text-ink dark:text-white">Connect wallet</h2>
+                <h2 id="wallet-chooser-title" className="text-[19px] font-semibold tracking-tight text-ink dark:text-white">Connect wallet</h2>
                 <p className="mt-1 text-xs leading-relaxed text-mute dark:text-dark-mute">
                   {chooserTab === "evm"
                     ? "Sign rules and approvals in your EVM wallet; NEAR runs in the background."
@@ -513,21 +551,23 @@ export function WalletProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => setShowChooser(false)}
-                className="rounded-lg px-2 py-1 text-sm text-mute hover:text-ink dark:hover:text-white"
+                className="-mr-2 -mt-1 inline-flex h-11 w-11 flex-none items-center justify-center rounded-lg text-sm text-mute transition-colors hover:text-ink dark:text-dark-mute dark:hover:text-white"
                 aria-label="Close"
               >
                 ✕
               </button>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-line bg-paper p-1 dark:border-dark-border dark:bg-dark-bg">
+            <div role="tablist" aria-label="Wallet type" className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-line bg-paper p-1 dark:border-dark-border dark:bg-dark-bg">
               <button
                 type="button"
+                role="tab"
+                aria-selected={chooserTab === "evm"}
                 onClick={() => {
                   setChooserTab("evm");
                   setConnectionError(null);
                 }}
-                className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                className={`min-h-[44px] rounded-lg px-3 py-2 text-[13px] font-semibold transition ${
                   chooserTab === "evm"
                     ? "bg-white text-ink shadow-xs dark:bg-dark-card dark:text-white"
                     : "text-mute hover:text-ink dark:text-dark-mute dark:hover:text-white"
@@ -537,11 +577,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={chooserTab === "near"}
                 onClick={() => {
                   setChooserTab("near");
                   setConnectionError(null);
                 }}
-                className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                className={`min-h-[44px] rounded-lg px-3 py-2 text-[13px] font-semibold transition ${
                   chooserTab === "near"
                     ? "bg-white text-ink shadow-xs dark:bg-dark-card dark:text-white"
                     : "text-mute hover:text-ink dark:text-dark-mute dark:hover:text-white"
@@ -552,7 +594,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
             </div>
 
             {connectionError && (
-              <div className="mt-3 rounded-xl border border-bad/30 bg-bad/10 px-3.5 py-2.5 text-xs leading-relaxed text-bad">
+              <div role="alert" className="mt-3 rounded-xl border border-bad/30 bg-bad/10 px-3.5 py-2.5 text-[13px] leading-relaxed text-bad">
                 {connectionError}
               </div>
             )}
@@ -566,7 +608,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
                       type="button"
                       disabled={connecting}
                       onClick={() => void signInEvm(p.provider, p.info.rdns)}
-                      className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-3.5 py-2.5 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
+                      className="flex w-full items-center justify-between gap-3 min-h-[44px] rounded-xl border border-line bg-paper px-3.5 py-2.5 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
                     >
                       <span className="flex min-w-0 items-center gap-3">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -583,7 +625,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
                     type="button"
                     disabled={connecting}
                     onClick={() => void signInEvm()}
-                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-4 py-3 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
+                    className="flex w-full items-center justify-between gap-3 min-h-[44px] rounded-xl border border-line bg-paper px-4 py-3 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
                   >
                     <span className="text-sm font-medium">EVM browser wallet</span>
                     <span className="font-mono text-[11px] text-accent dark:text-[#46D9A4]">
@@ -601,7 +643,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
                       type="button"
                       disabled={connecting}
                       onClick={() => signInNear(w.id)}
-                      className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-3.5 py-2.5 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
+                      className="flex w-full items-center justify-between gap-3 min-h-[44px] rounded-xl border border-line bg-paper px-3.5 py-2.5 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
                     >
                       <span className="flex min-w-0 items-center gap-3">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -618,7 +660,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
                     type="button"
                     disabled={connecting}
                     onClick={() => signInNear()}
-                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-paper px-4 py-3 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
+                    className="flex w-full items-center justify-between gap-3 min-h-[44px] rounded-xl border border-line bg-paper px-4 py-3 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60"
                   >
                     <span className="text-sm font-medium">Browse NEAR wallets</span>
                     <span className="font-mono text-[11px] text-accent dark:text-[#46D9A4]">
