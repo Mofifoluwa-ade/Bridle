@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getConsent, insightBlocked, onConsentChange, setConsent, type Consent } from "@/lib/insight/client";
+import { allowDespiteSignal, getConsent, insightBlocked, onConsentChange, setConsent, type Consent } from "@/lib/insight/client";
 import { countingOptedOut, setCountingOptOut } from "@/lib/track";
 
 const btn =
@@ -17,7 +17,10 @@ export function CountingToggle() {
     setOff(countingOptedOut());
     setBlocked(insightBlocked());
     setInsight(getConsent());
-    return onConsentChange(() => setInsight(getConsent()));
+    return onConsentChange(() => {
+      setBlocked(insightBlocked());
+      setInsight(getConsent());
+    });
   }, []);
 
   if (off === null) return null;
@@ -44,7 +47,7 @@ export function CountingToggle() {
         <h2 className="text-lg font-semibold text-ink dark:text-white">Visitor insight</h2>
         <p className="mt-2 text-sm leading-7 text-mute dark:text-dark-mute">
           {blocked ? (
-            <>Your browser sends Do Not Track or Global Privacy Control, so visitor insight is <strong className="text-ink dark:text-white">off</strong> and we do not ask.</>
+            <>Your browser sends Do Not Track or Global Privacy Control, so visitor insight is <strong className="text-ink dark:text-white">off</strong> unless you choose to allow it.</>
           ) : (
             <>
               Visitor insight is <strong className="text-ink dark:text-white">{insight === "yes" ? "on" : "off"}</strong> in this browser
@@ -52,7 +55,11 @@ export function CountingToggle() {
             </>
           )}
         </p>
-        {!blocked && (
+        {blocked ? (
+          <button type="button" onClick={allowDespiteSignal} className={btn}>
+            Allow visitor insight anyway
+          </button>
+        ) : (
           <button type="button" onClick={() => setConsent(insight === "yes" ? "no" : "yes")} className={btn}>
             {insight === "yes" ? "Turn visitor insight off and delete my record" : "Allow visitor insight"}
           </button>
