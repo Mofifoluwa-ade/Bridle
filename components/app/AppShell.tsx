@@ -201,7 +201,7 @@ export function WalletButton() {
         <span>{shortAddr(accountId, 8, 4)}</span>
         <span className="text-dim dark:text-dark-dim">·</span>
         {walletKind === "evm" ? (
-          <span className="font-semibold text-accent dark:text-[#46D9A4]">EVM · NEAR in background</span>
+          <span className="font-semibold text-accent dark:text-[#46D9A4]">EVM wallet</span>
         ) : (
           <>
             <span className="font-semibold text-accent dark:text-[#46D9A4]">
