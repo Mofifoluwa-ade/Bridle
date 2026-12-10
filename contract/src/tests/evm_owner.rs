@@ -161,3 +161,71 @@ fn the_relayer_cannot_skip_a_challenge_window() {
     ctx("relayer.testnet", 0, T0);
     assert!(!c.is_direct_owner(&c.mandate(m.id)));
 }
+
+#[test]
+fn the_owner_index_lists_only_that_owners_rules_in_order() {
+    let (mut c, e) = (fresh(), evm());
+    let other = Evm { key: SigningKey::from_bytes(&[9u8; 32].into()).unwrap(), addr: String::new() };
+    let pk = other.key.verifying_key().to_encoded_point(false);
+    let other = Evm { addr: format!("0x{}", evm::hex(&keccak(&pk.as_bytes()[1..])[12..])), ..other };
+    let a = create_evm(&mut c, &e, vec![Chain::Base], 0);
+    let _b = create_evm(&mut c, &other, vec![Chain::Base], 0);
+    let d = create_evm(&mut c, &e, vec![Chain::Base], 1);
+    let mine: Vec<u64> = c.list_mandates_for_evm(e.addr.clone(), 0, 10).iter().map(|m| m.id).collect();
+    assert_eq!(mine, vec![a.id, d.id]);
+    assert_eq!(c.list_mandates_for_evm(other.addr.clone(), 0, 10).len(), 1);
+    assert_eq!(c.list_mandates_for_evm(e.addr.clone(), 1, 10).len(), 1);
+    assert!(c.list_mandates_for_evm("0x0000000000000000000000000000000000000001".into(), 0, 10).is_empty());
+}
+
+fn flagged_evm_proposal() -> (Bridle, Evm, Proposal) {
+    let (mut c, e) = (fresh(), evm());
+    let m = create_evm(&mut c, &e, vec![Chain::Base], 0);
+    ctx("agent.testnet", NEAR, T0);
+    c.post_bond(m.id);
+    ctx("agent.testnet", 0, T0);
+    let p = c.propose_payment(m.id, Chain::Base, "USDC".into(), U128(24_000_000), ADDR.into());
+    ctx("watcher.testnet", NEAR / 10, T0 + SEC_NS);
+    c.flag(p.id, "looks wrong".into());
+    (c, e, p)
+}
+
+#[test]
+fn the_evm_owner_can_confirm_a_flag_and_the_owner_share_is_burned() {
+    let (mut c, e, p) = flagged_evm_proposal();
+    let burned_before = c.burned;
+    let action = format!("resolve_flag:{}:true", p.id);
+    let sig = sign(&e, 1, DEADLINE_MS, &action);
+    ctx("relayer.testnet", 0, T0 + 2 * SEC_NS);
+    c.evm_resolve_flag(p.id, true, e.addr.clone(), 1, DEADLINE_MS, sig);
+    assert_eq!(c.get_proposal(p.id).unwrap().status, ProposalStatus::Cancelled);
+    // 30% owner share plus the 30% burn share of the NEAR bond stay in the contract.
+    assert_eq!(c.burned - burned_before, NEAR * 60 / 100);
+}
+
+#[test]
+#[should_panic(expected = "only the owner can resolve a flag")]
+fn the_relayer_key_alone_cannot_resolve_a_flag() {
+    let (mut c, _e, p) = flagged_evm_proposal();
+    ctx("relayer.testnet", 0, T0 + 2 * SEC_NS);
+    c.resolve_flag(p.id, true);
+}
+
+#[test]
+#[should_panic(expected = "signature")]
+fn another_evm_key_cannot_resolve_a_flag() {
+    let (mut c, e, p) = flagged_evm_proposal();
+    let action = format!("resolve_flag:{}:false", p.id);
+    // signed for "false" but submitted as "true"
+    let sig = sign(&e, 1, DEADLINE_MS, &action);
+    ctx("relayer.testnet", 0, T0 + 2 * SEC_NS);
+    c.evm_resolve_flag(p.id, true, e.addr.clone(), 1, DEADLINE_MS, sig);
+}
+
+#[test]
+fn creating_a_rule_adds_it_to_the_owner_index() {
+    // migrate_v6 builds the same index with one pass over existing rules.
+    let (mut c, e) = (fresh(), evm());
+    let m = create_evm(&mut c, &e, vec![Chain::Base], 0);
+    assert_eq!(c.evm_by_owner.get(&e.addr).cloned(), Some(vec![m.id]));
+}
