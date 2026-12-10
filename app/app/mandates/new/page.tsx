@@ -12,6 +12,7 @@ import { feeConfig } from "@/lib/near";
 import { duration, formatNearWithUsd, money, parseNear, parseUnits, validAddress, validNearAccount } from "@/lib/format";
 import type { Chain } from "@/lib/types";
 import { parsePayment, parseRule } from "@/lib/sentence";
+import { JOBS, type Job } from "@/lib/jobs";
 
 type Row = { chain: Chain; address: string };
 type Step = 0 | 1 | 2;
@@ -104,7 +105,6 @@ const STEP_GUIDES = [
 ];
 
 export default function NewMandate() {
-  const { accountId } = useWallet();
   return (
     <>
       <div className="mb-3">
@@ -120,29 +120,13 @@ export default function NewMandate() {
       <PageHeader
         title="New spending rule"
         lead="Set your rules once. Your AI agent can only spend within these limits."
-      />
-
-      {/* Testnet Environment Banner */}
-      <div className="mb-6 rounded-2xl border border-line dark:border-dark-border bg-paper/60 dark:bg-dark-card/60 p-4 sm:p-5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-mute dark:text-dark-mute">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="flex-none inline-flex items-center gap-1.5 rounded-full bg-accent-tint dark:bg-accent-tint/15 border border-accent/25 px-2.5 py-0.5 font-mono text-[10.5px] uppercase tracking-wider font-semibold text-accent dark:text-[#46D9A4]">
+        action={
+          <span className="inline-flex items-center gap-2 self-start rounded-full border border-accent/25 bg-accent-tint px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-accent dark:bg-accent-tint/15 dark:text-[#46D9A4] sm:self-end">
             <span className="h-1.5 w-1.5 rounded-full bg-accent dark:bg-[#46D9A4]" />
-            Testnet live
+            NEAR testnet · test tokens only
           </span>
-          <span className="text-ink dark:text-white font-medium text-sm">
-            NEAR Testnet
-          </span>
-          <span className="hidden sm:inline text-dim dark:text-dark-dim">·</span>
-          <span className="text-amber-600 dark:text-amber-400 font-medium">
-            Test tokens only (no real money)
-          </span>
-        </div>
-        <p className="text-[12px] text-mute dark:text-dark-mute sm:text-right max-w-lg leading-relaxed">
-          {accountId
-            ? "Your spending rule will be deployed to NEAR testnet. Spending limits and deposits are enforced entirely on test tokens."
-            : "Preview and configure rule parameters freely. Connect your NEAR testnet wallet when you are ready to activate it."}
-        </p>
-      </div>
+        }
+      />
 
       {!CONFIG.contractId && (
         <Notice tone="warn" title="Preview only · contract not configured">
@@ -237,6 +221,24 @@ function Form() {
       return next;
     });
     setApplied(`Applied ${found.length} ${found.length === 1 ? "rule" : "rules"}. Add the agent account and recipient addresses below. Limits are still checked before you can continue.`);
+    setQuick(null);
+  };
+
+  const [quick, setQuick] = useState<"job" | "sentence" | null>(null);
+  const applyJob = (j: Job) => {
+    setChains(["Base"]);
+    setPerTx(j.perTx);
+    setDaily(j.daily);
+    setThreshold(j.threshold);
+    setWindowMin(j.windowMin);
+    setDays(j.days);
+    setRows((cur) => {
+      const kept = cur.filter((r) => r.address.trim()).map((r) => (r.chain === "Base" ? r : { ...r, chain: "Base" as Chain }));
+      const next = [...kept];
+      while (next.length < j.recipients) next.push({ chain: "Base", address: "" });
+      return next;
+    });
+    setApplied(`"${j.title}" filled in. Add the agent account and who it may pay below, and change anything you like.`);
   };
 
   const applyPayment = () => {
@@ -471,7 +473,40 @@ function Form() {
 
         {step === 0 && (
           <>
-            <Card className="space-y-4 p-5 sm:p-7">
+            <Card className="space-y-4 p-4 sm:p-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-mute dark:text-dark-mute">Quick start</span>
+              <button type="button" aria-expanded={quick === "job"} onClick={() => setQuick(quick === "job" ? null : "job")} className={`inline-flex items-center gap-1.5 rounded-xl border bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-2xs transition-all dark:bg-dark-card dark:text-white ${quick === "job" ? "border-ink dark:border-white" : "border-line hover:border-ink dark:border-dark-border dark:hover:border-white"}`}>
+                Start from a job
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform duration-200 ${quick === "job" ? "rotate-180" : ""}`}><polyline points="6 9 12 15 18 9" /></svg>
+              </button>
+              <button type="button" aria-expanded={quick === "sentence"} onClick={() => setQuick(quick === "sentence" ? null : "sentence")} className={`inline-flex items-center gap-1.5 rounded-xl border bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-2xs transition-all dark:bg-dark-card dark:text-white ${quick === "sentence" ? "border-ink dark:border-white" : "border-line hover:border-ink dark:border-dark-border dark:hover:border-white"}`}>
+                Write it in a sentence
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform duration-200 ${quick === "sentence" ? "rotate-180" : ""}`}><polyline points="6 9 12 15 18 9" /></svg>
+              </button>
+              </div>
+              {applied && quick === null && <p className="text-xs text-mute dark:text-dark-mute" role="status">{applied}</p>}
+              {quick === "job" && (
+                <div className="space-y-3">
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {JOBS.map((j) => (
+                  <button
+                    key={j.id}
+                    type="button"
+                    onClick={() => { applyJob(j); setQuick(null); }}
+                    className="rounded-2xl border border-line bg-white p-4 text-left transition-colors hover:border-accent dark:border-dark-border dark:bg-dark-card dark:hover:border-[#46D9A4]"
+                  >
+                    <span className="block text-[15px] font-semibold text-ink dark:text-white">{j.title}</span>
+                    <span className="mt-1 block text-[13px] leading-snug text-mute dark:text-dark-mute">{j.blurb}</span>
+                    <span className="mt-2.5 block font-mono text-[12px] text-ink dark:text-white">${j.daily} a day · pause above ${j.threshold}</span>
+                  </button>
+                ))}
+              </div>
+                <p className="text-xs text-mute dark:text-dark-mute">Picks sensible limits for you. Nothing is saved until you finish, and every number can be changed.</p>
+                </div>
+              )}
+              {quick === "sentence" && (
+                <div className="space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <Label>Write it in a sentence</Label>
                 <button
@@ -503,12 +538,14 @@ function Form() {
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                <Btn size="sm" onClick={applySentence} disabled={!sentence.trim()}>Apply to rules</Btn>
+                <Btn size="sm" onClick={() => { applySentence(); }} disabled={!sentence.trim()}>Apply to rules</Btn>
                 <p className="text-xs text-mute dark:text-dark-mute">
                   Fills the fields below. Addresses are never guessed, and you can edit anything after.
                 </p>
               </div>
               {applied && <p className="text-xs text-mute dark:text-dark-mute" role="status">{applied}</p>}
+                </div>
+              )}
             </Card>
             <Card className="space-y-5 p-5 sm:p-7">
               <div className="flex items-center justify-between">
