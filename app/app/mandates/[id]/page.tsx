@@ -72,7 +72,6 @@ function Body({ id }: { id: number }) {
   const { accountId, call, signIn } = useWallet();
   const now = useNow();
   const m = usePoll(Number.isInteger(id) ? `m${id}` : null, () => api.mandate(id));
-  const evmOwner = usePoll(Number.isInteger(id) ? `mevm${id}` : null, () => api.evmOwner(id));
   const props = usePoll(Number.isInteger(id) ? `mp${id}` : null, () => api.proposals(id, 50));
   const nearBal = usePoll(Number.isInteger(id) ? `mb${id}` : null, () => api.nearBalance(id));
   const [fundAmt, setFundAmt] = useState("1");
@@ -89,9 +88,7 @@ function Body({ id }: { id: number }) {
   if (!m.data) return <Card><Empty title="Spending rule not found" action={<LinkBtn href="/app">Back to dashboard</LinkBtn>}>There is no spending rule #{id} on this contract.</Empty></Card>;
 
   const mandate = m.data;
-  const isOwner =
-    accountId === mandate.owner ||
-    Boolean(evmOwner.data && accountId && accountId.toLowerCase() === evmOwner.data.toLowerCase());
+  const isOwner = accountId === mandate.owner;
   const isAgent = accountId === mandate.agent;
   const expired = nsToMs(mandate.expires_at) <= now;
   const pending = mandate.pending_limits;

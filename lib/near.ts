@@ -35,10 +35,6 @@ export async function view<T>(method: string, args: Record<string, unknown> = {}
 export const api = {
   mandatesFor: (account: string) =>
     view<Mandate[]>("list_mandates_for", { account_id: account, from: 0, limit: 100 }),
-  mandatesForEvm: (evmOwner: string) =>
-    view<Mandate[]>("list_mandates_for_evm", { evm_owner: evmOwner, from: 0, limit: 100 }),
-  evmOwner: (mandateId: number) => view<string | null>("get_evm_owner", { mandate_id: mandateId }),
-  evmNonce: (evmOwner: string) => view<number>("get_evm_nonce", { evm_owner: evmOwner }),
   mandate: (id: number) => view<Mandate | null>("get_mandate", { mandate_id: id }),
   proposal: (id: number) => view<Proposal | null>("get_proposal", { proposal_id: id }),
   proposals: (mandateId: number | null, limit = 50) =>

@@ -172,8 +172,8 @@ const ADMIN_ITEM: NavItem = {
 };
 
 export function WalletButton() {
-  const { ready, accountId, walletKind, connecting, connectionError, clearConnectionError, signIn, signOut } = useWallet();
-  const balance = useAccountBalance(walletKind === "near" ? accountId : null);
+  const { ready, accountId, connecting, connectionError, clearConnectionError, signIn, signOut } = useWallet();
+  const balance = useAccountBalance(accountId);
 
   useEffect(() => {
     if (!connectionError) return;
@@ -200,18 +200,12 @@ export function WalletButton() {
       >
         <span>{shortAddr(accountId, 8, 4)}</span>
         <span className="text-dim dark:text-dark-dim">·</span>
-        {walletKind === "evm" ? (
-          <span className="font-semibold text-accent dark:text-[#46D9A4]">EVM · NEAR in background</span>
-        ) : (
-          <>
-            <span className="font-semibold text-accent dark:text-[#46D9A4]">
-              {balance.loading && balance.near === 0 ? "…" : `${balance.near} NEAR`}
-            </span>
-            <span className="hidden text-mute dark:text-dark-mute text-[11px] font-sans lg:inline">
-              ({balance.usd})
-            </span>
-          </>
-        )}
+        <span className="font-semibold text-accent dark:text-[#46D9A4]">
+          {balance.loading && balance.near === 0 ? "…" : `${balance.near} NEAR`}
+        </span>
+        <span className="hidden text-mute dark:text-dark-mute text-[11px] font-sans lg:inline">
+          ({balance.usd})
+        </span>
       </div>
       <Btn size="sm" variant="outline" onClick={() => signOut()}>
         Disconnect
