@@ -119,6 +119,12 @@ export default function NewMandate() {
       <PageHeader
         title="New spending rule"
         lead="Set your rules once. Your AI agent can only spend within these limits."
+        action={
+          <span className="inline-flex items-center gap-2 self-start rounded-full border border-accent/25 bg-accent-tint px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-accent dark:bg-accent-tint/15 dark:text-[#46D9A4] sm:self-end">
+            <span className="h-1.5 w-1.5 rounded-full bg-accent dark:bg-[#46D9A4]" />
+            NEAR testnet · test tokens only
+          </span>
+        }
       />
 
       {!CONFIG.contractId && (
