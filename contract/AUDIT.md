@@ -177,8 +177,10 @@ action with an EIP-191 signature that the contract checks with `env::ecrecover` 
 - **No native NEAR rules for EVM owners.** Their caps are in NEAR and the owner has no NEAR account to be paid at.
 - **Multi-chain:** the signed `create_mandate` action names chains with their real names (`Base`, `Robinhood`), and
   withdrawals name the chain, so Robinhood rules work.
-- `list_mandates_for_evm` walks every rule (O(n)); keep `limit` small and move to an index when there are many rules.
-- Known gaps: EVM owners cannot resolve a flag yet (flags expire on their own), and nonces are sequential, so a
-  signed action that is never relayed blocks the next one until it expires.
+- `list_mandates_for_evm` reads a per-owner index (`evm_by_owner`), so it no longer walks every rule.
+- `evm_resolve_flag` lets an EVM owner answer a flag with a signature (`resolve_flag:ID:true|false`). The owner has no
+  NEAR account, so on a confirmed flag their 30% share is burned with the burn share, not paid to the relayer.
+- Known gaps: nonces are sequential, so a signed action that is never relayed blocks the next one until it expires;
+  the relayer still keeps a rule's storage reserve.
 
-Upgrade: the state gains two maps. From a contract running the fees layout (#101) call `migrate_v5`; from the audit-fix layout call `migrate_v4`; from the native-NEAR layout call `migrate`. Each installs empty EVM maps. Not deployed or run on testnet.
+Upgrade: the state gains two maps. From a contract running the fees layout (#101) call `migrate_v5`; from the audit-fix layout call `migrate_v4`; from the native-NEAR layout call `migrate`. Each installs empty EVM maps. From a contract that already has EVM owners (the layout deployed by #103) call `migrate_v6`, which adds the per-owner index and builds it with one pass over the rules. Not deployed or run on testnet.
