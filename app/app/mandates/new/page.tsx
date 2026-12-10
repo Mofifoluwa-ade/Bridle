@@ -104,7 +104,6 @@ const STEP_GUIDES = [
 ];
 
 export default function NewMandate() {
-  const { accountId } = useWallet();
   return (
     <>
       <div className="mb-3">
@@ -121,28 +120,6 @@ export default function NewMandate() {
         title="New spending rule"
         lead="Set your rules once. Your AI agent can only spend within these limits."
       />
-
-      {/* Testnet Environment Banner */}
-      <div className="mb-6 rounded-2xl border border-line dark:border-dark-border bg-paper/60 dark:bg-dark-card/60 p-4 sm:p-5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-mute dark:text-dark-mute">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="flex-none inline-flex items-center gap-1.5 rounded-full bg-accent-tint dark:bg-accent-tint/15 border border-accent/25 px-2.5 py-0.5 font-mono text-[10.5px] uppercase tracking-wider font-semibold text-accent dark:text-[#46D9A4]">
-            <span className="h-1.5 w-1.5 rounded-full bg-accent dark:bg-[#46D9A4]" />
-            Testnet live
-          </span>
-          <span className="text-ink dark:text-white font-medium text-sm">
-            NEAR Testnet
-          </span>
-          <span className="hidden sm:inline text-dim dark:text-dark-dim">·</span>
-          <span className="text-amber-600 dark:text-amber-400 font-medium">
-            Test tokens only (no real money)
-          </span>
-        </div>
-        <p className="text-[12px] text-mute dark:text-dark-mute sm:text-right max-w-lg leading-relaxed">
-          {accountId
-            ? "Your spending rule will be deployed to NEAR testnet. Spending limits and deposits are enforced entirely on test tokens."
-            : "Preview and configure rule parameters freely. Connect your NEAR testnet wallet when you are ready to activate it."}
-        </p>
-      </div>
 
       {!CONFIG.contractId && (
         <Notice tone="warn" title="Preview only · contract not configured">
