@@ -258,6 +258,7 @@ enum Key {
     Sweeps,
     EvmOwners,
     EvmNonces,
+    EvmByOwner,
 }
 
 #[near(contract_state)]
@@ -289,6 +290,8 @@ pub struct Bridle {
     evm_owners: LookupMap<u64, String>,
     /// Replay-protection nonce per lowercase 0x... EVM owner address.
     evm_nonces: LookupMap<String, u64>,
+    /// Rule ids per lowercase 0x... EVM owner, so listing an owner's rules does not walk every rule.
+    evm_by_owner: LookupMap<String, Vec<u64>>,
 }
 
 /// Protocol fees, all in yoctoNEAR. A rule's fee is fixed when the rule is created, so changing
@@ -312,6 +315,26 @@ fn default_fees() -> FeeConfig {
         claim_fee: U128(0),
         linkdrop_account: "testnet".parse().unwrap(),
     }
+}
+
+/// State layout with EVM owners but no per-owner index. Used only by `migrate_v6`.
+#[near(serializers = [borsh])]
+struct BridleV6 {
+    executor: AccountId,
+    next_mandate: u64,
+    next_proposal: u64,
+    mandates: IterableMap<u64, Mandate>,
+    proposals: IterableMap<u64, Proposal>,
+    signing: IterableMap<u64, SigningRecord>,
+    near_balances: IterableMap<u64, u128>,
+    holds: LookupMap<u64, u64>,
+    reserve: LookupMap<u64, u128>,
+    sweeps: LookupSet<u64>,
+    burned: u128,
+    fees: FeeConfig,
+    fees_accrued: u128,
+    evm_owners: LookupMap<u64, String>,
+    evm_nonces: LookupMap<String, u64>,
 }
 
 /// State layout with fees but without EVM owners. Used only by `migrate_v5`.
@@ -393,6 +416,42 @@ impl Bridle {
             fees_accrued: 0,
             evm_owners: LookupMap::new(Key::EvmOwners),
             evm_nonces: LookupMap::new(Key::EvmNonces),
+            evm_by_owner: LookupMap::new(Key::EvmByOwner),
+        }
+    }
+
+    /// Upgrade a contract that has EVM owners but no per-owner index. Keeps all data and builds the
+    /// index with one pass over the rules, so run it while there are few. Call once, by the
+    /// contract account, right after deploying.
+    #[private]
+    #[init(ignore_state)]
+    pub fn migrate_v6() -> Self {
+        let old: BridleV6 = env::state_read().unwrap_or_else(|| env::panic_str("no old state"));
+        let mut by_owner: LookupMap<String, Vec<u64>> = LookupMap::new(Key::EvmByOwner);
+        for m in old.mandates.values() {
+            if let Some(owner) = old.evm_owners.get(&m.id) {
+                let mut ids = by_owner.get(owner).cloned().unwrap_or_default();
+                ids.push(m.id);
+                by_owner.insert(owner.clone(), ids);
+            }
+        }
+        Self {
+            executor: old.executor,
+            next_mandate: old.next_mandate,
+            next_proposal: old.next_proposal,
+            mandates: old.mandates,
+            proposals: old.proposals,
+            signing: old.signing,
+            near_balances: old.near_balances,
+            holds: old.holds,
+            reserve: old.reserve,
+            sweeps: old.sweeps,
+            burned: old.burned,
+            fees: old.fees,
+            fees_accrued: old.fees_accrued,
+            evm_owners: old.evm_owners,
+            evm_nonces: old.evm_nonces,
+            evm_by_owner: by_owner,
         }
     }
 
@@ -418,6 +477,7 @@ impl Bridle {
             fees_accrued: old.fees_accrued,
             evm_owners: LookupMap::new(Key::EvmOwners),
             evm_nonces: LookupMap::new(Key::EvmNonces),
+            evm_by_owner: LookupMap::new(Key::EvmByOwner),
         }
     }
 
@@ -444,6 +504,7 @@ impl Bridle {
             fees_accrued: 0,
             evm_owners: LookupMap::new(Key::EvmOwners),
             evm_nonces: LookupMap::new(Key::EvmNonces),
+            evm_by_owner: LookupMap::new(Key::EvmByOwner),
         }
     }
 
@@ -478,6 +539,7 @@ impl Bridle {
             fees_accrued: 0,
             evm_owners: LookupMap::new(Key::EvmOwners),
             evm_nonces: LookupMap::new(Key::EvmNonces),
+            evm_by_owner: LookupMap::new(Key::EvmByOwner),
         }
     }
 
@@ -558,6 +620,9 @@ impl Bridle {
             expiry_days,
         );
         self.evm_owners.insert(m.id, norm.clone());
+        let mut ids = self.evm_by_owner.get(&norm).cloned().unwrap_or_default();
+        ids.push(m.id);
+        self.evm_by_owner.insert(norm.clone(), ids);
         event("evm_owner_set", format!("{{\"id\":{},\"evm_owner\":\"{}\"}}", m.id, norm));
         m
     }
@@ -997,9 +1062,25 @@ impl Bridle {
     /// Owner answers a flag. `confirm = true`: cancel it and slash the agent bond (40% watcher,
     /// 30% owner, 30% burned). `confirm = false`: dismiss it; the watcher's bond goes to the agent.
     pub fn resolve_flag(&mut self, proposal_id: u64, confirm: bool) {
+        let p = self.proposal(proposal_id);
+        let m = self.mandate(p.mandate_id);
+        self.require_direct_owner(&m, "only the owner can resolve a flag");
+        self.resolve_flag_inner(proposal_id, confirm, false);
+    }
+
+    /// Relayed EVM-owner version of `resolve_flag`. The owner has no NEAR account to pay, so on a
+    /// confirmed flag the owner's 30% share is burned with the rest instead of going to the relayer.
+    pub fn evm_resolve_flag(&mut self, proposal_id: u64, confirm: bool, evm_owner: String, nonce: u64, deadline_ms: u64, signature: String) {
+        let action = format!("resolve_flag:{}:{}", proposal_id, confirm);
+        let norm = self.verify_evm_action(&evm_owner, nonce, deadline_ms, &action, &signature);
+        let p = self.proposal(proposal_id);
+        self.require_evm_owner(p.mandate_id, &norm);
+        self.resolve_flag_inner(proposal_id, confirm, true);
+    }
+
+    fn resolve_flag_inner(&mut self, proposal_id: u64, confirm: bool, evm_owned: bool) {
         let mut p = self.proposal(proposal_id);
         let mut m = self.mandate(p.mandate_id);
-        self.require_direct_owner(&m, "only the owner can resolve a flag");
         require!(p.status == ProposalStatus::Flagged, "proposal is not flagged");
         let watcher = p.flagger.clone().unwrap();
         let wbond = p.flag_bond.0;
@@ -1011,7 +1092,11 @@ impl Bridle {
             let to_owner = slash * 30 / 100;
             let burn = slash - to_watcher - to_owner;
             Promise::new(watcher).transfer(NearToken::from_yoctonear(to_watcher + wbond)).detach();
-            Promise::new(m.owner.clone()).transfer(NearToken::from_yoctonear(to_owner)).detach();
+            if evm_owned {
+                self.burned += to_owner;
+            } else {
+                Promise::new(m.owner.clone()).transfer(NearToken::from_yoctonear(to_owner)).detach();
+            }
             // The burn share stays in the contract for good: no account can ever spend it.
             self.burned += burn;
             p.status = ProposalStatus::Cancelled;
@@ -1446,18 +1531,19 @@ impl Bridle {
         self.evm_nonces.get(&format!("0x{}", evm::hex(&addr))).copied().unwrap_or(0)
     }
 
-    /// Rules owned by a relayed EVM address (`0x...`). Walks the rules, so keep `limit` small.
+    /// Rules owned by a relayed EVM address (`0x...`), oldest first. Reads the per-owner index.
     pub fn list_mandates_for_evm(&self, evm_owner: String, from: u64, limit: u64) -> Vec<Mandate> {
         let Some(addr) = evm::parse_address(&evm_owner) else {
             return vec![];
         };
         let norm = format!("0x{}", evm::hex(&addr));
-        self.mandates
-            .values()
-            .filter(|m| self.evm_owners.get(&m.id).map(|s| s.as_str()) == Some(norm.as_str()))
+        let Some(ids) = self.evm_by_owner.get(&norm) else {
+            return vec![];
+        };
+        ids.iter()
             .skip(from as usize)
             .take(limit.min(100) as usize)
-            .cloned()
+            .filter_map(|id| self.mandates.get(id).cloned())
             .collect()
     }
 
