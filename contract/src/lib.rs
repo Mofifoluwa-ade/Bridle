@@ -25,7 +25,7 @@ use near_sdk::json_types::{U128, U64};
 use near_sdk::store::{IterableMap, LookupMap, LookupSet};
 use near_sdk::{
     env, near, require, AccountId, BorshStorageKey, Gas, NearToken, PanicOnDefault, Promise,
-    PromiseError,
+    PromiseError, PublicKey,
 };
 
 const DAY_NS: u64 = 86_400 * 1_000_000_000;
@@ -88,6 +88,9 @@ const MAX_GAS_LIMIT: u64 = 250_000;
 const MAX_FEE_PER_GAS: u128 = 200_000_000_000; // 200 gwei
 const SIGN_GAS: Gas = Gas::from_tgas(230);
 const CALLBACK_GAS: Gas = Gas::from_tgas(15);
+/// No fee may be set above this, so a compromised contract key cannot turn fees into a drain.
+const MAX_FEE: u128 = 1_000_000_000_000_000_000_000_000; // 1 NEAR
+const LINKDROP_GAS: Gas = Gas::from_tgas(30);
 const WD_BALANCE: u8 = 0;
 const WD_RESERVE: u8 = 1;
 const WD_BOND: u8 = 2;
@@ -275,6 +278,49 @@ pub struct Bridle {
     sweeps: LookupSet<u64>,
     /// Slashed funds that are kept in the contract for good (the burn share).
     burned: u128,
+    /// Protocol fees. All zero until the contract account calls `set_fees`.
+    fees: FeeConfig,
+    /// Fees collected and not yet paid out. Only the treasury can withdraw them.
+    fees_accrued: u128,
+}
+
+/// Protocol fees, all in yoctoNEAR. A rule's fee is fixed when the rule is created, so changing
+/// the config later never reaches rules that already exist.
+#[near(serializers = [borsh, json])]
+#[derive(Clone)]
+pub struct FeeConfig {
+    pub treasury: Option<AccountId>,
+    /// Charged once when a rule is created, out of the attached deposit.
+    pub mandate_fee: U128,
+    /// Charged per claim link created, out of the attached deposit.
+    pub claim_fee: U128,
+    /// Account whose `send(public_key)` creates the claim link (`testnet` on testnet).
+    pub linkdrop_account: AccountId,
+}
+
+fn default_fees() -> FeeConfig {
+    FeeConfig {
+        treasury: None,
+        mandate_fee: U128(0),
+        claim_fee: U128(0),
+        linkdrop_account: "testnet".parse().unwrap(),
+    }
+}
+
+/// State layout with the audit fixes but without fees. Used only by `migrate_v4`.
+#[near(serializers = [borsh])]
+struct BridleV4 {
+    executor: AccountId,
+    next_mandate: u64,
+    next_proposal: u64,
+    mandates: IterableMap<u64, Mandate>,
+    proposals: IterableMap<u64, Proposal>,
+    signing: IterableMap<u64, SigningRecord>,
+    near_balances: IterableMap<u64, u128>,
+    holds: LookupMap<u64, u64>,
+    reserve: LookupMap<u64, u128>,
+    sweeps: LookupSet<u64>,
+    burned: u128,
 }
 
 /// State layout before the audit fixes. Used only by `migrate`.
@@ -318,6 +364,32 @@ impl Bridle {
             reserve: LookupMap::new(Key::Reserve),
             sweeps: LookupSet::new(Key::Sweeps),
             burned: 0,
+            fees: default_fees(),
+            fees_accrued: 0,
+        }
+    }
+
+    /// Upgrade a contract that already has the audit-fix layout (holds, reserve, sweeps) to the
+    /// one with fees. Keeps all data; fees start at zero. Call once, by the contract account,
+    /// right after deploying.
+    #[private]
+    #[init(ignore_state)]
+    pub fn migrate_v4() -> Self {
+        let old: BridleV4 = env::state_read().unwrap_or_else(|| env::panic_str("no old state"));
+        Self {
+            executor: old.executor,
+            next_mandate: old.next_mandate,
+            next_proposal: old.next_proposal,
+            mandates: old.mandates,
+            proposals: old.proposals,
+            signing: old.signing,
+            near_balances: old.near_balances,
+            holds: old.holds,
+            reserve: old.reserve,
+            sweeps: old.sweeps,
+            burned: old.burned,
+            fees: default_fees(),
+            fees_accrued: 0,
         }
     }
 
@@ -348,6 +420,8 @@ impl Bridle {
             reserve: LookupMap::new(Key::Reserve),
             sweeps: LookupSet::new(Key::Sweeps),
             burned: 0,
+            fees: default_fees(),
+            fees_accrued: 0,
         }
     }
 
@@ -436,11 +510,13 @@ impl Bridle {
             + m.assets.iter().map(|a| a.len() as u64 + 4).sum::<u64>();
         let own_cost = own_bytes as u128 * env::storage_byte_cost().as_yoctonear();
         let attached = env::attached_deposit().as_yoctonear();
+        let fee = self.fees.mandate_fee.0;
         require!(
-            attached >= own_cost + MIN_STORAGE_RESERVE,
-            "attach NEAR for the mandate's storage and its reserve (at least 0.05 NEAR above the storage cost)"
+            attached >= own_cost + fee + MIN_STORAGE_RESERVE,
+            "attach NEAR for the mandate's storage, the protocol fee and its reserve (at least 0.05 NEAR above storage cost plus fee)"
         );
-        self.reserve.insert(id, attached - own_cost);
+        self.fees_accrued += fee;
+        self.reserve.insert(id, attached - own_cost - fee);
         event("mandate_created", format!("{{\"id\":{},\"owner\":\"{}\",\"agent\":\"{}\"}}", id, m.owner, m.agent));
         m
     }
@@ -1022,6 +1098,69 @@ impl Bridle {
         event("withdraw_failed", format!("{{\"mandate\":{},\"kind\":{},\"amount\":\"{}\"}}", mandate_id, kind, amount.0));
     }
 
+    // ───────────── protocol fees and claim links ─────────────
+
+    /// Contract account only. Sets the fee schedule. Each fee is capped at 1 NEAR. A rule's fee
+    /// is taken when it is created, so a change here never touches existing rules.
+    #[private]
+    pub fn set_fees(&mut self, treasury: Option<AccountId>, mandate_fee: U128, claim_fee: U128, linkdrop_account: AccountId) {
+        require!(mandate_fee.0 <= MAX_FEE && claim_fee.0 <= MAX_FEE, "fee is above the 1 NEAR cap");
+        require!(
+            treasury.is_some() || (mandate_fee.0 == 0 && claim_fee.0 == 0),
+            "set a treasury before setting a fee"
+        );
+        self.fees = FeeConfig { treasury, mandate_fee, claim_fee, linkdrop_account };
+        event("fees_set", format!("{{\"mandate_fee\":\"{}\",\"claim_fee\":\"{}\"}}", mandate_fee.0, claim_fee.0));
+    }
+
+    /// Treasury only. Pays out the fees collected so far. If the transfer fails the amount goes
+    /// back to the accrued balance, so it is never stranded.
+    pub fn withdraw_fees(&mut self) -> Promise {
+        let treasury = self.fees.treasury.clone().unwrap_or_else(|| env::panic_str("no treasury is set"));
+        require!(env::predecessor_account_id() == treasury, "only the treasury can withdraw fees");
+        let amount = self.fees_accrued;
+        require!(amount > 0, "no fees to withdraw");
+        self.fees_accrued = 0;
+        Promise::new(treasury)
+            .transfer(NearToken::from_yoctonear(amount))
+            .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_fees_paid(U128(amount)))
+    }
+
+    #[private]
+    pub fn on_fees_paid(&mut self, amount: U128, #[callback_result] result: Result<(), PromiseError>) {
+        if result.is_err() {
+            self.fees_accrued += amount.0;
+            event("fee_withdraw_failed", format!("{{\"amount\":\"{}\"}}", amount.0));
+        }
+    }
+
+    /// Create a claim link: sends the attached NEAR, minus the claim fee, to the linkdrop
+    /// account for `public_key`. If the linkdrop call fails, everything attached (fee included)
+    /// goes back to the sender and no fee is kept. Attach at least the fee plus 0.01 NEAR.
+    #[payable]
+    pub fn create_linkdrop(&mut self, public_key: PublicKey) -> Promise {
+        let sender = env::predecessor_account_id();
+        let attached = env::attached_deposit().as_yoctonear();
+        let fee = self.fees.claim_fee.0;
+        require!(attached > fee && attached - fee >= 10_000_000_000_000_000_000_000, "attach the claim fee plus at least 0.01 NEAR");
+        let net = attached - fee;
+        Promise::new(self.fees.linkdrop_account.clone())
+            .function_call("send".to_string(), format!("{{\"public_key\":\"{}\"}}", String::from(&public_key)).into_bytes(), NearToken::from_yoctonear(net), LINKDROP_GAS)
+            .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_linkdrop_sent(sender, U128(attached), U128(fee)))
+    }
+
+    #[private]
+    pub fn on_linkdrop_sent(&mut self, sender: AccountId, attached: U128, fee: U128, #[callback_result] result: Result<(), PromiseError>) {
+        if result.is_ok() {
+            self.fees_accrued += fee.0;
+            event("claim_link_created", format!("{{\"sender\":\"{}\",\"fee\":\"{}\"}}", sender, fee.0));
+        } else {
+            // The linkdrop account refused. Give the sender everything back.
+            event("claim_link_failed", format!("{{\"sender\":\"{}\",\"refunded\":\"{}\"}}", sender, attached.0));
+            Promise::new(sender).transfer(NearToken::from_yoctonear(attached.0)).detach();
+        }
+    }
+
     #[private]
     pub fn on_near_paid(&mut self, proposal_id: u64, #[callback_result] result: Result<(), PromiseError>) {
         let mut p = self.proposal(proposal_id);
@@ -1164,6 +1303,14 @@ impl Bridle {
 
     pub fn get_storage_reserve(&self, mandate_id: u64) -> U128 {
         U128(self.reserve.get(&mandate_id).copied().unwrap_or(0))
+    }
+
+    pub fn get_fee_config(&self) -> FeeConfig {
+        self.fees.clone()
+    }
+
+    pub fn get_fees_accrued(&self) -> U128 {
+        U128(self.fees_accrued)
     }
 
     pub fn get_burned(&self) -> U128 {
@@ -1334,6 +1481,7 @@ mod tests {
 
     mod audit;
     mod chains;
+    mod fees;
 
     #[test]
     fn small_payment_is_ready_and_executes() {

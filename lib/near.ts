@@ -46,6 +46,25 @@ export const api = {
   config: () => view<{ executor: string; flag_bond_divisor: number }>("get_config"),
 };
 
+/** `legacy` is true when the contract predates fees (no `get_fee_config`), so it has no `create_linkdrop` either. */
+export type Fees = { mandateFee: bigint; claimFee: bigint; legacy: boolean };
+
+/**
+ * Protocol fees the contract currently charges. A contract that predates fees has no such method,
+ * which means no fees. Any other failure throws: guessing zero would make the wallet attach too
+ * little and the transaction fail, or hide a fee from the person paying it.
+ */
+export async function feeConfig(): Promise<Fees> {
+  try {
+    const f = await view<{ mandate_fee: string; claim_fee: string }>("get_fee_config");
+    return { mandateFee: BigInt(f.mandate_fee), claimFee: BigInt(f.claim_fee), legacy: false };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/MethodNotFound|MethodResolveError|method .* not found|no such method/i.test(msg)) return { mandateFee: BigInt(0), claimFee: BigInt(0), legacy: true };
+    throw new Error("Could not read the current fees. Try again in a moment.");
+  }
+}
+
 /** Turn a wallet or RPC failure into one plain sentence. */
 export function explainError(e: unknown): string {
   const raw = e instanceof Error ? e.message : String(e);
