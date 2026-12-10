@@ -237,8 +237,10 @@ function Form() {
       return next;
     });
     setApplied(`Applied ${found.length} ${found.length === 1 ? "rule" : "rules"}. Add the agent account and recipient addresses below. Limits are still checked before you can continue.`);
+    setQuick(null);
   };
 
+  const [quick, setQuick] = useState<"job" | "sentence" | null>(null);
   const applyJob = (j: Job) => {
     setChains(["Base"]);
     setPerTx(j.perTx);
@@ -485,14 +487,27 @@ function Form() {
 
         {step === 0 && (
           <>
-            <Card className="space-y-4 p-5 sm:p-7">
-              <Label>Start from a job</Label>
-              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            <Card className="space-y-4 p-4 sm:p-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-mute dark:text-dark-mute">Quick start</span>
+              <button type="button" aria-expanded={quick === "job"} onClick={() => setQuick(quick === "job" ? null : "job")} className={`inline-flex items-center gap-1.5 rounded-xl border bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-2xs transition-all dark:bg-dark-card dark:text-white ${quick === "job" ? "border-ink dark:border-white" : "border-line hover:border-ink dark:border-dark-border dark:hover:border-white"}`}>
+                Start from a job
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform duration-200 ${quick === "job" ? "rotate-180" : ""}`}><polyline points="6 9 12 15 18 9" /></svg>
+              </button>
+              <button type="button" aria-expanded={quick === "sentence"} onClick={() => setQuick(quick === "sentence" ? null : "sentence")} className={`inline-flex items-center gap-1.5 rounded-xl border bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-2xs transition-all dark:bg-dark-card dark:text-white ${quick === "sentence" ? "border-ink dark:border-white" : "border-line hover:border-ink dark:border-dark-border dark:hover:border-white"}`}>
+                Write it in a sentence
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform duration-200 ${quick === "sentence" ? "rotate-180" : ""}`}><polyline points="6 9 12 15 18 9" /></svg>
+              </button>
+              </div>
+              {applied && quick === null && <p className="text-xs text-mute dark:text-dark-mute" role="status">{applied}</p>}
+              {quick === "job" && (
+                <div className="space-y-3">
+              <div className="grid gap-2.5 sm:grid-cols-2">
                 {JOBS.map((j) => (
                   <button
                     key={j.id}
                     type="button"
-                    onClick={() => applyJob(j)}
+                    onClick={() => { applyJob(j); setQuick(null); }}
                     className="rounded-2xl border border-line bg-white p-4 text-left transition-colors hover:border-accent dark:border-dark-border dark:bg-dark-card dark:hover:border-[#46D9A4]"
                   >
                     <span className="block text-[15px] font-semibold text-ink dark:text-white">{j.title}</span>
@@ -501,11 +516,13 @@ function Form() {
                   </button>
                 ))}
               </div>
-              <p className="text-xs text-mute dark:text-dark-mute">Picks sensible limits for you. Nothing is saved until you finish, and every number can be changed.</p>
-            </Card>
-            <Card className="space-y-4 p-5 sm:p-7">
+                <p className="text-xs text-mute dark:text-dark-mute">Picks sensible limits for you. Nothing is saved until you finish, and every number can be changed.</p>
+                </div>
+              )}
+              {quick === "sentence" && (
+                <div className="space-y-4">
               <div className="flex items-center justify-between gap-3">
-                <Label>Or write it in a sentence</Label>
+                <Label>Write it in a sentence</Label>
                 <button
                   type="button"
                   onClick={() => { setSentence("Up to $50 a day, to three approved recipients. Pause anything over $20."); setApplied(null); }}
@@ -535,12 +552,14 @@ function Form() {
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                <Btn size="sm" onClick={applySentence} disabled={!sentence.trim()}>Apply to rules</Btn>
+                <Btn size="sm" onClick={() => { applySentence(); }} disabled={!sentence.trim()}>Apply to rules</Btn>
                 <p className="text-xs text-mute dark:text-dark-mute">
                   Fills the fields below. Addresses are never guessed, and you can edit anything after.
                 </p>
               </div>
               {applied && <p className="text-xs text-mute dark:text-dark-mute" role="status">{applied}</p>}
+                </div>
+              )}
             </Card>
             <Card className="space-y-5 p-5 sm:p-7">
               <div className="flex items-center justify-between">
