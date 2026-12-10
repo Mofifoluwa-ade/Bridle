@@ -26,6 +26,8 @@ This review does not show the contract is free of bugs. It lists what was found 
 | 8 | Low | Allowlist entries not validated per chain; Solana and non-USDC Base proposals can never be signed | TESTED | Fixed |
 | 9 | Low | Agent-supplied strings had no length cap | SOURCE | Fixed |
 | 10 | Info | Burn share sent to the all-zero implicit account | SOURCE | Fixed (kept in contract) |
+| 11 | Low | Failed withdrawal transfer left the ledger debited, stranding the money | TESTED | Fixed (`on_withdraw_done` rollback) |
+| 12 | Low | A signed proposal the executor never reports holds the agent bond forever | TESTED | Fixed (`release_stale_signing`) |
 
 ### 1. Unbounded loops in `revoke` and `withdraw_bond` (High)
 
@@ -97,18 +99,30 @@ owner could clear them. Fix: only Flagged and Signing proposals hold the bond. T
   Ed25519 key; whether a signature can be forged for it depends on the NEAR verifier, which was not checked.
   Keeping the funds in the contract removes the question.
 
+### 11. Failed withdrawal transfers (Low)
+
+`withdraw_near`, `withdraw_storage_reserve` and `withdraw_bond` debited the ledger before the transfer and
+never checked the result. If the recipient account no longer existed, the NEAR stayed in the contract with
+nothing recording an owner. Each now chains `on_withdraw_done`, which restores the amount to the ledger it
+was taken from when the transfer fails. Tests: `g_*`. Needs a redeploy; not run on testnet.
+
+### 12. Unreported signed proposals (Low)
+
+A Signing proposal with a stored signature could only be closed by the executor. If the executor went away,
+the proposal held the agent's bond permanently. After 7 days anyone can call `release_stale_signing`. It
+marks the proposal Expired and frees the bond hold, but does not refund the daily budget, because the
+signature is still a valid transaction. Tests: `h_*`. Needs a redeploy.
+
 ## Trust assumptions (by design, not fixed)
 
 - **Executor.** Trusted to broadcast signed transactions and report truthfully. It cannot change token,
-  recipient or amount, and fees and gas are capped. If it never reports on a signed proposal, that proposal
-  stays in Signing and holds the agent bond.
+  recipient or amount, and fees and gas are capped. If it never reports on a signed proposal, anyone can
+  release the bond hold after 7 days (the budget stays spent).
 - **Owner can slash the agent bond.** The owner can flag their own proposal from a second account and
   confirm it. The bond is only as safe as the owner is honest.
 - **Daily cap is a UTC calendar day.** An agent can spend one cap just before midnight and another just
   after.
 - **Owner key** can loosen limits after one challenge window (60 seconds minimum). Tightening is instant.
-- **Native NEAR out of contract.** `withdraw_near`, `withdraw_bond` and `withdraw_storage_reserve` debit
-  state before the transfer and do not restore it if the transfer fails (for example a deleted account).
 
 ## Not demonstrated
 
@@ -124,3 +138,47 @@ owner could clear them. Fix: only Flagged and Signing proposals hold the bond. T
 reserve and are not charged, so they keep working; they are still exposed to nothing new, but the spam
 path in finding 2 stays open only through new mandates, which now pay. Deploying and migrating needs the
 contract account key; it was not done here.
+
+## Protocol fees (added with `FeeConfig`)
+
+Fees are off until the contract account calls `set_fees`. Design choices, each from a flaw in the first attempt:
+
+- **Fees are pulled, not pushed.** They accrue in `fees_accrued` and only the treasury can `withdraw_fees`;
+  a failed payout restores the amount (`on_fees_paid`). A treasury account that cannot receive NEAR can
+  never block creating a rule.
+- **Claim links refund on failure.** `create_linkdrop` forwards the deposit minus the claim fee to the
+  linkdrop account, and `on_linkdrop_sent` returns everything (fee included) to the sender if that call
+  fails. The fee is counted only after the call succeeds.
+- **The linkdrop account is configurable** (`testnet` by default), not hardcoded.
+- **No fee on payments.** A percentage taken from an approved payment would pay the recipient less than the
+  owner's rule allowed, so there is only a flat fee when a rule is created and a flat fee per claim link.
+- **A rule's fee is fixed at creation.** Changing the schedule never touches existing rules. Each fee is
+  capped at 1 NEAR, so a compromised contract key cannot turn fees into a drain.
+- The web app reads `get_fee_config` before attaching a deposit and shows an error if that read fails,
+  instead of assuming zero.
+
+Upgrade: `migrate_v4` moves a contract with the audit-fix layout to this one (fees start at zero); `migrate`
+(from the native-NEAR layout) now installs the same defaults. The send page now calls `create_linkdrop`, so
+an older contract still works (the page falls back to the linkdrop account directly), but link refunds need the redeploy. Not deployed or run on testnet.
+
+## EVM owners through a relayer (rebuilt from #85)
+
+A rule can be owned by an EVM address. A relayer account pays NEAR gas and the deposit; the owner authorises each
+action with an EIP-191 signature that the contract checks with `env::ecrecover` (`create_mandate_evm`, `evm_revoke`,
+`evm_veto`, `evm_update_limits`, `evm_owner_withdraw`). Differences from the first version:
+
+- **The relayer key is not an owner key.** The stored `owner` of these rules is the relayer account, so every direct
+  owner method (`revoke`, `update_limits`, `veto`, `resolve_flag`, `owner_withdraw_evm`, funding and withdrawing NEAR
+  balance, and the owner's shortcut past a challenge window) refuses a rule that has an EVM owner. A leaked relayer
+  key can submit only what an owner signed. It can still withdraw the storage reserve (its own deposit) and receives
+  the owner share of a slashed bond, because the stored owner is its account.
+- **Signatures are bound to the contract, signer, nonce, deadline and exact action.** The nonce is per EVM address and
+  is consumed on success; a failed call rolls it back. Malleable (high-s) signatures are rejected.
+- **No native NEAR rules for EVM owners.** Their caps are in NEAR and the owner has no NEAR account to be paid at.
+- **Multi-chain:** the signed `create_mandate` action names chains with their real names (`Base`, `Robinhood`), and
+  withdrawals name the chain, so Robinhood rules work.
+- `list_mandates_for_evm` walks every rule (O(n)); keep `limit` small and move to an index when there are many rules.
+- Known gaps: EVM owners cannot resolve a flag yet (flags expire on their own), and nonces are sequential, so a
+  signed action that is never relayed blocks the next one until it expires.
+
+Upgrade: the state gains two maps. From a contract running the fees layout (#101) call `migrate_v5`; from the audit-fix layout call `migrate_v4`; from the native-NEAR layout call `migrate`. Each installs empty EVM maps. Not deployed or run on testnet.

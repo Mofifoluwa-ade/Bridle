@@ -341,3 +341,87 @@ fn h_the_agent_cannot_skip_the_window() {
     ctx("agent.testnet", 0, T0 + 1);
     c.execute(p.id);
 }
+
+// ── G: a failed withdrawal transfer puts the money back in its ledger ──
+
+#[test]
+fn g_failed_owner_withdrawal_restores_the_mandate_balance() {
+    let (mut c, id) = setup();
+    ctx("owner.testnet", 3 * NEAR, T0);
+    c.fund_mandate(id);
+    ctx("owner.testnet", 0, T0);
+    let _ = c.withdraw_near(id, U128(2 * NEAR));
+    assert_eq!(c.get_near_balance(id).0, NEAR);
+    // the transfer fails (for example the owner account was deleted)
+    ctx("exec.testnet", 0, T0);
+    c.on_withdraw_done(WD_BALANCE, id, U128(2 * NEAR), Err(PromiseError::Failed));
+    assert_eq!(c.get_near_balance(id).0, 3 * NEAR);
+}
+
+#[test]
+fn g_successful_withdrawal_is_not_restored() {
+    let (mut c, id) = setup();
+    ctx("owner.testnet", 3 * NEAR, T0);
+    c.fund_mandate(id);
+    ctx("owner.testnet", 0, T0);
+    let _ = c.withdraw_near(id, U128(2 * NEAR));
+    ctx("exec.testnet", 0, T0);
+    c.on_withdraw_done(WD_BALANCE, id, U128(2 * NEAR), Ok(()));
+    assert_eq!(c.get_near_balance(id).0, NEAR);
+}
+
+#[test]
+fn g_failed_bond_withdrawal_restores_the_bond() {
+    let (mut c, id) = setup();
+    ctx("owner.testnet", 0, T0);
+    c.revoke(id);
+    ctx("agent.testnet", 0, T0);
+    let _ = c.withdraw_bond(id);
+    assert_eq!(c.get_mandate(id).unwrap().bond_posted.0, 0);
+    ctx("exec.testnet", 0, T0);
+    c.on_withdraw_done(WD_BOND, id, U128(NEAR), Err(PromiseError::Failed));
+    assert_eq!(c.get_mandate(id).unwrap().bond_posted.0, NEAR);
+}
+
+#[test]
+fn g_failed_reserve_withdrawal_restores_the_reserve() {
+    let (mut c, id) = setup();
+    ctx("owner.testnet", 0, T0);
+    c.revoke(id);
+    let before = c.get_storage_reserve(id).0;
+    let _ = c.withdraw_storage_reserve(id, U128(before));
+    assert_eq!(c.get_storage_reserve(id).0, 0);
+    ctx("exec.testnet", 0, T0);
+    c.on_withdraw_done(WD_RESERVE, id, U128(before), Err(PromiseError::Failed));
+    assert_eq!(c.get_storage_reserve(id).0, before);
+}
+
+// ── H: a signed proposal nobody reports cannot hold the bond forever ──
+
+#[test]
+fn h_stale_signed_proposal_is_released_but_budget_stays_spent() {
+    let (mut c, p) = signing_proposal();
+    request(&mut c, p.id, 0);
+    ctx("exec.testnet", 0, T0);
+    let _ = c.on_signed(p.id, Ok(sig(0)));
+    ctx("anyone.testnet", 0, T0 + 7 * DAY_NS);
+    c.release_stale_signing(p.id);
+    assert_eq!(c.get_proposal(p.id).unwrap().status, ProposalStatus::Expired);
+    assert_eq!(c.get_mandate(p.mandate_id).unwrap().spent_today.0, 18_000_000);
+    // the bond is free again once the mandate is over
+    ctx("owner.testnet", 0, T0 + 7 * DAY_NS);
+    c.revoke(p.mandate_id);
+    ctx("agent.testnet", 0, T0 + 7 * DAY_NS);
+    let _ = c.withdraw_bond(p.mandate_id);
+}
+
+#[test]
+#[should_panic(expected = "still has time")]
+fn h_signed_proposal_is_not_released_early() {
+    let (mut c, p) = signing_proposal();
+    request(&mut c, p.id, 0);
+    ctx("exec.testnet", 0, T0);
+    let _ = c.on_signed(p.id, Ok(sig(0)));
+    ctx("anyone.testnet", 0, T0 + 6 * DAY_NS);
+    c.release_stale_signing(p.id);
+}

@@ -25,7 +25,7 @@ use near_sdk::json_types::{U128, U64};
 use near_sdk::store::{IterableMap, LookupMap, LookupSet};
 use near_sdk::{
     env, near, require, AccountId, BorshStorageKey, Gas, NearToken, PanicOnDefault, Promise,
-    PromiseError,
+    PromiseError, PublicKey,
 };
 
 const DAY_NS: u64 = 86_400 * 1_000_000_000;
@@ -88,6 +88,14 @@ const MAX_GAS_LIMIT: u64 = 250_000;
 const MAX_FEE_PER_GAS: u128 = 200_000_000_000; // 200 gwei
 const SIGN_GAS: Gas = Gas::from_tgas(230);
 const CALLBACK_GAS: Gas = Gas::from_tgas(15);
+/// No fee may be set above this, so a compromised contract key cannot turn fees into a drain.
+const MAX_FEE: u128 = 1_000_000_000_000_000_000_000_000; // 1 NEAR
+const LINKDROP_GAS: Gas = Gas::from_tgas(30);
+const WD_BALANCE: u8 = 0;
+const WD_RESERVE: u8 = 1;
+const WD_BOND: u8 = 2;
+
+const STALE_SIGNING_NS: u64 = 7 * DAY_NS;
 
 #[near(serializers = [json, borsh])]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -248,6 +256,8 @@ enum Key {
     Holds,
     Reserve,
     Sweeps,
+    EvmOwners,
+    EvmNonces,
 }
 
 #[near(contract_state)]
@@ -269,6 +279,72 @@ pub struct Bridle {
     /// Proposal ids that are owner withdrawals from the mandate's Base address, not agent payments.
     sweeps: LookupSet<u64>,
     /// Slashed funds that are kept in the contract for good (the burn share).
+    burned: u128,
+    /// Protocol fees. All zero until the contract account calls `set_fees`.
+    fees: FeeConfig,
+    /// Fees collected and not yet paid out. Only the treasury can withdraw them.
+    fees_accrued: u128,
+    /// Optional EVM owner address (lowercase 0x...) for rules created through the relayer.
+    /// For these the stored `owner` is the relayer account, so every direct owner method is refused.
+    evm_owners: LookupMap<u64, String>,
+    /// Replay-protection nonce per lowercase 0x... EVM owner address.
+    evm_nonces: LookupMap<String, u64>,
+}
+
+/// Protocol fees, all in yoctoNEAR. A rule's fee is fixed when the rule is created, so changing
+/// the config later never reaches rules that already exist.
+#[near(serializers = [borsh, json])]
+#[derive(Clone)]
+pub struct FeeConfig {
+    pub treasury: Option<AccountId>,
+    /// Charged once when a rule is created, out of the attached deposit.
+    pub mandate_fee: U128,
+    /// Charged per claim link created, out of the attached deposit.
+    pub claim_fee: U128,
+    /// Account whose `send(public_key)` creates the claim link (`testnet` on testnet).
+    pub linkdrop_account: AccountId,
+}
+
+fn default_fees() -> FeeConfig {
+    FeeConfig {
+        treasury: None,
+        mandate_fee: U128(0),
+        claim_fee: U128(0),
+        linkdrop_account: "testnet".parse().unwrap(),
+    }
+}
+
+/// State layout with fees but without EVM owners. Used only by `migrate_v5`.
+#[near(serializers = [borsh])]
+struct BridleV5 {
+    executor: AccountId,
+    next_mandate: u64,
+    next_proposal: u64,
+    mandates: IterableMap<u64, Mandate>,
+    proposals: IterableMap<u64, Proposal>,
+    signing: IterableMap<u64, SigningRecord>,
+    near_balances: IterableMap<u64, u128>,
+    holds: LookupMap<u64, u64>,
+    reserve: LookupMap<u64, u128>,
+    sweeps: LookupSet<u64>,
+    burned: u128,
+    fees: FeeConfig,
+    fees_accrued: u128,
+}
+
+/// State layout with the audit fixes but without fees. Used only by `migrate_v4`.
+#[near(serializers = [borsh])]
+struct BridleV4 {
+    executor: AccountId,
+    next_mandate: u64,
+    next_proposal: u64,
+    mandates: IterableMap<u64, Mandate>,
+    proposals: IterableMap<u64, Proposal>,
+    signing: IterableMap<u64, SigningRecord>,
+    near_balances: IterableMap<u64, u128>,
+    holds: LookupMap<u64, u64>,
+    reserve: LookupMap<u64, u128>,
+    sweeps: LookupSet<u64>,
     burned: u128,
 }
 
@@ -313,6 +389,61 @@ impl Bridle {
             reserve: LookupMap::new(Key::Reserve),
             sweeps: LookupSet::new(Key::Sweeps),
             burned: 0,
+            fees: default_fees(),
+            fees_accrued: 0,
+            evm_owners: LookupMap::new(Key::EvmOwners),
+            evm_nonces: LookupMap::new(Key::EvmNonces),
+        }
+    }
+
+    /// Upgrade a contract that has fees but no EVM owners. Keeps all data. Call once, by the
+    /// contract account, right after deploying.
+    #[private]
+    #[init(ignore_state)]
+    pub fn migrate_v5() -> Self {
+        let old: BridleV5 = env::state_read().unwrap_or_else(|| env::panic_str("no old state"));
+        Self {
+            executor: old.executor,
+            next_mandate: old.next_mandate,
+            next_proposal: old.next_proposal,
+            mandates: old.mandates,
+            proposals: old.proposals,
+            signing: old.signing,
+            near_balances: old.near_balances,
+            holds: old.holds,
+            reserve: old.reserve,
+            sweeps: old.sweeps,
+            burned: old.burned,
+            fees: old.fees,
+            fees_accrued: old.fees_accrued,
+            evm_owners: LookupMap::new(Key::EvmOwners),
+            evm_nonces: LookupMap::new(Key::EvmNonces),
+        }
+    }
+
+    /// Upgrade a contract that already has the audit-fix layout (holds, reserve, sweeps) to the
+    /// one with fees. Keeps all data; fees start at zero. Call once, by the contract account,
+    /// right after deploying.
+    #[private]
+    #[init(ignore_state)]
+    pub fn migrate_v4() -> Self {
+        let old: BridleV4 = env::state_read().unwrap_or_else(|| env::panic_str("no old state"));
+        Self {
+            executor: old.executor,
+            next_mandate: old.next_mandate,
+            next_proposal: old.next_proposal,
+            mandates: old.mandates,
+            proposals: old.proposals,
+            signing: old.signing,
+            near_balances: old.near_balances,
+            holds: old.holds,
+            reserve: old.reserve,
+            sweeps: old.sweeps,
+            burned: old.burned,
+            fees: default_fees(),
+            fees_accrued: 0,
+            evm_owners: LookupMap::new(Key::EvmOwners),
+            evm_nonces: LookupMap::new(Key::EvmNonces),
         }
     }
 
@@ -343,6 +474,10 @@ impl Bridle {
             reserve: LookupMap::new(Key::Reserve),
             sweeps: LookupSet::new(Key::Sweeps),
             burned: 0,
+            fees: default_fees(),
+            fees_accrued: 0,
+            evm_owners: LookupMap::new(Key::EvmOwners),
+            evm_nonces: LookupMap::new(Key::EvmNonces),
         }
     }
 
@@ -356,6 +491,81 @@ impl Bridle {
     #[allow(clippy::too_many_arguments)]
     pub fn create_mandate(
         &mut self,
+        agent: AccountId,
+        chains: Vec<Chain>,
+        assets: Vec<String>,
+        allowlist: Vec<Recipient>,
+        per_tx_cap: U128,
+        daily_cap: U128,
+        cooling_threshold: U128,
+        challenge_window_s: u64,
+        bond: U128,
+        expiry_days: u64,
+    ) -> Mandate {
+        self.create_mandate_inner(
+            env::predecessor_account_id(),
+            agent,
+            chains,
+            assets,
+            allowlist,
+            per_tx_cap,
+            daily_cap,
+            cooling_threshold,
+            challenge_window_s,
+            bond,
+            expiry_days,
+        )
+    }
+
+    /// Relayed EVM-owner version of `create_mandate`. The relayer attaches the NEAR deposit and
+    /// pays gas; the EVM owner authorises the rule with an EIP-191 signature checked on-chain with
+    /// `env::ecrecover`. EVM-owned rules cannot use native NEAR payments (their caps are in NEAR and
+    /// the owner has no NEAR account). The stored `owner` is the relayer, so every direct owner method
+    /// refuses these rules: only a valid owner signature can change them.
+    #[payable]
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_mandate_evm(
+        &mut self,
+        agent: AccountId,
+        chains: Vec<Chain>,
+        assets: Vec<String>,
+        allowlist: Vec<Recipient>,
+        per_tx_cap: U128,
+        daily_cap: U128,
+        cooling_threshold: U128,
+        challenge_window_s: u64,
+        bond: U128,
+        expiry_days: u64,
+        evm_owner: String,
+        nonce: u64,
+        deadline_ms: u64,
+        signature: String,
+    ) -> Mandate {
+        require!(!chains.contains(&Chain::Near), "a rule owned by an EVM address cannot use native NEAR payments");
+        let action = Self::format_create_action(&agent, &chains, &assets, &allowlist, per_tx_cap, daily_cap, cooling_threshold, challenge_window_s, bond, expiry_days);
+        let norm = self.verify_evm_action(&evm_owner, nonce, deadline_ms, &action, &signature);
+        let m = self.create_mandate_inner(
+            env::predecessor_account_id(),
+            agent,
+            chains,
+            assets,
+            allowlist,
+            per_tx_cap,
+            daily_cap,
+            cooling_threshold,
+            challenge_window_s,
+            bond,
+            expiry_days,
+        );
+        self.evm_owners.insert(m.id, norm.clone());
+        event("evm_owner_set", format!("{{\"id\":{},\"evm_owner\":\"{}\"}}", m.id, norm));
+        m
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn create_mandate_inner(
+        &mut self,
+        owner: AccountId,
         agent: AccountId,
         chains: Vec<Chain>,
         assets: Vec<String>,
@@ -406,7 +616,7 @@ impl Bridle {
         self.next_mandate += 1;
         let m = Mandate {
             id,
-            owner: env::predecessor_account_id(),
+            owner,
             agent,
             chains,
             assets: assets.into_iter().map(|a| a.to_uppercase()).collect(),
@@ -431,11 +641,13 @@ impl Bridle {
             + m.assets.iter().map(|a| a.len() as u64 + 4).sum::<u64>();
         let own_cost = own_bytes as u128 * env::storage_byte_cost().as_yoctonear();
         let attached = env::attached_deposit().as_yoctonear();
+        let fee = self.fees.mandate_fee.0;
         require!(
-            attached >= own_cost + MIN_STORAGE_RESERVE,
-            "attach NEAR for the mandate's storage and its reserve (at least 0.05 NEAR above the storage cost)"
+            attached >= own_cost + fee + MIN_STORAGE_RESERVE,
+            "attach NEAR for the mandate's storage, the protocol fee and its reserve (at least 0.05 NEAR above storage cost plus fee)"
         );
-        self.reserve.insert(id, attached - own_cost);
+        self.fees_accrued += fee;
+        self.reserve.insert(id, attached - own_cost - fee);
         event("mandate_created", format!("{{\"id\":{},\"owner\":\"{}\",\"agent\":\"{}\"}}", id, m.owner, m.agent));
         m
     }
@@ -444,11 +656,17 @@ impl Bridle {
     /// purpose: it never loops over proposals, so nobody can make it too expensive to call.
     /// Proposals still waiting are closed afterwards with `close_dead_proposal`.
     pub fn revoke(&mut self, mandate_id: u64) {
-        let mut m = self.mandate(mandate_id);
-        require!(env::predecessor_account_id() == m.owner, "only the owner can revoke");
-        m.state = MandateState::Revoked;
-        self.mandates.insert(mandate_id, m);
-        event("mandate_revoked", format!("{{\"id\":{}}}", mandate_id));
+        let m = self.mandate(mandate_id);
+        self.require_direct_owner(&m, "only the owner can revoke");
+        self.revoke_inner(mandate_id, m);
+    }
+
+    /// Relayed EVM-owner revoke.
+    pub fn evm_revoke(&mut self, mandate_id: u64, evm_owner: String, nonce: u64, deadline_ms: u64, signature: String) {
+        let norm = self.verify_evm_action(&evm_owner, nonce, deadline_ms, &format!("revoke:{}", mandate_id), &signature);
+        self.require_evm_owner(mandate_id, &norm);
+        let m = self.mandate(mandate_id);
+        self.revoke_inner(mandate_id, m);
     }
 
     /// Anyone can close a Waiting or Ready proposal whose mandate is revoked or expired: it can
@@ -476,38 +694,30 @@ impl Bridle {
         cooling_threshold: U128,
         challenge_window_s: u64,
     ) {
-        let mut m = self.mandate(mandate_id);
-        require!(env::predecessor_account_id() == m.owner, "only the owner can change limits");
-        require!(m.state == MandateState::Active, "mandate is revoked");
-        require!(daily_cap.0 >= per_tx_cap.0 && per_tx_cap.0 > 0, "daily cap must be at least the per-payment cap");
-        require!(cooling_threshold.0 <= per_tx_cap.0, "threshold must not exceed the per-payment cap");
-        require!(
-            (MIN_WINDOW_S..=MAX_WINDOW_S).contains(&challenge_window_s),
-            "challenge window must be 60 to 86400 seconds"
-        );
-        let loosens = per_tx_cap.0 > m.per_tx_cap.0
-            || daily_cap.0 > m.daily_cap.0
-            || cooling_threshold.0 > m.cooling_threshold.0
-            || challenge_window_s < m.challenge_window_s;
-        if loosens {
-            let at = env::block_timestamp() + m.challenge_window_s * SEC_NS;
-            m.pending_limits = Some(PendingLimits {
-                per_tx_cap,
-                daily_cap,
-                cooling_threshold,
-                challenge_window_s,
-                effective_at: U64(at),
-            });
-            event("limits_loosening_queued", format!("{{\"id\":{},\"effective_at\":\"{}\"}}", mandate_id, at));
-        } else {
-            m.per_tx_cap = per_tx_cap;
-            m.daily_cap = daily_cap;
-            m.cooling_threshold = cooling_threshold;
-            m.challenge_window_s = challenge_window_s;
-            m.pending_limits = None;
-            event("limits_tightened", format!("{{\"id\":{}}}", mandate_id));
-        }
-        self.mandates.insert(mandate_id, m);
+        let m = self.mandate(mandate_id);
+        self.require_direct_owner(&m, "only the owner can change limits");
+        self.update_limits_inner(mandate_id, m, per_tx_cap, daily_cap, cooling_threshold, challenge_window_s);
+    }
+
+    /// Relayed EVM-owner limit update.
+    #[allow(clippy::too_many_arguments)]
+    pub fn evm_update_limits(
+        &mut self,
+        mandate_id: u64,
+        per_tx_cap: U128,
+        daily_cap: U128,
+        cooling_threshold: U128,
+        challenge_window_s: u64,
+        evm_owner: String,
+        nonce: u64,
+        deadline_ms: u64,
+        signature: String,
+    ) {
+        let action = format!("update_limits:{}:{}:{}:{}:{}", mandate_id, per_tx_cap.0, daily_cap.0, cooling_threshold.0, challenge_window_s);
+        let norm = self.verify_evm_action(&evm_owner, nonce, deadline_ms, &action, &signature);
+        self.require_evm_owner(mandate_id, &norm);
+        let m = self.mandate(mandate_id);
+        self.update_limits_inner(mandate_id, m, per_tx_cap, daily_cap, cooling_threshold, challenge_window_s);
     }
 
     /// Anyone can apply a queued loosening once its delay has passed.
@@ -531,7 +741,7 @@ impl Bridle {
     #[payable]
     pub fn fund_mandate(&mut self, mandate_id: u64) {
         let m = self.mandate(mandate_id);
-        require!(env::predecessor_account_id() == m.owner, "only the owner can fund");
+        self.require_direct_owner(&m, "only the owner can fund");
         let amt = env::attached_deposit().as_yoctonear();
         require!(amt > 0, "attach NEAR to fund the mandate");
         let bal = self.near_balances.get(&mandate_id).copied().unwrap_or(0);
@@ -542,12 +752,14 @@ impl Bridle {
     /// The owner takes unspent NEAR back, any time, even after a revoke.
     pub fn withdraw_near(&mut self, mandate_id: u64, amount: U128) -> Promise {
         let m = self.mandate(mandate_id);
-        require!(env::predecessor_account_id() == m.owner, "only the owner can withdraw");
+        self.require_direct_owner(&m, "only the owner can withdraw");
         let bal = self.near_balances.get(&mandate_id).copied().unwrap_or(0);
         require!(amount.0 > 0 && amount.0 <= bal, "amount exceeds the mandate's NEAR balance");
         self.near_balances.insert(mandate_id, bal - amount.0);
         event("near_withdrawn", format!("{{\"mandate\":{},\"amount\":\"{}\"}}", mandate_id, amount.0));
-        Promise::new(m.owner).transfer(NearToken::from_yoctonear(amount.0))
+        Promise::new(m.owner)
+            .transfer(NearToken::from_yoctonear(amount.0))
+            .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_withdraw_done(WD_BALANCE, mandate_id, amount))
     }
 
     // ───────────── owner: storage reserve ─────────────
@@ -574,7 +786,9 @@ impl Bridle {
         let r = self.reserve.get(&mandate_id).copied().unwrap_or(0);
         require!(amount.0 > 0 && amount.0 <= r, "amount exceeds the storage reserve");
         self.reserve.insert(mandate_id, r - amount.0);
-        Promise::new(m.owner).transfer(NearToken::from_yoctonear(amount.0))
+        Promise::new(m.owner)
+            .transfer(NearToken::from_yoctonear(amount.0))
+            .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_withdraw_done(WD_RESERVE, mandate_id, amount))
     }
 
     /// The owner takes USDC back out of the mandate's Base address, in any state of the mandate
@@ -588,46 +802,28 @@ impl Bridle {
     /// The same withdrawal for any EVM chain the contract supports (Base, Robinhood Chain).
     pub fn owner_withdraw_evm(&mut self, mandate_id: u64, chain: Chain, amount: U128, recipient: String) -> Proposal {
         let m = self.mandate(mandate_id);
-        require!(env::predecessor_account_id() == m.owner, "only the owner can withdraw");
-        let cfg = evm_chain(chain).unwrap_or_else(|| env::panic_str("this chain is not switched on"));
-        require!(amount.0 > 0, "amount must be above zero");
-        require!(evm::parse_address(&recipient).is_some(), "recipient is not a valid EVM address");
-        let recipient = if let Some(addr) = evm::parse_address(&recipient) {
-            format!("0x{}", evm::hex(&addr))
-        } else {
-            recipient
-        };
-        let now = env::block_timestamp();
-        let id = self.next_proposal;
-        self.next_proposal += 1;
-        let p = Proposal {
-            id,
-            mandate_id,
-            chain,
-            asset: cfg.asset.into(),
-            amount,
-            recipient,
-            status: ProposalStatus::Signing,
-            reason: Some("Owner withdrawal".into()),
-            created_at: U64(now),
-            executable_at: U64(now),
-            flagger: None,
-            flag_reason: None,
-            flag_bond: U128(0),
-            tx_hash: None,
-        };
-        self.proposals.insert(id, p.clone());
-        self.sweeps.insert(id);
-        self.hold(mandate_id);
-        self.charge_storage(mandate_id, SIGNING_RECORD_BYTES);
-        event(
-            "ready_to_sign",
-            format!(
-                "{{\"id\":{},\"mandate\":{},\"chain\":\"{:?}\",\"asset\":\"{}\",\"amount\":\"{}\",\"recipient\":\"{}\"}}",
-                id, mandate_id, chain, cfg.asset, amount.0, p.recipient
-            ),
-        );
-        p
+        self.require_direct_owner(&m, "only the owner can withdraw");
+        self.owner_withdraw_inner(mandate_id, chain, amount, recipient)
+    }
+
+    /// Relayed EVM-owner withdrawal from the rule's address on any supported EVM chain.
+    #[allow(clippy::too_many_arguments)]
+    pub fn evm_owner_withdraw(
+        &mut self,
+        mandate_id: u64,
+        chain: Chain,
+        amount: U128,
+        recipient: String,
+        evm_owner: String,
+        nonce: u64,
+        deadline_ms: u64,
+        signature: String,
+    ) -> Proposal {
+        let addr = evm::parse_address(&recipient).unwrap_or_else(|| env::panic_str("recipient is not a valid EVM address"));
+        let action = format!("owner_withdraw:{}:{:?}:{}:0x{}", mandate_id, chain, amount.0, evm::hex(&addr));
+        let norm = self.verify_evm_action(&evm_owner, nonce, deadline_ms, &action, &signature);
+        self.require_evm_owner(mandate_id, &norm);
+        self.owner_withdraw_inner(mandate_id, chain, amount, recipient)
     }
 
     // ───────────── agent ─────────────
@@ -752,7 +948,9 @@ impl Bridle {
         require!(amt > 0, "no bond posted");
         m.bond_posted = U128(0);
         self.mandates.insert(mandate_id, m.clone());
-        Promise::new(m.agent).transfer(NearToken::from_yoctonear(amt))
+        Promise::new(m.agent)
+            .transfer(NearToken::from_yoctonear(amt))
+            .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_withdraw_done(WD_BOND, mandate_id, U128(amt)))
     }
 
     // ───────────── watchers ─────────────
@@ -781,24 +979,19 @@ impl Bridle {
     // ───────────── owner: decisions ─────────────
 
     pub fn veto(&mut self, proposal_id: u64) {
-        let mut p = self.proposal(proposal_id);
-        let mut m = self.mandate(p.mandate_id);
-        require!(env::predecessor_account_id() == m.owner, "only the owner can veto");
-        require!(
-            matches!(p.status, ProposalStatus::Waiting | ProposalStatus::Ready | ProposalStatus::Flagged),
-            "too late to veto"
-        );
-        let had_flag = p.status == ProposalStatus::Flagged;
-        self.refund_budget(&mut m, &p);
-        p.status = ProposalStatus::Vetoed;
-        self.mandates.insert(p.mandate_id, m);
-        // A vetoed flagged proposal: the flag was right, so refund the watcher's bond.
-        if had_flag {
-            self.refund_flagger(&mut p);
-            self.release(p.mandate_id);
-        }
-        self.proposals.insert(proposal_id, p);
-        event("vetoed", format!("{{\"id\":{}}}", proposal_id));
+        let p = self.proposal(proposal_id);
+        let m = self.mandate(p.mandate_id);
+        self.require_direct_owner(&m, "only the owner can veto");
+        self.veto_inner(proposal_id, p, m);
+    }
+
+    /// Relayed EVM-owner veto.
+    pub fn evm_veto(&mut self, proposal_id: u64, evm_owner: String, nonce: u64, deadline_ms: u64, signature: String) {
+        let norm = self.verify_evm_action(&evm_owner, nonce, deadline_ms, &format!("veto:{}", proposal_id), &signature);
+        let p = self.proposal(proposal_id);
+        self.require_evm_owner(p.mandate_id, &norm);
+        let m = self.mandate(p.mandate_id);
+        self.veto_inner(proposal_id, p, m);
     }
 
     /// Owner answers a flag. `confirm = true`: cancel it and slash the agent bond (40% watcher,
@@ -806,7 +999,7 @@ impl Bridle {
     pub fn resolve_flag(&mut self, proposal_id: u64, confirm: bool) {
         let mut p = self.proposal(proposal_id);
         let mut m = self.mandate(p.mandate_id);
-        require!(env::predecessor_account_id() == m.owner, "only the owner can resolve a flag");
+        self.require_direct_owner(&m, "only the owner can resolve a flag");
         require!(p.status == ProposalStatus::Flagged, "proposal is not flagged");
         let watcher = p.flagger.clone().unwrap();
         let wbond = p.flag_bond.0;
@@ -867,7 +1060,7 @@ impl Bridle {
                 // The owner may approve a held payment right away. Everyone else waits out the window,
                 // which is what gives watchers time to flag it.
                 require!(
-                    env::block_timestamp() >= p.executable_at.0 || env::predecessor_account_id() == m.owner,
+                    env::block_timestamp() >= p.executable_at.0 || self.is_direct_owner(&m),
                     "still in the challenge window"
                 )
             }
@@ -984,6 +1177,96 @@ impl Bridle {
             .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_signed(proposal_id))
     }
 
+    /// After a withdrawal transfer: if it failed (for example the recipient account was deleted),
+    /// put the amount back in the ledger it was taken from, so the money is not stranded in the
+    /// contract with nothing recording who it belongs to.
+    #[private]
+    pub fn on_withdraw_done(&mut self, kind: u8, mandate_id: u64, amount: U128, #[callback_result] result: Result<(), PromiseError>) {
+        if result.is_ok() {
+            return;
+        }
+        match kind {
+            WD_BALANCE => {
+                let b = self.near_balances.get(&mandate_id).copied().unwrap_or(0);
+                self.near_balances.insert(mandate_id, b + amount.0);
+            }
+            WD_RESERVE => {
+                let r = self.reserve.get(&mandate_id).copied().unwrap_or(0);
+                self.reserve.insert(mandate_id, r + amount.0);
+            }
+            WD_BOND => {
+                let mut m = self.mandate(mandate_id);
+                m.bond_posted = U128(m.bond_posted.0 + amount.0);
+                self.mandates.insert(mandate_id, m);
+            }
+            _ => return,
+        }
+        event("withdraw_failed", format!("{{\"mandate\":{},\"kind\":{},\"amount\":\"{}\"}}", mandate_id, kind, amount.0));
+    }
+
+    // ───────────── protocol fees and claim links ─────────────
+
+    /// Contract account only. Sets the fee schedule. Each fee is capped at 1 NEAR. A rule's fee
+    /// is taken when it is created, so a change here never touches existing rules.
+    #[private]
+    pub fn set_fees(&mut self, treasury: Option<AccountId>, mandate_fee: U128, claim_fee: U128, linkdrop_account: AccountId) {
+        require!(mandate_fee.0 <= MAX_FEE && claim_fee.0 <= MAX_FEE, "fee is above the 1 NEAR cap");
+        require!(
+            treasury.is_some() || (mandate_fee.0 == 0 && claim_fee.0 == 0),
+            "set a treasury before setting a fee"
+        );
+        self.fees = FeeConfig { treasury, mandate_fee, claim_fee, linkdrop_account };
+        event("fees_set", format!("{{\"mandate_fee\":\"{}\",\"claim_fee\":\"{}\"}}", mandate_fee.0, claim_fee.0));
+    }
+
+    /// Treasury only. Pays out the fees collected so far. If the transfer fails the amount goes
+    /// back to the accrued balance, so it is never stranded.
+    pub fn withdraw_fees(&mut self) -> Promise {
+        let treasury = self.fees.treasury.clone().unwrap_or_else(|| env::panic_str("no treasury is set"));
+        require!(env::predecessor_account_id() == treasury, "only the treasury can withdraw fees");
+        let amount = self.fees_accrued;
+        require!(amount > 0, "no fees to withdraw");
+        self.fees_accrued = 0;
+        Promise::new(treasury)
+            .transfer(NearToken::from_yoctonear(amount))
+            .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_fees_paid(U128(amount)))
+    }
+
+    #[private]
+    pub fn on_fees_paid(&mut self, amount: U128, #[callback_result] result: Result<(), PromiseError>) {
+        if result.is_err() {
+            self.fees_accrued += amount.0;
+            event("fee_withdraw_failed", format!("{{\"amount\":\"{}\"}}", amount.0));
+        }
+    }
+
+    /// Create a claim link: sends the attached NEAR, minus the claim fee, to the linkdrop
+    /// account for `public_key`. If the linkdrop call fails, everything attached (fee included)
+    /// goes back to the sender and no fee is kept. Attach at least the fee plus 0.01 NEAR.
+    #[payable]
+    pub fn create_linkdrop(&mut self, public_key: PublicKey) -> Promise {
+        let sender = env::predecessor_account_id();
+        let attached = env::attached_deposit().as_yoctonear();
+        let fee = self.fees.claim_fee.0;
+        require!(attached > fee && attached - fee >= 10_000_000_000_000_000_000_000, "attach the claim fee plus at least 0.01 NEAR");
+        let net = attached - fee;
+        Promise::new(self.fees.linkdrop_account.clone())
+            .function_call("send".to_string(), format!("{{\"public_key\":\"{}\"}}", String::from(&public_key)).into_bytes(), NearToken::from_yoctonear(net), LINKDROP_GAS)
+            .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_linkdrop_sent(sender, U128(attached), U128(fee)))
+    }
+
+    #[private]
+    pub fn on_linkdrop_sent(&mut self, sender: AccountId, attached: U128, fee: U128, #[callback_result] result: Result<(), PromiseError>) {
+        if result.is_ok() {
+            self.fees_accrued += fee.0;
+            event("claim_link_created", format!("{{\"sender\":\"{}\",\"fee\":\"{}\"}}", sender, fee.0));
+        } else {
+            // The linkdrop account refused. Give the sender everything back.
+            event("claim_link_failed", format!("{{\"sender\":\"{}\",\"refunded\":\"{}\"}}", sender, attached.0));
+            Promise::new(sender).transfer(NearToken::from_yoctonear(attached.0)).detach();
+        }
+    }
+
     #[private]
     pub fn on_near_paid(&mut self, proposal_id: u64, #[callback_result] result: Result<(), PromiseError>) {
         let mut p = self.proposal(proposal_id);
@@ -1091,6 +1374,28 @@ impl Bridle {
         event("signing_timed_out", format!("{{\"id\":{}}}", proposal_id));
     }
 
+    /// A signature exists but the executor never reported (offline, lost the key). After a week
+    /// anyone can close the proposal so the agent's bond is not held forever. The budget is NOT
+    /// refunded: the signature is still a valid transaction someone could broadcast.
+    pub fn release_stale_signing(&mut self, proposal_id: u64) {
+        let mut p = self.proposal(proposal_id);
+        require!(p.status == ProposalStatus::Signing, "proposal is not in signing state");
+        require!(p.chain != Chain::Near, "native NEAR payments settle on-chain");
+        require!(
+            self.signing.contains_key(&proposal_id),
+            "no signature yet; use timeout_signing"
+        );
+        require!(
+            env::block_timestamp() >= p.executable_at.0 + STALE_SIGNING_NS,
+            "the executor still has time to report"
+        );
+        self.release(p.mandate_id);
+        p.status = ProposalStatus::Expired;
+        p.reason = Some("No execution report within 7 days; the budget stays spent".into());
+        self.proposals.insert(proposal_id, p);
+        event("stale_signing_released", format!("{{\"id\":{}}}", proposal_id));
+    }
+
     // ───────────── views ─────────────
 
     pub fn get_signing(&self, proposal_id: u64) -> Option<SigningRecord> {
@@ -1104,6 +1409,14 @@ impl Bridle {
 
     pub fn get_storage_reserve(&self, mandate_id: u64) -> U128 {
         U128(self.reserve.get(&mandate_id).copied().unwrap_or(0))
+    }
+
+    pub fn get_fee_config(&self) -> FeeConfig {
+        self.fees.clone()
+    }
+
+    pub fn get_fees_accrued(&self) -> U128 {
+        U128(self.fees_accrued)
     }
 
     pub fn get_burned(&self) -> U128 {
@@ -1120,6 +1433,32 @@ impl Bridle {
 
     pub fn get_mandate(&self, mandate_id: u64) -> Option<Mandate> {
         self.mandates.get(&mandate_id).cloned()
+    }
+
+    pub fn get_evm_owner(&self, mandate_id: u64) -> Option<String> {
+        self.evm_owners.get(&mandate_id).cloned()
+    }
+
+    pub fn get_evm_nonce(&self, evm_owner: String) -> u64 {
+        let Some(addr) = evm::parse_address(&evm_owner) else {
+            return 0;
+        };
+        self.evm_nonces.get(&format!("0x{}", evm::hex(&addr))).copied().unwrap_or(0)
+    }
+
+    /// Rules owned by a relayed EVM address (`0x...`). Walks the rules, so keep `limit` small.
+    pub fn list_mandates_for_evm(&self, evm_owner: String, from: u64, limit: u64) -> Vec<Mandate> {
+        let Some(addr) = evm::parse_address(&evm_owner) else {
+            return vec![];
+        };
+        let norm = format!("0x{}", evm::hex(&addr));
+        self.mandates
+            .values()
+            .filter(|m| self.evm_owners.get(&m.id).map(|s| s.as_str()) == Some(norm.as_str()))
+            .skip(from as usize)
+            .take(limit.min(100) as usize)
+            .cloned()
+            .collect()
     }
 
     /// Mandates where the account is the owner or the agent.
@@ -1157,6 +1496,208 @@ impl Bridle {
     }
 
     // ───────────── internals ─────────────
+
+    fn revoke_inner(&mut self, mandate_id: u64, mut m: Mandate) {
+        m.state = MandateState::Revoked;
+        self.mandates.insert(mandate_id, m);
+        event("mandate_revoked", format!("{{\"id\":{}}}", mandate_id));
+    }
+
+    fn update_limits_inner(
+        &mut self,
+        mandate_id: u64,
+        mut m: Mandate,
+        per_tx_cap: U128,
+        daily_cap: U128,
+        cooling_threshold: U128,
+        challenge_window_s: u64,
+    ) {
+        require!(m.state == MandateState::Active, "mandate is revoked");
+        require!(daily_cap.0 >= per_tx_cap.0 && per_tx_cap.0 > 0, "daily cap must be at least the per-payment cap");
+        require!(cooling_threshold.0 <= per_tx_cap.0, "threshold must not exceed the per-payment cap");
+        require!(
+            (MIN_WINDOW_S..=MAX_WINDOW_S).contains(&challenge_window_s),
+            "challenge window must be 60 to 86400 seconds"
+        );
+        let loosens = per_tx_cap.0 > m.per_tx_cap.0
+            || daily_cap.0 > m.daily_cap.0
+            || cooling_threshold.0 > m.cooling_threshold.0
+            || challenge_window_s < m.challenge_window_s;
+        if loosens {
+            let at = env::block_timestamp() + m.challenge_window_s * SEC_NS;
+            m.pending_limits = Some(PendingLimits {
+                per_tx_cap,
+                daily_cap,
+                cooling_threshold,
+                challenge_window_s,
+                effective_at: U64(at),
+            });
+            event("limits_loosening_queued", format!("{{\"id\":{},\"effective_at\":\"{}\"}}", mandate_id, at));
+        } else {
+            m.per_tx_cap = per_tx_cap;
+            m.daily_cap = daily_cap;
+            m.cooling_threshold = cooling_threshold;
+            m.challenge_window_s = challenge_window_s;
+            m.pending_limits = None;
+            event("limits_tightened", format!("{{\"id\":{}}}", mandate_id));
+        }
+        self.mandates.insert(mandate_id, m);
+    }
+
+    fn veto_inner(&mut self, proposal_id: u64, mut p: Proposal, mut m: Mandate) {
+        require!(
+            matches!(p.status, ProposalStatus::Waiting | ProposalStatus::Ready | ProposalStatus::Flagged),
+            "too late to veto"
+        );
+        let had_flag = p.status == ProposalStatus::Flagged;
+        self.refund_budget(&mut m, &p);
+        p.status = ProposalStatus::Vetoed;
+        self.mandates.insert(p.mandate_id, m);
+        // A vetoed flagged proposal: the flag was right, so refund the watcher's bond.
+        if had_flag {
+            self.refund_flagger(&mut p);
+            self.release(p.mandate_id);
+        }
+        self.proposals.insert(proposal_id, p);
+        event("vetoed", format!("{{\"id\":{}}}", proposal_id));
+    }
+
+    fn owner_withdraw_inner(&mut self, mandate_id: u64, chain: Chain, amount: U128, recipient: String) -> Proposal {
+        let cfg = evm_chain(chain).unwrap_or_else(|| env::panic_str("this chain is not switched on"));
+        require!(amount.0 > 0, "amount must be above zero");
+        require!(evm::parse_address(&recipient).is_some(), "recipient is not a valid EVM address");
+        let recipient = if let Some(addr) = evm::parse_address(&recipient) {
+            format!("0x{}", evm::hex(&addr))
+        } else {
+            recipient
+        };
+        let now = env::block_timestamp();
+        let id = self.next_proposal;
+        self.next_proposal += 1;
+        let p = Proposal {
+            id,
+            mandate_id,
+            chain,
+            asset: cfg.asset.into(),
+            amount,
+            recipient,
+            status: ProposalStatus::Signing,
+            reason: Some("Owner withdrawal".into()),
+            created_at: U64(now),
+            executable_at: U64(now),
+            flagger: None,
+            flag_reason: None,
+            flag_bond: U128(0),
+            tx_hash: None,
+        };
+        self.proposals.insert(id, p.clone());
+        self.sweeps.insert(id);
+        self.hold(mandate_id);
+        self.charge_storage(mandate_id, SIGNING_RECORD_BYTES);
+        event(
+            "ready_to_sign",
+            format!(
+                "{{\"id\":{},\"mandate\":{},\"chain\":\"{:?}\",\"asset\":\"{}\",\"amount\":\"{}\",\"recipient\":\"{}\"}}",
+                id, mandate_id, chain, cfg.asset, amount.0, p.recipient
+            ),
+        );
+        p
+    }
+
+    /// True when the caller is the rule's owner AND the rule is not owned by an EVM address.
+    /// For an EVM-owned rule the stored owner is the relayer, so the relayer key alone must never
+    /// be enough to act as the owner.
+    fn is_direct_owner(&self, m: &Mandate) -> bool {
+        env::predecessor_account_id() == m.owner && !self.evm_owners.contains_key(&m.id)
+    }
+
+    fn require_direct_owner(&self, m: &Mandate, msg: &str) {
+        require!(self.is_direct_owner(m), msg);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn format_create_action(
+        agent: &AccountId,
+        chains: &[Chain],
+        assets: &[String],
+        allowlist: &[Recipient],
+        per_tx_cap: U128,
+        daily_cap: U128,
+        cooling_threshold: U128,
+        challenge_window_s: u64,
+        bond: U128,
+        expiry_days: u64,
+    ) -> String {
+        let chains_s: Vec<String> = chains.iter().map(|c| format!("{:?}", c)).collect();
+        let assets_s: Vec<String> = assets.iter().map(|a| a.to_uppercase()).collect();
+        let allow_s: Vec<String> = allowlist
+            .iter()
+            .map(|r| {
+                let addr = match r.chain {
+                    Chain::Base | Chain::Robinhood => evm::parse_address(&r.address)
+                        .map(|a| format!("0x{}", evm::hex(&a)))
+                        .unwrap_or_else(|| r.address.trim().to_lowercase()),
+                    _ => r.address.trim().to_string(),
+                };
+                format!("{:?}:{}", r.chain, addr)
+            })
+            .collect();
+        format!(
+            "create_mandate:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
+            agent,
+            chains_s.join(","),
+            assets_s.join(","),
+            allow_s.join(","),
+            per_tx_cap.0,
+            daily_cap.0,
+            cooling_threshold.0,
+            challenge_window_s,
+            bond.0,
+            expiry_days
+        )
+    }
+
+    fn verify_evm_action(&mut self, evm_owner: &str, nonce: u64, deadline_ms: u64, action: &str, signature: &str) -> String {
+        let expected = evm::parse_address(evm_owner).unwrap_or_else(|| env::panic_str("invalid EVM owner address"));
+        let norm = format!("0x{}", evm::hex(&expected));
+        let deadline_ns = deadline_ms.saturating_mul(1_000_000);
+        require!(env::block_timestamp() <= deadline_ns, "EVM signature expired");
+        let want_nonce = self.evm_nonces.get(&norm).copied().unwrap_or(0);
+        require!(nonce == want_nonce, "bad EVM nonce");
+
+        let msg = format!(
+            "Bridle EVM Owner Action\nContract: {}\nSigner: {}\nNonce: {}\nDeadline: {}\nAction: {}",
+            env::current_account_id(),
+            norm,
+            nonce,
+            deadline_ms,
+            action
+        );
+        let prefixed = format!("\x19Ethereum Signed Message:\n{}{}", msg.len(), msg);
+        let hash = env::keccak256(prefixed.as_bytes());
+        let sig_hex = signature.strip_prefix("0x").or_else(|| signature.strip_prefix("0X")).unwrap_or(signature);
+        require!(sig_hex.len() == 130, "invalid EVM signature length");
+        let mut sig = [0u8; 65];
+        for i in 0..65 {
+            sig[i] = u8::from_str_radix(sig_hex.get(i * 2..i * 2 + 2).unwrap_or(""), 16)
+                .unwrap_or_else(|_| env::panic_str("invalid EVM signature hex"));
+        }
+        let v = if sig[64] >= 27 { sig[64] - 27 } else { sig[64] };
+        require!(v <= 1, "invalid EVM signature recovery id");
+        let mut sig64 = [0u8; 64];
+        sig64.copy_from_slice(&sig[..64]);
+        let pubkey = env::ecrecover(&hash, &sig64, v, true).unwrap_or_else(|| env::panic_str("invalid EVM signature"));
+        let pub_hash = env::keccak256(&pubkey);
+        require!(pub_hash[12..32] == expected, "EVM signature does not match owner");
+
+        self.evm_nonces.insert(norm.clone(), nonce + 1);
+        norm
+    }
+
+    fn require_evm_owner(&self, mandate_id: u64, norm_evm: &str) {
+        let got = self.evm_owners.get(&mandate_id).map(|s| s.as_str());
+        require!(got == Some(norm_evm), "only the EVM owner can do this");
+    }
 
     fn mandate(&self, id: u64) -> Mandate {
         self.mandates.get(&id).cloned().unwrap_or_else(|| env::panic_str("mandate not found"))
@@ -1274,6 +1815,8 @@ mod tests {
 
     mod audit;
     mod chains;
+    mod evm_owner;
+    mod fees;
 
     #[test]
     fn small_payment_is_ready_and_executes() {

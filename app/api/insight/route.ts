@@ -20,9 +20,13 @@ async function readJson(req: Request): Promise<unknown> {
 
 /** Records a visit or a wallet account for a visitor who allowed it. Quiet by design: it never says why it skipped. */
 export async function POST(req: Request) {
-  if (!insightConfigured() || optedOut(req)) return none();
+  if (!insightConfigured()) return none();
   if (tooMany(clientIp(req), 30)) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
-  const body = parseInsightBody(await readJson(req));
+  const raw = await readJson(req);
+  // A browser signal is honoured unless the visitor explicitly chose "Allow anyway" in the notice.
+  const overridden = typeof raw === "object" && raw !== null && (raw as { override?: unknown }).override === true;
+  if (optedOut(req) && !overridden) return none();
+  const body = parseInsightBody(raw);
   if (!body) return NextResponse.json({ error: "Bad request." }, { status: 400 });
   try {
     if (body.kind === "visit") {
