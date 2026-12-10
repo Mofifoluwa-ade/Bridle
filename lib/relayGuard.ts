@@ -27,6 +27,8 @@ export function relayAction(method: string, a: Record<string, unknown>): string 
       return `revoke:${Number(a.mandate_id)}`;
     case "evm_veto":
       return `veto:${Number(a.proposal_id)}`;
+    case "evm_resolve_flag":
+      return `resolve_flag:${Number(a.proposal_id)}:${a.confirm === true}`;
     case "evm_update_limits":
       return `update_limits:${Number(a.mandate_id)}:${a.per_tx_cap}:${a.daily_cap}:${a.cooling_threshold}:${a.challenge_window_s}`;
     case "evm_owner_withdraw":

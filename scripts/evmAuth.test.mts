@@ -39,6 +39,8 @@ assert.ok(msg.includes("Deadline: 1700000000000"));
 // 3. revoke, veto, update_limits, owner_withdraw_base
 assert.equal(toEvmRelayCall("revoke", { mandate_id: 4 })?.relayMethod, "evm_revoke");
 assert.equal(toEvmRelayCall("veto", { proposal_id: 9 })?.action, "veto:9");
+assert.equal(toEvmRelayCall("resolve_flag", { proposal_id: 9, confirm: true })?.action, "resolve_flag:9:true");
+assert.equal(toEvmRelayCall("resolve_flag", { proposal_id: 9, confirm: false })?.relayMethod, "evm_resolve_flag");
 assert.equal(
   toEvmRelayCall("update_limits", {
     mandate_id: 4,

@@ -4,6 +4,7 @@ export const EVM_OWNER_METHODS = new Set([
   "create_mandate_evm",
   "evm_revoke",
   "evm_veto",
+  "evm_resolve_flag",
   "evm_update_limits",
   "evm_owner_withdraw",
 ] as const);
@@ -107,6 +108,22 @@ export function toEvmRelayCall(
       action: `veto:${proposal_id}`,
       buildArgs: (evm_owner, nonce, deadline_ms, signature) => ({
         proposal_id,
+        evm_owner,
+        nonce,
+        deadline_ms,
+        signature,
+      }),
+    };
+  }
+  if (method === "resolve_flag") {
+    const proposal_id = Number(args.proposal_id);
+    const confirm = args.confirm === true;
+    return {
+      relayMethod: "evm_resolve_flag",
+      action: `resolve_flag:${proposal_id}:${confirm}`,
+      buildArgs: (evm_owner, nonce, deadline_ms, signature) => ({
+        proposal_id,
+        confirm,
         evm_owner,
         nonce,
         deadline_ms,

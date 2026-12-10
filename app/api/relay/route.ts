@@ -23,6 +23,8 @@ async function mandateFee(): Promise<bigint> {
 // the relayer's gas or its create-rule deposits; the signature precheck below is the real gate.
 const perIp = new WindowLimiter(12, 60_000);
 const createsPerHour = new WindowLimiter(20, 3_600_000);
+// Each new rule costs the relayer about 0.2 NEAR, so one EVM address only gets a few a day.
+const createsPerAddressPerDay = new WindowLimiter(3, 86_400_000);
 
 function relayerConfig() {
   const accountId = process.env.BRIDLE_RELAYER_ACCOUNT?.trim();
@@ -68,8 +70,14 @@ export async function POST(req: Request) {
   // Free checks first: a call with a bad, expired or mismatched signature never costs the relayer gas.
   const pre = precheckRelay(CONFIG.contractId, method, args, now);
   if (!pre.ok) return NextResponse.json({ error: pre.error }, { status: 400 });
-  if (method === "create_mandate_evm" && !createsPerHour.allow("all", now)) {
-    return NextResponse.json({ error: "Rule creation through the relayer is busy. Try again later." }, { status: 429 });
+  if (method === "create_mandate_evm") {
+    const owner = String(args.evm_owner).toLowerCase();
+    if (!createsPerAddressPerDay.allow(owner, now)) {
+      return NextResponse.json({ error: "This address has reached today's limit for new rules through the relayer. Try again tomorrow." }, { status: 429 });
+    }
+    if (!createsPerHour.allow("all", now)) {
+      return NextResponse.json({ error: "Rule creation through the relayer is busy. Try again later." }, { status: 429 });
+    }
   }
 
   try {
