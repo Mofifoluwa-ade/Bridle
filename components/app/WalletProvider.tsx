@@ -100,6 +100,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const connectingRef = useRef(false);
+  // EVM actions are signed with a sequential nonce, so they run one at a time.
+  const evmQueue = useRef<Promise<unknown>>(Promise.resolve());
 
   const walletKind: WalletKind = evmAddress ? "evm" : nearAccountId ? "near" : null;
   const accountId = evmAddress ?? nearAccountId;
@@ -261,6 +263,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         setEvmAddress(norm);
         window.localStorage.setItem(EVM_STORAGE_KEY, norm);
         if (chosenRdns) window.localStorage.setItem(EVM_RDNS_KEY, chosenRdns);
+        // One wallet at a time: drop any NEAR session left over from before.
+        setNearAccountId(null);
+        void connector.current?.disconnect().catch(() => {});
         track("wallet_connect");
         setShowChooser(false);
       } catch (error: unknown) {
@@ -361,38 +366,52 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         if (!relayed) {
           throw new Error(`Action "${method}" requires a NEAR wallet.`);
         }
-        const nonce = await api.evmNonce(evmAddress);
-        const deadlineMs = Date.now() + 5 * 60_000;
-        const message = buildEvmOwnerMessage({
-          contractId: CONFIG.contractId,
-          evmOwner: evmAddress,
-          nonce,
-          deadlineMs,
-          action: relayed.action,
-        });
-        let signature: string;
-        try {
-          const sig = await provider.request({
-            method: "personal_sign",
-            params: [message, evmAddress],
+        const owner = evmAddress;
+        const attempt = async () => {
+          const nonce = await api.evmNonce(owner);
+          const deadlineMs = Date.now() + 5 * 60_000;
+          const message = buildEvmOwnerMessage({
+            contractId: CONFIG.contractId,
+            evmOwner: owner,
+            nonce,
+            deadlineMs,
+            action: relayed.action,
           });
-          signature = String(sig);
-        } catch (error) {
-          throw new Error(explainError(error));
-        }
-        const res = await fetch("/api/relay", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            method: relayed.relayMethod,
-            args: relayed.buildArgs(evmAddress, nonce, deadlineMs, signature),
-          }),
+          let signature: string;
+          try {
+            const sig = await provider.request({
+              method: "personal_sign",
+              params: [message, owner],
+            });
+            signature = String(sig);
+          } catch (error) {
+            throw new Error(explainError(error));
+          }
+          const res = await fetch("/api/relay", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              method: relayed.relayMethod,
+              args: relayed.buildArgs(owner, nonce, deadlineMs, signature),
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(data?.error || `Relay failed (${res.status})`);
+          }
+          return null;
+        };
+        const job = evmQueue.current.then(async () => {
+          try {
+            return await attempt();
+          } catch (error) {
+            // A second action signed before the first one landed: read the fresh nonce and sign once more.
+            if (/bad EVM nonce/i.test(error instanceof Error ? error.message : String(error))) return attempt();
+            throw error;
+          }
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data?.error || `Relay failed (${res.status})`);
-        }
-        return null;
+        evmQueue.current = job.catch(() => {});
+        return job;
       }
 
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
