@@ -63,7 +63,7 @@ Tools take decimal USDC (`18.50`). The contract takes smallest units (`"18500000
 ## Honest limits
 
 - Base signing has been verified end to end on testnet and Solana is planned, but a separate executor signs and broadcasts each payment, so the tools say "cleared" until the proposal shows it was executed.
-- Tested against a mock NEAR RPC, including a signed `propose_payment`. Not yet run against a live testnet contract with a real agent key.
+- Tested against a mock NEAR RPC, including a signed `propose_payment`, and since run against the live testnet contract. On Base Sepolia, a USDC transfer has run end to end through NEAR Chain Signatures (7 Nov 2026), and native NEAR payments have been tested on `bridle.testnet` (9 Nov 2026). Everything is testnet only; no mainnet funds are involved.
 
 ## Develop
 
