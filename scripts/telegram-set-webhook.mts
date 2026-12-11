@@ -2,7 +2,7 @@
 /**
  * Point the Telegram bot at this app. Run once, from your own machine, after the Vercel env vars are set:
  *
- *   TELEGRAM_BOT_TOKEN=... TELEGRAM_WEBHOOK_SECRET=... BRIDLE_APP_URL=https://bridle-agent.vercel.app \
+ *   TELEGRAM_BOT_TOKEN=... TELEGRAM_WEBHOOK_SECRET=... BRIDLE_APP_URL=https://usebridle.xyz \
  *     node --experimental-strip-types scripts/telegram-set-webhook.mts
  *
  * The token stays in your terminal. Nothing is printed except Telegram's answer.
