@@ -1,5 +1,5 @@
 # Runs the Telegram alert check every 5 minutes. Needs two repository secrets:
-#   BRIDLE_APP_URL  e.g. https://bridle-agent.vercel.app
+#   BRIDLE_APP_URL  e.g. https://usebridle.xyz
 #   CRON_SECRET     the same value as CRON_SECRET in Vercel
 # With either missing, the job exits quietly. Delete this file if you schedule the call another way
 # (for example a Vercel cron on a plan that allows every-5-minute runs).

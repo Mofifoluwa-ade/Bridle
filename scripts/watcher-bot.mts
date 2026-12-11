@@ -22,7 +22,7 @@ import { CONFIG } from "../lib/config.ts";
 
 const CONTRACT_ID = process.env.BRIDLE_CONTRACT?.trim() || CONFIG.contractId || "bridle.testnet";
 const RPC_URL = process.env.BRIDLE_RPC?.trim() || CONFIG.rpc;
-const BASE_APP_URL = (process.env.BRIDLE_APP_URL || "https://bridle-agent.vercel.app").replace(/\/+$/, "");
+const BASE_APP_URL = (process.env.BRIDLE_APP_URL || "https://usebridle.xyz").replace(/\/+$/, "");
 const POLL_INTERVAL_MS = Number(process.env.WATCHER_POLL_MS || 10000);
 const STATE_FILE = path.join(process.cwd(), ".watcher-state.json");
 
