@@ -26,12 +26,17 @@ Once a proposal is cleared (`execute`), it is `Signing`. Then:
 
 ## Upgrading a deployed contract
 
-State changed again (proposal holds, storage reserves, owner withdrawals, burned total). To keep existing mandates, deploy the new wasm without init, then call `migrate` once as the contract account. `migrate` reads the native-NEAR layout (the one with `near_balances`); it does not read the older pre-NEAR layout. It makes one pass over the proposals to count the ones that are flagged or signing, so run it while there are few. Mandates created before the upgrade have no storage reserve and are not charged; every new mandate must attach NEAR at `create_mandate` (the app attaches 0.2 NEAR, the pay flow 0.1 NEAR). Check the exact `near` commands against your installed version.
+Deploy the new wasm without init, then call the migration for your current layout once as the contract account, immediately after deploying:
+
+- Current layout (EVM owners + per-owner index, the one live before the 2026-12 audit fixes): call `migrate_v7` — adds the claimable-payout ledger and the mandate/proposal indexes, built in one pass.
+- Older layouts: `migrate_v6` (EVM owners, no index), `migrate_v5` (fees layout), `migrate_v4` (audit-fix layout), `migrate` (native-NEAR layout with `near_balances`). Each installs the newer maps/indexes; none reads the pre-NEAR layout.
+
+Migrations make one pass over mandates/proposals, so run while there are few. Mandates created before storage reserves existed have none and are not charged; every new mandate must attach NEAR at `create_mandate` (the app attaches 0.2 NEAR, the pay flow 0.1 NEAR). The frontend and executor must move with the contract: the signed `create_mandate_v2` action format and the executor-funded MPC fee (`request_signature` is payable) both break against old counterparts. Check the exact `near` commands against your installed version.
 
 ## Test it
 
 ```bash
-cargo test            # 55 tests: policy rules, EVM transaction bytes (checked against viem), signing guards
+cargo test            # 122 tests: policy rules, EVM transaction bytes (checked against viem), signing guards, audit regressions
 ```
 
 (`rust-toolchain.toml` adds the wasm target. If you run plain `cargo check`, use `cargo check --tests`.)

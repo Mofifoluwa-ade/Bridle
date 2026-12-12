@@ -39,15 +39,15 @@ You need three testnet accounts: an **owner**, an **agent**, and an **executor**
 **1. Put the new contract code on testnet.**
 
 - Fresh account: `cd contract && ./scripts/deploy-testnet.sh bridle.testnet exec.testnet` (the second argument is the executor).
-- `bridle.testnet` is already deployed with the old code: deploy the new wasm without the init call, then call `migrate` once, which keeps existing mandates. The script above would fail here because `new` refuses to run twice. Roughly (near-cli-rs syntax changes between versions, so check `near contract deploy --help`):
+- `bridle.testnet` is already deployed with the old code: deploy the new wasm without the init call, then call `migrate_v7` once (from the current layout; older layouts use the earlier migrate methods — see contract/README.md), which keeps existing mandates. The script above would fail here because `new` refuses to run twice. Roughly (near-cli-rs syntax changes between versions, so check `near contract deploy --help`):
 
 ```bash
 cd contract && cargo near build non-reproducible-wasm
 near contract deploy bridle.testnet use-file target/near/bridle_contract.wasm without-init-call network-config testnet sign-with-keychain send
-near contract call-function as-transaction bridle.testnet migrate json-args '{}' prepaid-gas '100 Tgas' attached-deposit '0 NEAR' sign-as bridle.testnet network-config testnet sign-with-keychain send
+near contract call-function as-transaction bridle.testnet migrate_v7 json-args '{}' prepaid-gas '100 Tgas' attached-deposit '0 NEAR' sign-as bridle.testnet network-config testnet sign-with-keychain send
 ```
 
-Send the contract account about 2 NEAR (storage, and the 1 yocto deposit on each signature request).
+Send the contract account about 2 NEAR for storage. Signature requests no longer draw on the contract balance: the executor attaches the MPC fee (`MPC_FEE_YOCTO`, default 1 yoctoNEAR on testnet), so keep the executor account funded. Run exactly one executor instance — nonce reservation is per-process.
 
 **2. Create a mandate** in the app as the owner, with chain **Base** and one Base recipient you control (any Base Sepolia address). Note its id.
 
