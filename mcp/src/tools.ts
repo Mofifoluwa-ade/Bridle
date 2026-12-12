@@ -34,6 +34,9 @@ async function loadMandate(d: Deps, id: number): Promise<Mandate> {
   return m;
 }
 
+/** Robinhood Chain testnet (chain id 46630), the official Blockscout explorer. */
+const ROBINHOOD_EXPLORER = "https://explorer.testnet.chain.robinhood.com";
+
 /** A NEAR mandate is NEAR-only (the contract refuses to mix it with USDC chains). */
 const unitOf = (m: Mandate) => (m.chains.includes("Near") ? "NEAR" : "USDC");
 
@@ -161,6 +164,7 @@ function describeProposal(p: Proposal, cfg: Config) {
     explorer: `${cfg.explorer.replace(/\/+$/, "")}/address/${cfg.contractId}`,
     transaction_explorer: p.tx_hash
       ? p.chain === "Base" ? `https://sepolia.basescan.org/tx/${p.tx_hash}`
+        : p.chain === "Robinhood" ? `${ROBINHOOD_EXPLORER}/tx/${p.tx_hash}`
         : p.chain === "Near" ? `${cfg.explorer.replace(/\/+$/, "")}/txns/${p.tx_hash}` : null
       : null,
   };
@@ -244,6 +248,7 @@ export async function getPaymentReceipt(d: Deps, a: { proposal_id: number }) {
   if (!p.tx_hash) return { ...base, summary: "The contract marks this proposal executed, but no destination transaction hash is recorded." };
   const explorerUrl = p.chain === "Base"
     ? `https://sepolia.basescan.org/tx/${p.tx_hash}`
+    : p.chain === "Robinhood" ? `${ROBINHOOD_EXPLORER}/tx/${p.tx_hash}`
     : p.chain === "Near" ? `${d.cfg.explorer.replace(/\/+$/, "")}/txns/${p.tx_hash}` : null;
   return {
     ...base, receipt_available: Boolean(explorerUrl),

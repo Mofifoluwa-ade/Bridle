@@ -26,7 +26,7 @@ before(async () => {
       const out =
         m === "get_mandate" ? (args.mandate_id === 1 ? mandate() : null)
         : m === "list_mandates_for" ? [mandate(), mandate({ id: 2, agent: "someone.testnet" })]
-        : m === "get_proposal" ? (args.proposal_id === 7 ? proposal() : args.proposal_id === 8 ? proposal({ id: 8, status: "Rejected", reason: "Recipient is not on the allowlist" }) : args.proposal_id === 9 ? proposal({ id: 9, status: "Executed", tx_hash: "0xabc123" }) : null)
+        : m === "get_proposal" ? (args.proposal_id === 7 ? proposal() : args.proposal_id === 8 ? proposal({ id: 8, status: "Rejected", reason: "Recipient is not on the allowlist" }) : args.proposal_id === 9 ? proposal({ id: 9, status: "Executed", tx_hash: "0xabc123" }) : args.proposal_id === 10 ? proposal({ id: 10, chain: "Robinhood", asset: "USDG", status: "Executed", tx_hash: "0xdef456" }) : null)
         : m === "list_proposals" ? [proposal(), proposal({ id: 6, status: "Waiting", amount: "32000000", executable_at: (NOW_NS + 600n * 1_000_000_000n).toString() })]
         : null;
       send({ result: [...Buffer.from(JSON.stringify(out))], logs: [] });
@@ -155,5 +155,8 @@ test("payment receipt appears only after execution and links destination transac
   assert.equal(receipt.receipt_available, true);
   assert.equal(receipt.transaction_hash, "0xabc123");
   assert.equal(receipt.explorer_url, "https://sepolia.basescan.org/tx/0xabc123");
+  const rh = json(await c.callTool({ name: "get_payment_receipt", arguments: { proposal_id: 10 } }));
+  assert.equal(rh.network, "Robinhood Chain testnet");
+  assert.equal(rh.explorer_url, "https://explorer.testnet.chain.robinhood.com/tx/0xdef456");
   await c.close();
 });
