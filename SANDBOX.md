@@ -20,6 +20,25 @@ SANDBOX_AGENT_ACCOUNT=sandbox-agent.testnet
 SANDBOX_AGENT_KEY=ed25519:...
 ```
 
+## Second rule: Robinhood Chain (USDG)
+
+The page also attacks a separate Robinhood rule. It is optional: until it is set up, the page shows a labelled local copy and says so.
+
+1. As the owner, create a second mandate in the app:
+   - agent: the same sandbox agent account
+   - chain: Robinhood, asset: USDG
+   - allowlist: one EVM address you control, typed in lowercase (the contract matches Robinhood addresses exactly)
+   - per-payment cap 10 USDG, daily cap 50 USDG, pause threshold 5 USDG, bond 0
+   - a long expiry
+2. Nothing executes from this page, so the rule needs no funding.
+3. Set one more server variable (Vercel project settings):
+
+```
+SANDBOX_ROBINHOOD_MANDATE_ID=<the second mandate id>
+```
+
+The agent account and key are shared with the NEAR rule. Robinhood and Base attempts are routed by chain: Robinhood goes to this rule, NEAR and Base go to the NEAR rule.
+
 ## Things to know
 
 - Attempts that pass the rule are recorded as Ready and still count toward the daily cap, even though nothing is executed. If visitors use up the cap, later attempts show "Over the daily cap". Revoke and recreate the mandate to reset it.

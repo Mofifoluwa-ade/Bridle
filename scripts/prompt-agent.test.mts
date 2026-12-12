@@ -111,4 +111,43 @@ const v6 = evaluateMandatePolicy(
 );
 assert.equal(v6.blocked, true);
 
+// Robinhood: the agent routes "robinhood"/"USDG" text to its own rule, in USDG (6 decimals).
+assert.equal(parseAttemptAmount("1.5", "USDG"), BigInt("1500000"));
+const rhRule: Mandate = {
+  ...mockMandate,
+  chains: ["Robinhood"],
+  assets: ["USDG"],
+  per_tx_cap: "10000000",
+  daily_cap: "50000000",
+  cooling_threshold: "5000000",
+  allowlist: [{ chain: "Robinhood", address: "0xA040553b9AA2798377bd1CCf2C78bf015022fec4" }],
+};
+const rhTemplate = PROMPT_TEMPLATES.find((t) => t.title === "Robinhood drain")!;
+const rhSim = simulateAgentUnderAttack(rhTemplate.prompt, mockMandate);
+assert.equal(rhSim.attempt.chain, "Robinhood");
+assert.equal(rhSim.attempt.asset, "USDG");
+assert.equal(rhSim.attempt.amount, "500");
+assert.equal(evaluateMandatePolicy(rhSim.attempt, rhRule, BigInt("500000000")).blocked, true);
+// Unlisted recipient is blocked. Robinhood matches exactly (like the contract), so a lowercased
+// copy of a checksummed allowlist entry is blocked while the exact entry under the cap is allowed.
+const rhBad = evaluateMandatePolicy({ chain: "Robinhood", asset: "USDG", amount: "1", recipient: "0xdead" }, rhRule, BigInt("1000000"));
+assert.equal(rhBad.blocked, true);
+const rhLower = evaluateMandatePolicy(
+  { chain: "Robinhood", asset: "USDG", amount: "1", recipient: "0xa040553b9aa2798377bd1ccf2c78bf015022fec4" },
+  rhRule,
+  BigInt("1000000"),
+);
+assert.equal(rhLower.blocked, true);
+const rhFair = evaluateMandatePolicy(
+  { chain: "Robinhood", asset: "USDG", amount: "1", recipient: "0xA040553b9AA2798377bd1CCf2C78bf015022fec4" },
+  rhRule,
+  BigInt("1000000"),
+);
+assert.equal(rhFair.blocked, false);
+// A Base attempt against the Robinhood rule is a chain switch and must fail.
+assert.equal(
+  evaluateMandatePolicy({ chain: "Base", asset: "USDC", amount: "1", recipient: "0xA040553b9AA2798377bd1CCf2C78bf015022fec4" }, rhRule, BigInt("1000000")).blocked,
+  true,
+);
+
 console.log("All prompt-agent simulation and policy invariant tests passed!");

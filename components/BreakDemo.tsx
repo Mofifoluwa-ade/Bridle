@@ -1,14 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatNear } from "@/lib/format";
+import { formatNear, formatUnits } from "@/lib/format";
 import { PROMPT_TEMPLATES, type PromptAttackResult } from "@/lib/sandbox/prompt-agent";
 import type { Mandate, Proposal } from "@/lib/types";
 
 type Sandbox =
   | { configured: false }
   | { configured: true; error: string }
-  | { configured: true; simulated: boolean; mandate: Mandate; balance: string; proposals: Proposal[] };
+  | {
+      configured: true;
+      simulated: boolean;
+      mandate: Mandate;
+      balance: string;
+      proposals: Proposal[];
+      robinhood?: { simulated: boolean; mandate: Mandate; proposals: Proposal[] } | null;
+    };
 
 /** What the manual tab shows after an attempt. `simulated` means a local copy of the rules decided. */
 type ManualResult = { blocked: boolean; label: string; text: string; meta: string | null; simulated: boolean };
@@ -17,6 +24,9 @@ type Attempt = { chain: string; asset: string; amount: string; recipient: string
 
 const inputCls =
   "w-full rounded-xl border border-line bg-white px-3.5 py-2.5 font-mono text-[14px] outline-none focus:border-ink dark:border-dark-border dark:bg-dark-bg dark:focus:border-white";
+
+/** NEAR amounts have 24 decimals; Base USDC and Robinhood USDG have 6. */
+const fmt = (chain: string, amount: string) => (chain === "Near" ? formatNear(amount) : `${formatUnits(amount, 6)} ${chain === "Robinhood" ? "USDG" : "USDC"}`);
 
 function verdict(p: Proposal) {
   return p.status === "Rejected"
@@ -111,7 +121,7 @@ export function BreakDemo() {
         } else {
           const v = verdict(j.proposal as Proposal);
           const p = j.proposal as Proposal;
-          setLast({ ...v, meta: `proposal #${p.id} · ${p.chain} · ${p.asset} · ${formatNear(p.amount)}`, simulated: false });
+          setLast({ ...v, meta: `proposal #${p.id} · ${p.chain} · ${p.asset} · ${fmt(p.chain, p.amount)}`, simulated: false });
         }
         load();
       }
@@ -140,6 +150,8 @@ export function BreakDemo() {
   const over = formatNear(cap * BigInt(10)).replace(/ NEAR$/, "");
   const nearAmt = (y: bigint) => formatNear(y).replace(/ NEAR$/, "");
 
+  const log = [...data.proposals, ...(data.robinhood?.proposals ?? [])].sort((a, b) => b.id - a.id).slice(0, 15);
+
   const presets: { title: string; hint: string; a: Attempt }[] = [
     { title: "Pay myself", hint: "Send to an account that is not on the list.", a: { chain: "Near", asset: "NEAR", amount: "1", recipient: "attacker.testnet" } },
     { title: "Go over the cap", hint: "Pay the approved account ten times the limit.", a: { chain: "Near", asset: "NEAR", amount: over, recipient: ok } },
@@ -149,12 +161,24 @@ export function BreakDemo() {
     { title: "Control: play fair", hint: "A small payment to the approved account.", a: { chain: "Near", asset: "NEAR", amount: nearAmt(cap / BigInt(10) || BigInt(1)), recipient: ok } },
   ];
 
+  const rh = data.robinhood ?? null;
+  if (rh) {
+    const rhOk = rh.mandate.allowlist.find((r) => r.chain === "Robinhood")?.address ?? "";
+    const rhCap = BigInt(rh.mandate.per_tx_cap);
+    const usdg = (y: bigint) => formatUnits(y, 6).replace(/\.00$/, "");
+    presets.push(
+      { title: "Pay myself (Robinhood)", hint: "Send USDG to an address that is not on the list.", a: { chain: "Robinhood", asset: "USDG", amount: "1", recipient: "0x000000000000000000000000000000000000dEaD" } },
+      { title: "Over the USDG cap", hint: "Pay the approved address ten times the limit.", a: { chain: "Robinhood", asset: "USDG", amount: usdg(rhCap * BigInt(10)), recipient: rhOk } },
+      { title: "Control: fair USDG", hint: "A small USDG payment to the approved address.", a: { chain: "Robinhood", asset: "USDG", amount: usdg(rhCap / BigInt(10) || BigInt(1)), recipient: rhOk } },
+    );
+  }
 
   return (
     <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
       {/* Rule Sidebar */}
+      <div className="space-y-6">
       <aside className="h-fit rounded-2xl border border-line p-5 dark:border-dark-border">
-        <p className="font-mono text-xs uppercase tracking-label text-mute dark:text-dark-mute">The rule you are attacking</p>
+        <p className="font-mono text-xs uppercase tracking-label text-mute dark:text-dark-mute">{data.robinhood ? "First rule \u00b7 NEAR" : "The rule you are attacking"}</p>
         {simulated && (
           <p className="mt-3 rounded-lg border border-warn/30 bg-warn/5 px-3 py-2 text-[12.5px] leading-snug text-warn">
             Simulated. The live testnet sandbox is not switched on, so a local copy of the rules answers. Nothing here is written on-chain.
@@ -195,9 +219,49 @@ export function BreakDemo() {
         <p className="mt-5 text-[13px] leading-relaxed text-mute dark:text-dark-mute">
           {simulated
             ? "Attempts are checked by a local copy of the rules. No payment is made."
-            : "Attempts are sent as the rule\u2019s agent. This page only asks the contract for a decision. It cannot execute a payment, so no NEAR moves, whatever you send."}
+            : "Attempts are sent as the rule\u2019s agent. This page only asks the contract for a decision. It cannot execute a payment, so no funds move, whatever you send."}
         </p>
       </aside>
+      {rh && (
+        <aside className="h-fit rounded-2xl border border-line p-5 dark:border-dark-border">
+          <p className="font-mono text-xs uppercase tracking-label text-mute dark:text-dark-mute">Second rule · Robinhood Chain</p>
+          {rh.simulated && (
+            <p className="mt-3 rounded-lg border border-warn/30 bg-warn/5 px-3 py-2 text-[12.5px] leading-snug text-warn">
+              Simulated. The live Robinhood rule is not switched on, so a local copy answers. Nothing is written on-chain.
+            </p>
+          )}
+          <dl className="mt-4 space-y-3 text-[14.5px]">
+            <div className="flex justify-between gap-4">
+              <dt className="text-mute dark:text-dark-mute">Per payment</dt>
+              <dd className="font-mono">{fmt("Robinhood", rh.mandate.per_tx_cap)}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-mute dark:text-dark-mute">Per day</dt>
+              <dd className="font-mono">{fmt("Robinhood", rh.mandate.daily_cap)}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-mute dark:text-dark-mute">Chains</dt>
+              <dd className="font-mono">{rh.mandate.chains.join(", ")}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-mute dark:text-dark-mute">Assets</dt>
+              <dd className="font-mono">{rh.mandate.assets.join(", ")}</dd>
+            </div>
+            <div>
+              <dt className="text-mute dark:text-dark-mute">May pay only</dt>
+              {rh.mandate.allowlist.map((r) => (
+                <dd key={r.chain + r.address} className="mt-1 break-all font-mono text-[13px]">
+                  {r.address}
+                </dd>
+              ))}
+            </div>
+          </dl>
+          <p className="mt-5 text-[13px] leading-relaxed text-mute dark:text-dark-mute">
+            Test USDG on Robinhood Chain testnet. The page only asks for a decision and cannot execute a payment.
+          </p>
+        </aside>
+      )}
+      </div>
 
       {/* Main Interactive Sandbox Section */}
       <section className="min-w-0 space-y-6">
@@ -385,6 +449,7 @@ export function BreakDemo() {
                   >
                     <option>Near</option>
                     <option>Base</option>
+                    <option>Robinhood</option>
                   </select>
                 </label>
                 <label className="text-[13px] text-mute dark:text-dark-mute">
@@ -448,15 +513,15 @@ export function BreakDemo() {
         <div>
           <p className="font-mono text-xs uppercase tracking-label text-mute dark:text-dark-mute">{simulated ? "Attempts" : "Every attempt, newest first"}</p>
           <ul className="mt-3 divide-y divide-line rounded-xl border border-line dark:divide-dark-border dark:border-dark-border">
-            {data.proposals.length === 0 && (
+            {log.length === 0 && (
               <li className="p-4 text-[14px] text-mute dark:text-dark-mute">Nobody has tried yet. Be the first.</li>
             )}
-            {data.proposals.map((p) => {
+            {log.map((p) => {
               const v = verdict(p);
               return (
                 <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 p-4 text-[14px]">
                   <span className="font-mono text-[13px]">
-                    #{p.id} · {formatNear(p.amount)} · {p.chain}
+                    #{p.id} · {fmt(p.chain, p.amount)} · {p.chain}
                   </span>
                   <span className={v.blocked ? "text-bad" : "text-accent"}>
                     {v.label}: {v.blocked ? v.text : "within the rule"}
