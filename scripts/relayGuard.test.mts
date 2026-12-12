@@ -3,7 +3,7 @@ import { secp256k1 } from "@noble/curves/secp256k1";
 import { keccak_256 } from "@noble/hashes/sha3";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils";
 import { buildEvmOwnerMessage } from "../lib/evmAuth.ts";
-import { WindowLimiter, precheckRelay, relayAction } from "../lib/relayGuard.ts";
+import { WindowLimiter, checkRelayNonce, precheckRelay, relayAction } from "../lib/relayGuard.ts";
 
 const priv = secp256k1.utils.randomPrivateKey();
 const pub = secp256k1.getPublicKey(priv, false).slice(1);
@@ -33,4 +33,8 @@ assert.equal(precheckRelay("bridle.testnet", "nope", args, now).ok, false);
 
 const lim = new WindowLimiter(2, 1000);
 assert.ok(lim.allow("a", 0) && lim.allow("a", 1) && !lim.allow("a", 2) && lim.allow("b", 2) && lim.allow("a", 1001));
+assert.deepEqual(checkRelayNonce(3, 3), { ok: true });
+assert.equal(checkRelayNonce(2, 3).ok, false); // replayed
+assert.equal(checkRelayNonce(4, 3).ok, false); // future
+assert.equal(checkRelayNonce(0, "junk").ok, false);
 console.log("relayGuard ok");

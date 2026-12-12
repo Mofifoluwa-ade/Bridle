@@ -1,5 +1,6 @@
 // Shared hosted MCP core for Bridle agents (token link and OAuth endpoint). Stateless JSON-RPC over HTTP (MCP "streamable HTTP", JSON responses).
-// The link carries the agent key. It exposes only agent tools: no create, update, fund, revoke, veto or flag.
+// The link carries the agent key — scoped (bk2_, propose_payment-only on-chain) when the owner
+// created one, legacy full-access (bk_) otherwise. It exposes only agent tools either way.
 import { Account, JsonRpcProvider, KeyPairSigner } from "near-api-js";
 import { agentFromToken } from "@/lib/agentLink";
 import * as t from "@/lib/agentmcp/tools";

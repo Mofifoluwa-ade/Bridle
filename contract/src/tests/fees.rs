@@ -115,9 +115,9 @@ fn failed_linkdrop_keeps_no_fee_and_refunds_the_sender() {
     ctx("bridle.testnet", 0, T0);
     c.on_linkdrop_sent(acct("owner.testnet"), U128(NEAR), U128(FEE), Err(PromiseError::Failed));
     assert_eq!(c.get_fees_accrued().0, 0);
-    // The refund is the only receipt queued.
+    // The refund transfer plus its L3 claimable-ledger callback are queued.
     let receipts = near_sdk::test_utils::get_created_receipts();
-    assert_eq!(receipts.len(), 1);
+    assert_eq!(receipts.len(), 2);
 }
 
 #[test]

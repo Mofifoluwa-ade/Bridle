@@ -7,7 +7,11 @@ Before it broadcasts anything, it checks that the signature recovers to the mand
 ## What you need
 
 - A deployed Bridle contract (see [../contract](../contract/README.md)) whose **executor** is an account you control, e.g. `exec.testnet`. A key for it goes in `EXECUTOR_KEY`.
-- The contract account needs a little NEAR for the 1 yocto deposit and storage.
+- The executor account pays the Chain Signatures fee: `request_signature` forwards the attached
+  deposit to the signer. Testnet needs 1 yoctoNEAR (the default); on mainnet set `MPC_FEE_YOCTO`
+  to the signer's per-signature fee. The contract balance is never used for signing fees.
+- If the executor key is lost or compromised, the contract account rotates it with
+  `set_executor`; the new executor picks up proposals already waiting for a signature.
 - Base Sepolia **ETH for gas** and **USDC** at the mandate's derived address (below). Free faucets exist for both; Circle's faucet issues Base Sepolia USDC.
 
 ## Run it
@@ -25,7 +29,8 @@ npm run once                # handle every proposal in Signing, then exit
 npm start                   # same, forever (POLL_MS, default 15000)
 ```
 
-Optional: `NEAR_RPC`, `BASE_RPC` (default https://sepolia.base.org), `NEAR_NETWORK=testnet`.
+Optional: `NEAR_RPC`, `BASE_RPC` (default https://sepolia.base.org), `NEAR_NETWORK=testnet`,
+`MPC_FEE_YOCTO` (default `1`).
 
 ## First run on testnet
 
@@ -68,4 +73,11 @@ It checks that the new contract is deployed, that the executor account matches, 
 npm test
 ```
 
-23 tests. Address derivation is checked against vectors from the official `chainsig.js`. Signature assembly is checked with a local key standing in for the MPC key, including a wrong signer, a tampered transaction and a high-s signature. The flow is checked with fake dependencies: one signature per proposal, restart safety, reverts reported as failures. **Not covered by tests:** the live MPC signer and Base Sepolia, which need a network.
+30 tests. Address derivation is checked against vectors from the official `chainsig.js`. Signature assembly is checked with a local key standing in for the MPC key, including a wrong signer, a tampered transaction and a high-s signature. The flow is checked with fake dependencies: one signature per proposal, restart safety, reverts reported as failures, and nonce allocation (two proposals for one mandate never share a nonce, even before either broadcasts). **Not covered by tests:** the live MPC signer and Base Sepolia, which need a network.
+
+## Run one instance
+
+Nonce allocation is per process: the executor serialises signature requests per mandate and
+seeds itself from stored signing records on every pass, so a restart is safe, but two
+instances running at once (or a manual `once` while `run` is up) can still pick the same
+nonce for two proposals of one mandate. Run a single instance per contract.

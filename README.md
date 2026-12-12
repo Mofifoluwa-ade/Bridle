@@ -188,7 +188,7 @@ Notes on the design:
 * **Stateless.** Codes and tokens are AES-GCM sealed with `MCP_TOKEN_SECRET`; Bridle keeps no sign-in list. To cut an app off, make a new agent, or rotate the secret to sign everyone out.
 * **Redirects are allowlisted** to Claude, ChatGPT and local tools. Other apps cannot register.
 * **Bridle's server sees the agent key** whenever the connector is used. A leaked token can only propose payments inside the limits of the rules that name that agent. The agent is derived from a signature of a fixed message, so never sign that message on a site you do not trust.
-* **Advanced:** `/mcp/<token>` is a personal link that carries the key and never expires, for apps that cannot sign in.
+* **Advanced:** `/mcp/<token>` is a personal link for apps that cannot sign in. Create a **scoped link** on the Connect page: the browser adds a function-call access key to the agent account restricted on-chain to `propose_payment` on the Bridle contract (0.1 NEAR allowance), and the link (`bk2_…`) carries only that key, so a leak cannot drain the agent's gas or bond. Rotating the scoped link deletes the old key and kills every copy at once. Legacy `bk_…` links carry the full-access key and still work, but anyone holding one can sign anything as the agent — treat them as passwords and replace them with scoped links. OAuth approvals seal the scoped key when one exists.
 * The tool logic is copied from `mcp/src` into `lib/agentmcp` by `npm run sync:mcp`.
 
 ### Known Limitations (v1)

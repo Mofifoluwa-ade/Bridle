@@ -29,14 +29,29 @@ export function formatCreateAction(p: {
   bond: string;
   expiry_days: number | string;
 }): string {
-  const assets = p.assets.map((a) => a.toUpperCase()).join(",");
-  const allow = p.allowlist
-    .map((r) => {
-      const addr = r.chain === "Base" || r.chain === "Robinhood" ? normalizeEvmAddress(r.address) : r.address.trim();
-      return `${r.chain}:${addr}`;
-    })
-    .join(",");
-  return `create_mandate:${p.agent}:${p.chains.join(",")}:${assets}:${allow}:${p.per_tx_cap}:${p.daily_cap}:${p.cooling_threshold}:${p.challenge_window_s}:${p.bond}:${p.expiry_days}`;
+  // Length-prefixed (UTF-8 byte length) fields and counted lists, so the encoding
+  // is injective: no field value can impersonate a delimiter or split into extra
+  // list entries (audit M1). Must stay byte-identical to contract format_create_action.
+  const enc = (v: string) => `${new TextEncoder().encode(v).length}:${v}`;
+  const encList = (items: string[]) => `${items.length}[${items.map(enc).join(",")}]`;
+  const assets = p.assets.map((a) => a.toUpperCase());
+  const allow = p.allowlist.map((r) => {
+    const addr = r.chain === "Base" || r.chain === "Robinhood" ? normalizeEvmAddress(r.address) : r.address.trim();
+    return `${r.chain}:${addr}`;
+  });
+  return [
+    "create_mandate_v2",
+    enc(p.agent),
+    encList(p.chains),
+    encList(assets),
+    encList(allow),
+    enc(String(p.per_tx_cap)),
+    enc(String(p.daily_cap)),
+    enc(String(p.cooling_threshold)),
+    enc(String(p.challenge_window_s)),
+    enc(String(p.bond)),
+    enc(String(p.expiry_days)),
+  ].join("|");
 }
 
 export function buildEvmOwnerMessage(p: {

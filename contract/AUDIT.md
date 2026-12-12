@@ -186,7 +186,48 @@ action with an EIP-191 signature that the contract checks with `env::ecrecover` 
 - **The owner's withdrawal never depends on the storage reserve.** It takes what the reserve can still cover and the
   contract absorbs the rest, so an agent that uses the reserve up cannot trap the owner's funds. Cost: at most one
   signing record's storage per withdrawal, paid by the contract.
+- **The signed `create_mandate` action is injective** (`create_mandate_v2`): every field is length-prefixed by its UTF-8
+  byte length and every list is counted, so no asset name or address can pose as a delimiter and a signature for one
+  rule cannot authorise a different one. Asset names are limited to `A-Z0-9`, 1 to 16 characters, and Solana allowlist
+  addresses must be base58. The contract and `lib/evmAuth.ts` must stay byte-identical; a golden string pins both.
+  This changes the signed format, so the contract and the app ship together.
 - Known gaps: nonces are sequential, so a signed action that is never relayed blocks the next one until it expires;
   the relayer still keeps a rule's storage reserve.
 
 Upgrade: the state gains two maps. From a contract running the fees layout (#101) call `migrate_v5`; from the audit-fix layout call `migrate_v4`; from the native-NEAR layout call `migrate`. Each installs empty EVM maps. From a contract that already has EVM owners (the layout deployed by #103) call `migrate_v6`, which adds the per-owner index and builds it with one pass over the rules. Not deployed or run on testnet.
+
+## Audit lows L3–L8
+
+- **L3, failed payouts are claimable.** Slash shares, watcher-bond refunds and linkdrop refunds no longer
+  fire-and-forget: a failed transfer credits a per-account claimable ledger (`get_claimable` / `claim_payout`),
+  so NEAR is never stranded with no record of who it belongs to.
+- **L6, indexed views and flag storage.** `list_mandates_for` reads a per-account index and `list_proposals`
+  reads a per-mandate index (global listing walks proposal ids downward, bounded by the page). Flag storage is
+  charged to the mandate reserve saturating — a flag is never refused for an empty reserve.
+- **L7, expiry grace.** A proposal created before mandate expiry whose challenge window ends after it can
+  still clear and sign within a bounded grace (longest window + 1 hour). Nothing proposed after expiry can.
+- **L8, mandate shape.** At most 4 chains and 8 assets; duplicate chains, assets (case-insensitive) and
+  allowlist entries are rejected. **Caps are shared:** one per-payment/daily budget in raw asset units across
+  every chain and asset on the rule, not per chain — keep a rule to like-decimal assets.
+- **Upgrade:** from the current layout call `migrate_v7` once after deploying; it adds the claimable ledger
+  (empty) and builds both indexes in one pass. Older migrate paths build the indexes too.
+## Mainnet readiness: executor rotation, MPC fee, deployment config (audit M5)
+
+- **Executor rotation.** `set_executor` (contract account only, like `set_fees`) replaces the
+  executor immediately; proposals already Signing stay signable by the new executor, and the old
+  one is rejected from then on. A lost executor key no longer bricks EVM payments, and a
+  compromised one can be cut off without a contract upgrade.
+- **The MPC fee is paid by the executor.** `request_signature` is payable and forwards the whole
+  attached deposit to the signer call; at least 1 yoctoNEAR is required. Nothing is taken from
+  the contract balance that holds bonds, reserves and mandate funds, so repeated failing sign
+  requests cannot drain it. On testnet 1 yoctoNEAR suffices; Chain Signatures on mainnet charges
+  a per-signature fee, which the executor attaches via `MPC_FEE_YOCTO` — set it from the
+  signer's published fee schedule at cutover, and attach exactly the fee.
+- **Signer/token/chain config stays compile-time, per deployment.** The constants at the top of
+  `lib.rs` (signer, chain ids, token addresses) are deliberately not runtime-changeable: whoever
+  could change the token could redirect every payment. Cutover is therefore a fresh mainnet
+  deployment built with mainnet constants (signer `v1.signer`; Base and Robinhood mainnet chain
+  ids/tokens verified against each chain's own docs), not a state migration. Derived mandate
+  addresses depend on the signer and the contract account, so testnet-funded addresses and
+  mandates do not carry over — owners create new rules and fund the new derived addresses.
+  No state layout changed for M5, so existing migrate paths are untouched.

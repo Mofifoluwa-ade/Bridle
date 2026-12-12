@@ -3,7 +3,7 @@ import { Account, JsonRpcProvider, KeyPairSigner } from "near-api-js";
 import { CONFIG } from "@/lib/config";
 import { EVM_OWNER_METHODS } from "@/lib/evmAuth";
 import { explainError, view } from "@/lib/near";
-import { WindowLimiter, precheckRelay } from "@/lib/relayGuard";
+import { WindowLimiter, checkRelayNonce, precheckRelay } from "@/lib/relayGuard";
 
 export const runtime = "nodejs";
 
@@ -70,6 +70,15 @@ export async function POST(req: Request) {
   // Free checks first: a call with a bad, expired or mismatched signature never costs the relayer gas.
   const pre = precheckRelay(CONFIG.contractId, method, args, now);
   if (!pre.ok) return NextResponse.json({ error: pre.error }, { status: 400 });
+  // Nonce precheck (audit L5): a replayed/stale-nonce signature is valid-looking but guaranteed
+  // to fail on-chain; reject it with a free view call instead of spending relayer gas.
+  try {
+    const onChainNonce = await view<number>("get_evm_nonce", { evm_owner: String(args.evm_owner) });
+    const nonceCheck = checkRelayNonce(args.nonce, onChainNonce);
+    if (!nonceCheck.ok) return NextResponse.json({ error: nonceCheck.error }, { status: 400 });
+  } catch {
+    return NextResponse.json({ error: "Could not read the current nonce. Try again in a moment." }, { status: 502 });
+  }
   if (method === "create_mandate_evm") {
     const owner = String(args.evm_owner).toLowerCase();
     if (!createsPerAddressPerDay.allow(owner, now)) {

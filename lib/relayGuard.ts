@@ -89,6 +89,16 @@ export function precheckRelay(contractId: string, method: string, a: Record<stri
   return { ok: true };
 }
 
+/** The contract requires nonce == its stored per-owner nonce exactly. Checking that against a
+ * free view call before relaying stops replays of a still-valid signature (and stale-nonce
+ * submissions) from burning relayer gas on a guaranteed on-chain failure (audit L5). */
+export function checkRelayNonce(supplied: unknown, onChain: unknown): PrecheckResult {
+  const want = Number(onChain);
+  if (!Number.isInteger(want) || want < 0) return { ok: false, error: "Could not read the current nonce. Try again in a moment." };
+  if (Number(supplied) !== want) return { ok: false, error: "This signature's nonce is stale or already used. Sign again." };
+  return { ok: true };
+}
+
 /** Fixed-window counter. In-memory, so it is per server instance: a speed bump, not a guarantee. */
 export class WindowLimiter {
   private hits = new Map<string, { n: number; reset: number }>();

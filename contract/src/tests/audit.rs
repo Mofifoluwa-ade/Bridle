@@ -223,7 +223,7 @@ fn f_owner_withdraws_base_usdc_after_the_mandate_expired() {
     ctx("owner.testnet", 0, later);
     let p = c.owner_withdraw_base(id, U128(40_000_000), ADDR.into());
     assert_eq!(p.status, ProposalStatus::Signing);
-    ctx("exec.testnet", 0, later);
+    ctx("exec.testnet", 1, later); // 1 yocto: MPC fee
     let _ = c.request_signature(p.id, 0, U128(2_000_000), U128(1_000_000), 100_000);
     let rec = c.get_signing(p.id).unwrap();
     assert!(rec.unsigned_tx.contains(&evm::hex(&evm::parse_address(ADDR).unwrap())));
@@ -237,7 +237,7 @@ fn f_owner_withdrawal_works_after_revoke_and_ignores_the_caps() {
     ctx("owner.testnet", 0, T0);
     c.revoke(id);
     let p = c.owner_withdraw_base(id, U128(999_000_000), ADDR.into());
-    ctx("exec.testnet", 0, T0);
+    ctx("exec.testnet", 1, T0); // 1 yocto: MPC fee
     let _ = c.request_signature(p.id, 0, U128(2_000_000), U128(1_000_000), 100_000);
     ctx("exec.testnet", 0, T0);
     c.report_failure(p.id, "x".into());

@@ -256,3 +256,74 @@ fn a_high_s_malleated_signature_is_refused() {
     ctx("relayer.testnet", 0, T0);
     c.evm_revoke(m.id, e.addr.clone(), 1, DEADLINE_MS, format!("0x{}", evm::hex(&malleated)));
 }
+
+#[test]
+fn create_action_encoding_cannot_be_split_by_delimiters() {
+    // Audit M1 regression: a crafted single entry must not encode identically to
+    // the two entries a relayer would rather submit.
+    let crafted_allow = vec![Recipient {
+        chain: Chain::Solana,
+        address: "foo,Base:0x2222222222222222222222222222222222222222".into(),
+    }];
+    let split_allow = vec![
+        Recipient { chain: Chain::Solana, address: "foo".into() },
+        Recipient { chain: Chain::Base, address: "0x2222222222222222222222222222222222222222".into() },
+    ];
+    let chains = vec![Chain::Base, Chain::Solana];
+    let crafted = Bridle::format_create_action(
+        &acct("agent.testnet"), &chains, &["USDC,USDG".to_string()], &crafted_allow,
+        U128(1), U128(2), U128(1), 600, U128(0), 7,
+    );
+    let split = Bridle::format_create_action(
+        &acct("agent.testnet"), &chains, &["USDC".to_string(), "USDG".to_string()], &split_allow,
+        U128(1), U128(2), U128(1), 600, U128(0), 7,
+    );
+    assert_ne!(crafted, split);
+    // Golden string: must match lib/evmAuth.ts formatCreateAction byte-for-byte.
+    let golden_allow = vec![Recipient { chain: Chain::Base, address: "0x1111111111111111111111111111111111111111".into() }];
+    assert_eq!(
+        Bridle::format_create_action(
+            &acct("agent.testnet"), &[Chain::Base], &["usdc".to_string()], &golden_allow,
+            U128(25_000_000), U128(50_000_000), U128(20_000_000), 600, U128(0), 7,
+        ),
+        "create_mandate_v2|13:agent.testnet|1[4:Base]|1[4:USDC]|1[47:Base:0x1111111111111111111111111111111111111111]|8:25000000|8:50000000|8:20000000|3:600|1:0|1:7"
+    );
+}
+
+fn create_with(assets: Vec<String>, chains: Vec<Chain>, allow: Vec<Recipient>) {
+    let mut c = fresh();
+    ctx("owner.testnet", NEAR / 5, T0);
+    c.create_mandate(
+        acct("agent.testnet"), chains, assets, allow,
+        U128(25_000_000), U128(50_000_000), U128(20_000_000), 600, U128(NEAR), 7,
+    );
+}
+
+#[test]
+#[should_panic(expected = "asset names must be 1-16 chars of A-Z/0-9")]
+fn asset_names_cannot_carry_delimiters() {
+    create_with(
+        vec!["USDC,USDG".into()],
+        vec![Chain::Base],
+        vec![Recipient { chain: Chain::Base, address: ADDR.into() }],
+    );
+}
+
+#[test]
+#[should_panic(expected = "allowlist has an invalid Solana address")]
+fn a_solana_allowlist_address_must_be_base58() {
+    create_with(
+        vec!["usdc".into()],
+        vec![Chain::Solana],
+        vec![Recipient { chain: Chain::Solana, address: "foo,Base:0x2222222222222222222222222222222222222222".into() }],
+    );
+}
+
+#[test]
+fn a_real_solana_address_and_ordinary_assets_are_accepted() {
+    create_with(
+        vec!["usdc".into(), "USDG".into(), "NEAR2".into()],
+        vec![Chain::Solana],
+        vec![Recipient { chain: Chain::Solana, address: "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin".into() }],
+    );
+}

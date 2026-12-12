@@ -20,7 +20,7 @@ assert.ok(create);
 assert.equal(create.relayMethod, "create_mandate_evm");
 assert.equal(
   create.action,
-  "create_mandate:agent.testnet:Base:USDC:Base:0x1111111111111111111111111111111111111111:25000000:50000000:20000000:600:0:7"
+  "create_mandate_v2|13:agent.testnet|1[4:Base]|1[4:USDC]|1[47:Base:0x1111111111111111111111111111111111111111]|8:25000000|8:50000000|8:20000000|3:600|1:0|1:7"
 );
 
 // 2. message builder normalizes signer to lowercase
@@ -78,5 +78,11 @@ assert.ok(
 
 // 4. non-owner / agent methods are not relayed
 assert.equal(toEvmRelayCall("propose_payment", {}), null);
+
+// 5. M1 regression: delimiter-bearing values must not collide with split entries
+const baseArgs = { agent: "agent.testnet", chains: ["Base", "Solana"], per_tx_cap: "1", daily_cap: "2", cooling_threshold: "1", challenge_window_s: 600, bond: "0", expiry_days: 7 };
+const crafted = toEvmRelayCall("create_mandate", { ...baseArgs, assets: ["USDC,USDG"], allowlist: [{ chain: "Solana", address: "foo,Base:0x2222222222222222222222222222222222222222" }] })?.action;
+const split = toEvmRelayCall("create_mandate", { ...baseArgs, assets: ["USDC", "USDG"], allowlist: [{ chain: "Solana", address: "foo" }, { chain: "Base", address: "0x2222222222222222222222222222222222222222" }] })?.action;
+assert.notEqual(crafted, split);
 
 console.log("evmAuth tests passed");

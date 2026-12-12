@@ -714,6 +714,9 @@ function Form() {
                 <p className="mt-1">
                   <strong>Daily cap:</strong> Limits total cumulative spending across 24 hours. Both limits must pass for a transaction to succeed.
                 </p>
+                <p className="mt-1">
+                  <strong>One shared budget:</strong> the caps are a single amount in the rule&apos;s asset units, shared across every chain and asset on the rule — not a separate budget per chain. Assets with different decimals share the same raw-unit cap, so keep a rule to like-decimal assets (for example 6-decimal stablecoins).
+                </p>
               </HelpDropdown>
             </Card>
 
