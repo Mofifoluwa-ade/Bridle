@@ -143,7 +143,7 @@ function describeProposal(p: Proposal, cfg: Config) {
     case "Vetoed": summary = "The owner vetoed it. Nothing moved."; break;
     case "Expired": summary = "Expired without a decision. Nothing moved."; break;
     case "Signing": summary = "Cleared and waiting for the executor to sign. No funds have moved yet."; break;
-    case "Executed": summary = `Executed.${p.tx_hash ? ` Transaction ${p.tx_hash}.` : ""}`; break;
+    case "Executed": summary = p.chain === "Near" ? `Executed.${p.tx_hash ? ` Transaction ${p.tx_hash}.` : ""}` : `Marked executed by the executor${p.tx_hash ? `; executor-reported transaction ${p.tx_hash} (not verified by the contract — check the explorer)` : " with no transaction hash recorded"}.`; break;
     default: summary = p.status;
   }
   return {
@@ -250,7 +250,7 @@ export async function getPaymentReceipt(d: Deps, a: { proposal_id: number }) {
     ...base, receipt_available: Boolean(explorerUrl),
     network: p.chain === "Base" ? "Base Sepolia" : p.chain === "Near" ? "NEAR testnet" : "Solana",
     explorer_url: explorerUrl,
-    summary: explorerUrl ? `Payment executed on ${p.chain === "Base" ? "Base Sepolia" : "NEAR testnet"}.`
+    summary: explorerUrl ? (p.chain === "Near" ? "Payment executed on NEAR testnet." : `Executor-reported transaction on ${p.chain === "Base" ? "Base Sepolia" : p.chain}; the contract does not verify the hash, so confirm it on the explorer.`)
       : "The proposal is marked executed, but this chain does not have a configured transaction explorer.",
   };
 }

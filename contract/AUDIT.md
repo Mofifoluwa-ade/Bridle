@@ -184,3 +184,19 @@ action with an EIP-191 signature that the contract checks with `env::ecrecover` 
   the relayer still keeps a rule's storage reserve.
 
 Upgrade: the state gains two maps. From a contract running the fees layout (#101) call `migrate_v5`; from the audit-fix layout call `migrate_v4`; from the native-NEAR layout call `migrate`. Each installs empty EVM maps. From a contract that already has EVM owners (the layout deployed by #103) call `migrate_v6`, which adds the per-owner index and builds it with one pass over the rules. Not deployed or run on testnet.
+
+## Audit lows L3–L8
+
+- **L3, failed payouts are claimable.** Slash shares, watcher-bond refunds and linkdrop refunds no longer
+  fire-and-forget: a failed transfer credits a per-account claimable ledger (`get_claimable` / `claim_payout`),
+  so NEAR is never stranded with no record of who it belongs to.
+- **L6, indexed views and flag storage.** `list_mandates_for` reads a per-account index and `list_proposals`
+  reads a per-mandate index (global listing walks proposal ids downward, bounded by the page). Flag storage is
+  charged to the mandate reserve saturating — a flag is never refused for an empty reserve.
+- **L7, expiry grace.** A proposal created before mandate expiry whose challenge window ends after it can
+  still clear and sign within a bounded grace (longest window + 1 hour). Nothing proposed after expiry can.
+- **L8, mandate shape.** At most 4 chains and 8 assets; duplicate chains, assets (case-insensitive) and
+  allowlist entries are rejected. **Caps are shared:** one per-payment/daily budget in raw asset units across
+  every chain and asset on the rule, not per chain — keep a rule to like-decimal assets.
+- **Upgrade:** from the current layout call `migrate_v7` once after deploying; it adds the claimable ledger
+  (empty) and builds both indexes in one pass. Older migrate paths build the indexes too.

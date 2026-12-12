@@ -84,8 +84,11 @@ function Body({ id }: { id: number }) {
         <aside className="space-y-6 min-w-0">
           {p.tx_hash && (
             <Card className="p-5 sm:p-6">
-              <Label>Blockchain transaction</Label>
+              <Label>Blockchain transaction{p.chain !== "Near" ? " (executor-reported)" : ""}</Label>
               <a className="mt-3 block break-all font-mono text-xs sm:text-[14px] underline" target="_blank" rel="noreferrer" href={CHAIN_EXPLORER[p.chain](p.tx_hash)}>{p.tx_hash}</a>
+              {p.chain !== "Near" && (
+                <p className="mt-2 text-xs text-mute">Reported by the executor, not verified by the contract. Open the explorer link to confirm it landed.</p>
+              )}
             </Card>
           )}
           <Card className="p-5 sm:p-6">

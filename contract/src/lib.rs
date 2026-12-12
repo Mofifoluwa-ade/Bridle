@@ -34,6 +34,15 @@ const MIN_WINDOW_S: u64 = 60;
 const MAX_WINDOW_S: u64 = 86_400;
 const MAX_EXPIRY_DAYS: u64 = 30;
 const MAX_ALLOWLIST: usize = 50;
+/// Bounds on mandate shape (audit L8): the chain enum has four variants, and no rule needs more
+/// than a handful of assets. Caps are shared across chains/assets in one unit (see AUDIT.md).
+const MAX_CHAINS: usize = 4;
+const MAX_ASSETS: usize = 8;
+/// Bytes charged (saturating, never blocking the flag) for a flag's stored flagger + reason.
+const FLAG_BYTES: u64 = 400;
+/// Grace after mandate expiry for proposals created before expiry to finish clearing/signing
+/// (audit L7). Bounded by the longest challenge window plus an hour.
+const EXECUTION_GRACE_NS: u64 = (MAX_WINDOW_S + 3600) * SEC_NS;
 /// Smallest watcher bond, whatever the mandate's bond is, so flagging is never free.
 const MIN_WATCHER_BOND: u128 = 10_000_000_000_000_000_000_000; // 0.01 NEAR
 /// A mandate's storage reserve must start at least this high (on top of its own record).
@@ -259,6 +268,9 @@ enum Key {
     EvmOwners,
     EvmNonces,
     EvmByOwner,
+    Claimable,
+    MandatesByAccount,
+    ProposalsByMandate,
 }
 
 #[near(contract_state)]
@@ -292,6 +304,62 @@ pub struct Bridle {
     evm_nonces: LookupMap<String, u64>,
     /// Rule ids per lowercase 0x... EVM owner, so listing an owner's rules does not walk every rule.
     evm_by_owner: LookupMap<String, Vec<u64>>,
+    /// NEAR owed to an account whose payout transfer failed (audit L3). Claimable any time with
+    /// `claim_payout`; never stranded in the contract without a ledger entry.
+    claimable: LookupMap<AccountId, u128>,
+    /// Rule ids per NEAR account (owner or agent), so `list_mandates_for` does not scan (L6).
+    mandates_by_account: LookupMap<AccountId, Vec<u64>>,
+    /// Proposal ids per mandate, oldest first, so `list_proposals` does not scan (L6).
+    proposals_by_mandate: LookupMap<u64, Vec<u64>>,
+}
+
+/// State layout before L3/L6 (no claimable ledger, no account/mandate indexes). `migrate_v7`.
+#[near(serializers = [borsh])]
+struct BridleV7 {
+    executor: AccountId,
+    next_mandate: u64,
+    next_proposal: u64,
+    mandates: IterableMap<u64, Mandate>,
+    proposals: IterableMap<u64, Proposal>,
+    signing: IterableMap<u64, SigningRecord>,
+    near_balances: IterableMap<u64, u128>,
+    holds: LookupMap<u64, u64>,
+    reserve: LookupMap<u64, u128>,
+    sweeps: LookupSet<u64>,
+    burned: u128,
+    fees: FeeConfig,
+    fees_accrued: u128,
+    evm_owners: LookupMap<u64, String>,
+    evm_nonces: LookupMap<String, u64>,
+    evm_by_owner: LookupMap<String, Vec<u64>>,
+}
+
+/// Build the L6 indexes from existing mandates/proposals (one pass; used by every migrate).
+fn build_indexes(
+    mandates: &IterableMap<u64, Mandate>,
+    proposals: &IterableMap<u64, Proposal>,
+) -> (LookupMap<AccountId, Vec<u64>>, LookupMap<u64, Vec<u64>>) {
+    let mut by_account: LookupMap<AccountId, Vec<u64>> = LookupMap::new(Key::MandatesByAccount);
+    let mut ms: Vec<&Mandate> = mandates.values().collect();
+    ms.sort_by_key(|m| m.id);
+    for m in ms {
+        for acct in [&m.owner, &m.agent] {
+            let mut ids = by_account.get(acct).cloned().unwrap_or_default();
+            if !ids.contains(&m.id) {
+                ids.push(m.id);
+                by_account.insert(acct.clone(), ids);
+            }
+        }
+    }
+    let mut by_mandate: LookupMap<u64, Vec<u64>> = LookupMap::new(Key::ProposalsByMandate);
+    let mut ps: Vec<&Proposal> = proposals.values().collect();
+    ps.sort_by_key(|p| p.id);
+    for pr in ps {
+        let mut ids = by_mandate.get(&pr.mandate_id).cloned().unwrap_or_default();
+        ids.push(pr.id);
+        by_mandate.insert(pr.mandate_id, ids);
+    }
+    (by_account, by_mandate)
 }
 
 /// Protocol fees, all in yoctoNEAR. A rule's fee is fixed when the rule is created, so changing
@@ -417,6 +485,39 @@ impl Bridle {
             evm_owners: LookupMap::new(Key::EvmOwners),
             evm_nonces: LookupMap::new(Key::EvmNonces),
             evm_by_owner: LookupMap::new(Key::EvmByOwner),
+            claimable: LookupMap::new(Key::Claimable),
+            mandates_by_account: LookupMap::new(Key::MandatesByAccount),
+            proposals_by_mandate: LookupMap::new(Key::ProposalsByMandate),
+        }
+    }
+
+    /// Upgrade the pre-L3/L6 layout: adds the claimable ledger (empty) and builds the
+    /// account/mandate indexes in one pass. Call once, by the contract account, after deploying.
+    #[private]
+    #[init(ignore_state)]
+    pub fn migrate_v7() -> Self {
+        let old: BridleV7 = env::state_read().unwrap_or_else(|| env::panic_str("no old state"));
+        let (by_account, by_mandate) = build_indexes(&old.mandates, &old.proposals);
+        Self {
+            executor: old.executor,
+            next_mandate: old.next_mandate,
+            next_proposal: old.next_proposal,
+            mandates: old.mandates,
+            proposals: old.proposals,
+            signing: old.signing,
+            near_balances: old.near_balances,
+            holds: old.holds,
+            reserve: old.reserve,
+            sweeps: old.sweeps,
+            burned: old.burned,
+            fees: old.fees,
+            fees_accrued: old.fees_accrued,
+            evm_owners: old.evm_owners,
+            evm_nonces: old.evm_nonces,
+            evm_by_owner: old.evm_by_owner,
+            claimable: LookupMap::new(Key::Claimable),
+            mandates_by_account: by_account,
+            proposals_by_mandate: by_mandate,
         }
     }
 
@@ -435,6 +536,7 @@ impl Bridle {
                 by_owner.insert(owner.clone(), ids);
             }
         }
+        let (by_account, by_mandate) = build_indexes(&old.mandates, &old.proposals);
         Self {
             executor: old.executor,
             next_mandate: old.next_mandate,
@@ -452,6 +554,9 @@ impl Bridle {
             evm_owners: old.evm_owners,
             evm_nonces: old.evm_nonces,
             evm_by_owner: by_owner,
+            claimable: LookupMap::new(Key::Claimable),
+            mandates_by_account: by_account,
+            proposals_by_mandate: by_mandate,
         }
     }
 
@@ -461,6 +566,7 @@ impl Bridle {
     #[init(ignore_state)]
     pub fn migrate_v5() -> Self {
         let old: BridleV5 = env::state_read().unwrap_or_else(|| env::panic_str("no old state"));
+        let (by_account, by_mandate) = build_indexes(&old.mandates, &old.proposals);
         Self {
             executor: old.executor,
             next_mandate: old.next_mandate,
@@ -478,6 +584,9 @@ impl Bridle {
             evm_owners: LookupMap::new(Key::EvmOwners),
             evm_nonces: LookupMap::new(Key::EvmNonces),
             evm_by_owner: LookupMap::new(Key::EvmByOwner),
+            claimable: LookupMap::new(Key::Claimable),
+            mandates_by_account: by_account,
+            proposals_by_mandate: by_mandate,
         }
     }
 
@@ -488,6 +597,7 @@ impl Bridle {
     #[init(ignore_state)]
     pub fn migrate_v4() -> Self {
         let old: BridleV4 = env::state_read().unwrap_or_else(|| env::panic_str("no old state"));
+        let (by_account, by_mandate) = build_indexes(&old.mandates, &old.proposals);
         Self {
             executor: old.executor,
             next_mandate: old.next_mandate,
@@ -505,6 +615,9 @@ impl Bridle {
             evm_owners: LookupMap::new(Key::EvmOwners),
             evm_nonces: LookupMap::new(Key::EvmNonces),
             evm_by_owner: LookupMap::new(Key::EvmByOwner),
+            claimable: LookupMap::new(Key::Claimable),
+            mandates_by_account: by_account,
+            proposals_by_mandate: by_mandate,
         }
     }
 
@@ -523,6 +636,7 @@ impl Bridle {
                 holds.insert(p.mandate_id, n + 1);
             }
         }
+        let (by_account, by_mandate) = build_indexes(&old.mandates, &old.proposals);
         Self {
             executor: old.executor,
             next_mandate: old.next_mandate,
@@ -540,6 +654,9 @@ impl Bridle {
             evm_owners: LookupMap::new(Key::EvmOwners),
             evm_nonces: LookupMap::new(Key::EvmNonces),
             evm_by_owner: LookupMap::new(Key::EvmByOwner),
+            claimable: LookupMap::new(Key::Claimable),
+            mandates_by_account: by_account,
+            proposals_by_mandate: by_mandate,
         }
     }
 
@@ -642,8 +759,15 @@ impl Bridle {
         bond: U128,
         expiry_days: u64,
     ) -> Mandate {
-        require!(!chains.is_empty(), "choose at least one chain");
-        require!(!assets.is_empty(), "choose at least one asset");
+        require!(!chains.is_empty() && chains.len() <= MAX_CHAINS, "choose 1 to 4 chains");
+        require!(!assets.is_empty() && assets.len() <= MAX_ASSETS, "choose 1 to 8 assets");
+        for (i, c) in chains.iter().enumerate() {
+            require!(!chains[..i].contains(c), "duplicate chain");
+        }
+        let assets_up: Vec<String> = assets.iter().map(|a| a.to_uppercase()).collect();
+        for (i, a) in assets_up.iter().enumerate() {
+            require!(!assets_up[..i].contains(a), "duplicate asset");
+        }
         require!(
             !chains.contains(&Chain::Near) || chains.len() == 1,
             "a NEAR mandate cannot be combined with other chains: the caps are in one asset's units"
@@ -656,7 +780,11 @@ impl Bridle {
             "challenge window must be 60 to 86400 seconds"
         );
         require!(expiry_days >= 1 && expiry_days <= MAX_EXPIRY_DAYS, "expiry must be 1 to 30 days");
-        for r in &allowlist {
+        for (i, r) in allowlist.iter().enumerate() {
+            require!(
+                !allowlist[..i].iter().any(|q| q.chain == r.chain && same_recipient(r.chain, &q.address, &r.address)),
+                "duplicate allowlist entry"
+            );
             require!(chains.contains(&r.chain), "allowlist uses a chain the mandate does not allow");
             require!(!r.address.trim().is_empty() && r.address.len() <= 128, "bad recipient address");
             match r.chain {
@@ -684,7 +812,7 @@ impl Bridle {
             owner,
             agent,
             chains,
-            assets: assets.into_iter().map(|a| a.to_uppercase()).collect(),
+            assets: assets_up,
             allowlist,
             per_tx_cap,
             daily_cap,
@@ -700,6 +828,7 @@ impl Bridle {
             pending_limits: None,
         };
         self.mandates.insert(id, m.clone());
+        self.index_mandate(&m.owner, &m.agent, id);
         self.reserve.insert(id, 0);
         let own_bytes = 800
             + m.allowlist.iter().map(|r| r.address.len() as u64 + 8).sum::<u64>()
@@ -991,6 +1120,7 @@ impl Bridle {
         };
         self.mandates.insert(mandate_id, m);
         self.proposals.insert(id, p.clone());
+        self.index_proposal(mandate_id, id);
         let extra = if status != ProposalStatus::Rejected && is_evm(chain) { SIGNING_RECORD_BYTES } else { 0 };
         self.charge_storage(mandate_id, extra);
         event("proposal", format!("{{\"id\":{},\"mandate\":{},\"status\":\"{:?}\"}}", id, mandate_id, status));
@@ -1034,6 +1164,9 @@ impl Bridle {
         p.flagger = Some(env::predecessor_account_id());
         p.flag_reason = Some(reason);
         p.flag_bond = U128(env::attached_deposit().as_yoctonear());
+        // Charge the flag's storage to the reserve, but never refuse the flag for an empty
+        // reserve: watcher protection must not depend on state the agent can drain (L6).
+        self.charge_bytes_up_to(m.id, FLAG_BYTES);
         // Owner gets a full window to answer from the moment of the flag.
         p.executable_at = U64(env::block_timestamp() + m.challenge_window_s * SEC_NS);
         self.proposals.insert(proposal_id, p);
@@ -1091,18 +1224,18 @@ impl Bridle {
             let to_watcher = slash * 40 / 100;
             let to_owner = slash * 30 / 100;
             let burn = slash - to_watcher - to_owner;
-            Promise::new(watcher).transfer(NearToken::from_yoctonear(to_watcher + wbond)).detach();
+            self.pay_or_claim(watcher, to_watcher + wbond);
             if evm_owned {
                 self.burned += to_owner;
             } else {
-                Promise::new(m.owner.clone()).transfer(NearToken::from_yoctonear(to_owner)).detach();
+                self.pay_or_claim(m.owner.clone(), to_owner);
             }
             // The burn share stays in the contract for good: no account can ever spend it.
             self.burned += burn;
             p.status = ProposalStatus::Cancelled;
             event("flag_confirmed", format!("{{\"id\":{},\"slashed\":\"{}\"}}", proposal_id, slash));
         } else {
-            Promise::new(m.agent.clone()).transfer(NearToken::from_yoctonear(wbond)).detach();
+            self.pay_or_claim(m.agent.clone(), wbond);
             p.status = ProposalStatus::Waiting;
             p.executable_at = U64(env::block_timestamp()); // already waited; ready now
             event("flag_dismissed", format!("{{\"id\":{}}}", proposal_id));
@@ -1138,7 +1271,13 @@ impl Bridle {
         let mut p = self.proposal(proposal_id);
         let m = self.mandate(p.mandate_id);
         require!(m.state == MandateState::Active, "mandate is revoked");
-        require!(env::block_timestamp() < m.expires_at.0, "mandate has expired");
+        // L7: a proposal created before expiry whose challenge window ends after it may still
+        // clear, within a bounded grace. Nothing proposed after expiry can execute.
+        let deadline = m.expires_at.0.max(p.executable_at.0.min(m.expires_at.0 + EXECUTION_GRACE_NS));
+        require!(
+            p.created_at.0 < m.expires_at.0 && env::block_timestamp() <= deadline + 3600 * SEC_NS,
+            "mandate has expired"
+        );
         match p.status {
             ProposalStatus::Ready => {}
             ProposalStatus::Waiting => {
@@ -1203,7 +1342,12 @@ impl Bridle {
         // An owner withdrawal may be signed after the mandate has ended; an agent payment may not.
         if !self.sweeps.contains(&proposal_id) {
             require!(m.state == MandateState::Active, "mandate is revoked");
-            require!(env::block_timestamp() < m.expires_at.0, "mandate has expired");
+            // L7: already cleared to Signing before/within the expiry grace; let it sign.
+            require!(
+                p.created_at.0 < m.expires_at.0
+                    && env::block_timestamp() <= m.expires_at.0 + EXECUTION_GRACE_NS + 3600 * SEC_NS,
+                "mandate has expired"
+            );
         }
         let cfg = evm_chain(p.chain).unwrap_or_else(|| env::panic_str("signing is not built for this chain"));
         require!(p.asset == cfg.asset, "asset does not match the configured chain token");
@@ -1348,7 +1492,7 @@ impl Bridle {
         } else {
             // The linkdrop account refused. Give the sender everything back.
             event("claim_link_failed", format!("{{\"sender\":\"{}\",\"refunded\":\"{}\"}}", sender, attached.0));
-            Promise::new(sender).transfer(NearToken::from_yoctonear(attached.0)).detach();
+            self.pay_or_claim(sender, attached.0);
         }
     }
 
@@ -1547,14 +1691,15 @@ impl Bridle {
             .collect()
     }
 
-    /// Mandates where the account is the owner or the agent.
+    /// Mandates where the account is the owner or the agent. Reads the per-account index (L6).
     pub fn list_mandates_for(&self, account_id: AccountId, from: u64, limit: u64) -> Vec<Mandate> {
-        self.mandates
-            .values()
-            .filter(|m| m.owner == account_id || m.agent == account_id)
+        let Some(ids) = self.mandates_by_account.get(&account_id) else {
+            return vec![];
+        };
+        ids.iter()
             .skip(from as usize)
             .take(limit.min(100) as usize)
-            .cloned()
+            .filter_map(|id| self.mandates.get(id).cloned())
             .collect()
     }
 
@@ -1563,14 +1708,39 @@ impl Bridle {
     }
 
     /// Newest first. `mandate_id = None` lists across all mandates (for watchers).
+    /// Bounded (L6): per-mandate reads the index; global walks ids downward from the newest,
+    /// touching only `from + limit` records instead of collecting and sorting every proposal.
     pub fn list_proposals(&self, mandate_id: Option<u64>, from: u64, limit: u64) -> Vec<Proposal> {
-        let mut v: Vec<&Proposal> = self
-            .proposals
-            .values()
-            .filter(|p| mandate_id.map_or(true, |id| p.mandate_id == id))
-            .collect();
-        v.sort_by(|a, b| b.id.cmp(&a.id));
-        v.into_iter().skip(from as usize).take(limit.min(100) as usize).cloned().collect()
+        let limit = limit.min(100) as usize;
+        match mandate_id {
+            Some(mid) => {
+                let Some(ids) = self.proposals_by_mandate.get(&mid) else {
+                    return vec![];
+                };
+                ids.iter()
+                    .rev()
+                    .skip(from as usize)
+                    .take(limit)
+                    .filter_map(|id| self.proposals.get(id).cloned())
+                    .collect()
+            }
+            None => {
+                let mut out = Vec::with_capacity(limit);
+                let mut skipped = 0u64;
+                let mut id = self.next_proposal;
+                while id > 1 && out.len() < limit {
+                    id -= 1;
+                    if let Some(p) = self.proposals.get(&id) {
+                        if skipped < from {
+                            skipped += 1;
+                        } else {
+                            out.push(p.clone());
+                        }
+                    }
+                }
+                out
+            }
+        }
     }
 
     pub fn count_mandates(&self) -> u64 {
@@ -1677,6 +1847,7 @@ impl Bridle {
             tx_hash: None,
         };
         self.proposals.insert(id, p.clone());
+        self.index_proposal(mandate_id, id);
         self.sweeps.insert(id);
         self.hold(mandate_id);
         self.charge_storage(mandate_id, SIGNING_RECORD_BYTES);
@@ -1843,13 +2014,76 @@ impl Bridle {
         }
     }
 
-    fn refund_flagger(&self, p: &mut Proposal) {
+    fn refund_flagger(&mut self, p: &mut Proposal) {
         if let Some(w) = p.flagger.clone() {
-            if p.flag_bond.0 > 0 {
-                Promise::new(w).transfer(NearToken::from_yoctonear(p.flag_bond.0)).detach();
+            let amt = p.flag_bond.0;
+            p.flag_bond = U128(0);
+            self.pay_or_claim(w, amt);
+        } else {
+            p.flag_bond = U128(0);
+        }
+    }
+
+    /// Pay `amount` to `to`; if the transfer fails (deleted account), credit the claimable
+    /// ledger instead of stranding the NEAR with no record of who it belongs to (audit L3).
+    fn pay_or_claim(&mut self, to: AccountId, amount: u128) {
+        if amount == 0 {
+            return;
+        }
+        Promise::new(to.clone())
+            .transfer(NearToken::from_yoctonear(amount))
+            .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_payout_done(to, U128(amount)))
+            .detach();
+    }
+
+    #[private]
+    pub fn on_payout_done(&mut self, to: AccountId, amount: U128, #[callback_result] result: Result<(), PromiseError>) {
+        if result.is_err() && amount.0 > 0 {
+            let bal = self.claimable.get(&to).copied().unwrap_or(0);
+            self.claimable.insert(to.clone(), bal + amount.0);
+            event("payout_claimable", format!("{{\"account\":\"{}\",\"amount\":\"{}\"}}", to, amount.0));
+        }
+    }
+
+    /// NEAR owed to `account_id` from a payout whose transfer failed.
+    pub fn get_claimable(&self, account_id: AccountId) -> U128 {
+        U128(self.claimable.get(&account_id).copied().unwrap_or(0))
+    }
+
+    /// Claim NEAR owed from a failed payout. Zeroed first; a failed claim re-credits via
+    /// `on_payout_done`, so the amount is never lost.
+    pub fn claim_payout(&mut self) -> Promise {
+        let who = env::predecessor_account_id();
+        let amount = self.claimable.get(&who).copied().unwrap_or(0);
+        require!(amount > 0, "nothing to claim");
+        self.claimable.insert(who.clone(), 0);
+        Promise::new(who.clone())
+            .transfer(NearToken::from_yoctonear(amount))
+            .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_payout_done(who, U128(amount)))
+    }
+
+    fn index_mandate(&mut self, owner: &AccountId, agent: &AccountId, id: u64) {
+        for acct in [owner, agent] {
+            let mut ids = self.mandates_by_account.get(acct).cloned().unwrap_or_default();
+            if !ids.contains(&id) {
+                ids.push(id);
+                self.mandates_by_account.insert(acct.clone(), ids);
             }
         }
-        p.flag_bond = U128(0);
+    }
+
+    fn index_proposal(&mut self, mandate_id: u64, id: u64) {
+        let mut ids = self.proposals_by_mandate.get(&mandate_id).cloned().unwrap_or_default();
+        ids.push(id);
+        self.proposals_by_mandate.insert(mandate_id, ids);
+    }
+
+    /// Like `charge_storage` for an exact byte count, but saturating: takes what the reserve
+    /// can cover and never refuses. For charges that must not block the caller (flag storage).
+    fn charge_bytes_up_to(&mut self, mandate_id: u64, bytes: u64) {
+        let Some(r) = self.reserve.get(&mandate_id).copied() else { return };
+        let cost = bytes as u128 * env::storage_byte_cost().as_yoctonear();
+        self.reserve.insert(mandate_id, r.saturating_sub(cost));
     }
 }
 
@@ -1903,6 +2137,7 @@ mod tests {
     mod chains;
     mod evm_owner;
     mod fees;
+    mod lows;
 
     #[test]
     fn small_payment_is_ready_and_executes() {
