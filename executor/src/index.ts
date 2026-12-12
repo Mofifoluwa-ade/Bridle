@@ -12,7 +12,7 @@ import { loadConfig, type Config } from "./config.js";
 import { doctor, render, type DoctorIO } from "./doctor.js";
 import { mandateAddress } from "./derive.js";
 import { call, view } from "./near.js";
-import { processProposal, type Deps, type EvmChainName, type Fees } from "./process.js";
+import { isEvmChain, NonceReservations, processProposal, type Deps, type EvmChainName, type Fees } from "./process.js";
 import type { Proposal, SigningRecord } from "./types.js";
 
 /** Robinhood Chain testnet (an Arbitrum Orbit L2). Gas is paid in ETH. */
@@ -37,6 +37,8 @@ function makeDeps(cfg: Config): Deps {
   const getSigning = (id: number) => view<SigningRecord | null>(cfg, "get_signing", { proposal_id: id });
   return {
     log,
+    // One allocator for the life of the process, shared by every proposal (audit M3).
+    nonces: new NonceReservations(),
     mandateAddress: (id) => mandateAddress(cfg.network, cfg.contractId, id),
     getSigning,
     nextNonce: (chain, address) => clients[chain].getTransactionCount({ address, blockTag: "pending" }),
@@ -101,7 +103,16 @@ async function signingProposals(cfg: Config): Promise<Proposal[]> {
 }
 
 async function pass(cfg: Config, deps: Deps) {
-  for (const p of await signingProposals(cfg)) {
+  const proposals = await signingProposals(cfg);
+  // Restart safety (audit M3): a signed-but-unbroadcast transaction is invisible to the
+  // pending count, so seed the allocator from every stored signing record before any
+  // new nonce is chosen. This also covers a manual `once` run after a crash.
+  for (const p of proposals) {
+    if (!isEvmChain(p.chain)) continue;
+    const rec = await deps.getSigning(p.id).catch(() => null);
+    if (rec) deps.nonces.observe(p.chain, deps.mandateAddress(p.mandate_id), rec.nonce);
+  }
+  for (const p of proposals) {
     try {
       const outcome = await processProposal(p, deps);
       if (outcome !== "skipped") log(`#${p.id}: ${outcome}`);

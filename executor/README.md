@@ -68,4 +68,11 @@ It checks that the new contract is deployed, that the executor account matches, 
 npm test
 ```
 
-23 tests. Address derivation is checked against vectors from the official `chainsig.js`. Signature assembly is checked with a local key standing in for the MPC key, including a wrong signer, a tampered transaction and a high-s signature. The flow is checked with fake dependencies: one signature per proposal, restart safety, reverts reported as failures. **Not covered by tests:** the live MPC signer and Base Sepolia, which need a network.
+30 tests. Address derivation is checked against vectors from the official `chainsig.js`. Signature assembly is checked with a local key standing in for the MPC key, including a wrong signer, a tampered transaction and a high-s signature. The flow is checked with fake dependencies: one signature per proposal, restart safety, reverts reported as failures, and nonce allocation (two proposals for one mandate never share a nonce, even before either broadcasts). **Not covered by tests:** the live MPC signer and Base Sepolia, which need a network.
+
+## Run one instance
+
+Nonce allocation is per process: the executor serialises signature requests per mandate and
+seeds itself from stored signing records on every pass, so a restart is safe, but two
+instances running at once (or a manual `once` while `run` is up) can still pick the same
+nonce for two proposals of one mandate. Run a single instance per contract.

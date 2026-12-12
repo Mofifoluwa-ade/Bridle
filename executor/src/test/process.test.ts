@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { processProposal, type Deps } from "../process.js";
+import { NonceReservations, processProposal, type Deps } from "../process.js";
 import type { Proposal, SigningRecord } from "../types.js";
 import { fakeMpc, unsignedTransfer } from "./helpers.js";
 
@@ -17,6 +17,7 @@ async function rig(opts: { existing?: SigningRecord | null; receipt?: "success" 
   const unsigned = unsignedTransfer(TO, 18_500_000n, 9).slice(2);
   const deps: Deps = {
     log: () => {},
+    nonces: new NonceReservations(),
     mandateAddress: () => mpc.address,
     getSigning: async () => record,
     nextNonce: async () => { calls.push("nonce"); return 9; },
@@ -107,4 +108,76 @@ test("a reverted Robinhood payment names the chain", async () => {
   const { deps, calls } = await rig({ receipt: "reverted" });
   assert.equal(await processProposal(prop({ chain: "Robinhood" }), deps), "failed");
   assert.ok(calls.some((c) => c.startsWith("fail:4:Robinhood transac")));
+});
+
+// ── Audit M3: nonce collisions between proposals for the same mandate ──
+
+/** Deps where the pending count never moves (nothing broadcasts) and each request
+ *  stores a Requested record, so proposals stay in "waiting" like a slow MPC signer. */
+function nonceRig() {
+  const records = new Map<number, SigningRecord>();
+  const requested: Array<{ id: number; nonce: number }> = [];
+  const deps: Deps = {
+    log: () => {},
+    nonces: new NonceReservations(),
+    mandateAddress: (id) => (id === 1 ? TO : "0x1111111111111111111111111111111111111111") as `0x${string}`,
+    getSigning: async (id) => records.get(id) ?? null,
+    nextNonce: async () => 9, // pending count: stuck at 9 until something broadcasts
+    fees: async () => ({ maxFeePerGas: 2_000_000n, maxPriorityFeePerGas: 1_000_000n, gasLimit: 100_000n }),
+    async requestSignature(id, nonce) {
+      requested.push({ id, nonce });
+      records.set(id, { state: "Requested", nonce, unsigned_tx: "02", r: null, s: null, recovery_id: null });
+    },
+    broadcast: async () => {},
+    receipt: async () => "pending",
+    reportExecution: async () => {},
+    reportFailure: async () => {},
+  };
+  return { deps, records, requested };
+}
+
+test("M3: two concurrent proposals for one mandate get distinct nonces", async () => {
+  const { deps, requested } = nonceRig();
+  const [a, b] = await Promise.all([
+    processProposal(prop({ id: 4 }), deps),
+    processProposal(prop({ id: 5 }), deps),
+  ]);
+  assert.equal(a, "waiting");
+  assert.equal(b, "waiting");
+  assert.deepEqual(requested.map((r) => r.nonce).sort((x, y) => x - y), [9, 10]);
+});
+
+test("M3: a second proposal processed while the first is unbroadcast gets the next nonce", async () => {
+  const { deps, requested } = nonceRig();
+  await processProposal(prop({ id: 4 }), deps);
+  await processProposal(prop({ id: 5 }), deps);
+  assert.deepEqual(requested, [{ id: 4, nonce: 9 }, { id: 5, nonce: 10 }]);
+});
+
+test("M3: restart seeding — an observed signed nonce is never handed out again", async () => {
+  const { deps, requested } = nonceRig();
+  // As index.ts does after a restart: seed from the stored record of proposal 4,
+  // signed at nonce 9 but never broadcast, so the pending count still reads 9.
+  deps.nonces.observe("Base", TO, 9);
+  await processProposal(prop({ id: 5 }), deps);
+  assert.deepEqual(requested, [{ id: 5, nonce: 10 }]);
+});
+
+test("M3: a request that stores no record does not burn the nonce", async () => {
+  const { deps, calls } = await rig({ signWith: "none" });
+  assert.equal(await processProposal(prop({ id: 4 }), deps), "requested");
+  assert.equal(await processProposal(prop({ id: 5 }), deps), "requested");
+  // Same nonce both times: nothing was signed, so reusing it cannot collide and
+  // reserving it would leave a gap later transactions could never mine past.
+  assert.deepEqual(calls, ["nonce", "request:4:9", "nonce", "request:5:9"]);
+});
+
+test("M3: different mandates and different chains allocate independently", async () => {
+  const { deps, requested } = nonceRig();
+  await Promise.all([
+    processProposal(prop({ id: 4, mandate_id: 1, chain: "Base" }), deps),
+    processProposal(prop({ id: 5, mandate_id: 2, chain: "Base" }), deps),
+    processProposal(prop({ id: 6, mandate_id: 1, chain: "Robinhood" }), deps),
+  ]);
+  assert.deepEqual(requested.map((r) => r.nonce).sort((x, y) => x - y), [9, 9, 9]);
 });
