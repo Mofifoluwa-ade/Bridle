@@ -231,6 +231,33 @@ fn creating_a_rule_adds_it_to_the_owner_index() {
 }
 
 #[test]
+#[should_panic(expected = "malleable EVM signature")]
+fn a_high_s_malleated_signature_is_refused() {
+    // Audit L2: the malleated counterpart (s' = n - s, v flipped) recovers the
+    // same signer, so only the explicit high-s check rejects it.
+    let (mut c, e) = (fresh(), evm());
+    let m = create_evm(&mut c, &e, vec![Chain::Base], 0);
+    let sig = sign(&e, 1, DEADLINE_MS, &format!("revoke:{}", m.id));
+    let bytes: Vec<u8> = (0..65)
+        .map(|i| u8::from_str_radix(&sig[2 + i * 2..4 + i * 2], 16).unwrap())
+        .collect();
+    const N: [u8; 32] = [
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe,
+        0xba, 0xae, 0xdc, 0xe6, 0xaf, 0x48, 0xa0, 0x3b, 0xbf, 0xd2, 0x5e, 0x8c, 0xd0, 0x36, 0x41, 0x41,
+    ];
+    let mut malleated = bytes.clone();
+    let mut borrow = 0i16;
+    for i in (0..32).rev() {
+        let d = N[i] as i16 - borrow - bytes[32 + i] as i16;
+        malleated[32 + i] = d as u8;
+        borrow = if d < 0 { 1 } else { 0 };
+    }
+    malleated[64] = if bytes[64] == 27 { 28 } else { 27 };
+    ctx("relayer.testnet", 0, T0);
+    c.evm_revoke(m.id, e.addr.clone(), 1, DEADLINE_MS, format!("0x{}", evm::hex(&malleated)));
+}
+
+#[test]
 fn create_action_encoding_cannot_be_split_by_delimiters() {
     // Audit M1 regression: a crafted single entry must not encode identically to
     // the two entries a relayer would rather submit.
