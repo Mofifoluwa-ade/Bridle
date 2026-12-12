@@ -36,15 +36,15 @@ const server = new McpServer(
       "Bridle bounds what you may spend. A mandate set by your owner lists the chains, the approved recipients and the caps. " +
       "Call list_mandates to find your mandate, get_mandate to read the limits, and check_payment before propose_payment. " +
       "If a payment is blocked, do not retry it with a different amount or address to get around the rule; tell your owner instead. " +
-      "You cannot change the mandate, and there is deliberately no tool for it. Amounts are decimals in the mandate's asset: USDC for Base, for example 18.50, or NEAR for the Near chain, for example 1.5.",
+      "You cannot change the mandate, and there is deliberately no tool for it. Amounts are decimals in the mandate's asset: USDC for Base, for example 18.50, USDG for Robinhood, or NEAR for the Near chain, for example 1.5.",
   },
 );
 
 const mandateId = z.number().int().nonnegative().describe("The mandate id, from list_mandates");
 const payment = {
   mandate_id: mandateId,
-  chain: z.enum(["Base", "Near"]).describe("Destination chain. Near pays native NEAR to a NEAR account"),
-  asset: z.string().optional().describe("Asset symbol: USDC on Base, NEAR on Near. Defaults to the chain's asset"),
+  chain: z.enum(["Base", "Robinhood", "Near"]).describe("Destination chain. Base is Base Sepolia (USDC), Robinhood is Robinhood Chain testnet (USDG), Near pays native NEAR to a NEAR account"),
+  asset: z.string().optional().describe("Asset symbol: USDC on Base, USDG on Robinhood, NEAR on Near. Defaults to the chain's asset"),
   amount: z.string().describe("Decimal amount in the asset, for example 18.50 USDC or 1.5 NEAR. Not smallest units"),
   recipient: z.string().describe("Destination address. Must match an approved recipient"),
 };
@@ -83,7 +83,7 @@ server.registerTool("check_payment", {
 
 server.registerTool("propose_payment", {
   title: "Propose a payment",
-  description: "Create an on-chain payment proposal (USDC on Base, or native NEAR on the Near chain). The contract may block it, hold it for owner review, or clear it. This call does not itself broadcast a destination transfer, but a cleared proposal may later be executed by the configured executor under the mandate. This is a state-changing action: call it only when the user explicitly asks to propose the payment. Needs BRIDLE_AGENT_ACCOUNT and BRIDLE_AGENT_KEY. Never resend a blocked or waiting payment.",
+  description: "Create an on-chain payment proposal (USDC on Base, USDG on Robinhood Chain, or native NEAR on the Near chain). The contract may block it, hold it for owner review, or clear it. This call does not itself broadcast a destination transfer, but a cleared proposal may later be executed by the configured executor under the mandate. This is a state-changing action: call it only when the user explicitly asks to propose the payment. Needs BRIDLE_AGENT_ACCOUNT and BRIDLE_AGENT_KEY. Never resend a blocked or waiting payment.",
   inputSchema: payment,
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
 }, (a) => run(() => t.proposePayment(deps, a)));

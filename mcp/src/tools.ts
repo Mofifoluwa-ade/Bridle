@@ -247,9 +247,9 @@ export async function getPaymentReceipt(d: Deps, a: { proposal_id: number }) {
     : p.chain === "Near" ? `${d.cfg.explorer.replace(/\/+$/, "")}/txns/${p.tx_hash}` : null;
   return {
     ...base, receipt_available: Boolean(explorerUrl),
-    network: p.chain === "Base" ? "Base Sepolia" : p.chain === "Near" ? "NEAR testnet" : "Solana",
+    network: p.chain === "Base" ? "Base Sepolia" : p.chain === "Robinhood" ? "Robinhood Chain testnet" : p.chain === "Near" ? "NEAR testnet" : "Solana",
     explorer_url: explorerUrl,
-    summary: explorerUrl ? `Payment executed on ${p.chain === "Base" ? "Base Sepolia" : "NEAR testnet"}.`
+    summary: explorerUrl ? `Payment executed on ${p.chain === "Base" ? "Base Sepolia" : p.chain === "Robinhood" ? "Robinhood Chain testnet" : "NEAR testnet"}.`
       : "The proposal is marked executed, but this chain does not have a configured transaction explorer.",
   };
 }
