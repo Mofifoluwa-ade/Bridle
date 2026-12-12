@@ -107,3 +107,39 @@ fn owner_withdraw_on_base_and_robinhood_work_through_the_generic_call() {
     assert_eq!(rh.asset, "USDG");
     assert_eq!(rh.status, ProposalStatus::Signing);
 }
+
+// ── Audit L1: Robinhood recipients are normalised like Base ──
+
+const CHECKSUMMED: &str = "0xAbCdEf0123456789aBcDeF0123456789AbCdEf01";
+
+#[test]
+fn a_robinhood_allowlist_entry_is_stored_lowercase_and_matches_any_case() {
+    ctx("owner.testnet", 0, T0);
+    let mut c = Bridle::new(acct("exec.testnet"));
+    ctx("owner.testnet", NEAR / 5, T0);
+    let m = c.create_mandate(
+        acct("agent.testnet"),
+        vec![Chain::Robinhood],
+        vec!["usdg".into()],
+        vec![Recipient { chain: Chain::Robinhood, address: CHECKSUMMED.into() }],
+        U128(25_000_000), U128(50_000_000), U128(20_000_000), 600, U128(NEAR), 7,
+    );
+    let stored = &c.get_mandate(m.id).unwrap().allowlist[0].address;
+    assert_eq!(stored, &CHECKSUMMED.to_lowercase());
+    ctx("agent.testnet", NEAR, T0);
+    c.post_bond(m.id);
+    ctx("agent.testnet", 0, T0);
+    for to in [CHECKSUMMED.to_string(), CHECKSUMMED.to_lowercase(), CHECKSUMMED.to_uppercase().replace("0X", "0x")] {
+        let p = c.propose_payment(m.id, Chain::Robinhood, "USDG".into(), U128(1_000_000), to);
+        assert_eq!(p.status, ProposalStatus::Ready);
+        assert_eq!(p.recipient, CHECKSUMMED.to_lowercase());
+    }
+}
+
+#[test]
+fn a_robinhood_rule_saved_with_a_mixed_case_address_still_matches() {
+    // Rules created before this fix may hold the checksummed form; matching must ignore case.
+    assert!(same_recipient(Chain::Robinhood, CHECKSUMMED, &CHECKSUMMED.to_lowercase()));
+    assert!(same_recipient(Chain::Base, CHECKSUMMED, &CHECKSUMMED.to_lowercase()));
+    assert!(!same_recipient(Chain::Near, "Vendor.testnet", "vendor.testnet"));
+}

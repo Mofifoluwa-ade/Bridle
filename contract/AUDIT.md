@@ -180,6 +180,12 @@ action with an EIP-191 signature that the contract checks with `env::ecrecover` 
 - `list_mandates_for_evm` reads a per-owner index (`evm_by_owner`), so it no longer walks every rule.
 - `evm_resolve_flag` lets an EVM owner answer a flag with a signature (`resolve_flag:ID:true|false`). The owner has no
   NEAR account, so on a confirmed flag their 30% share is burned with the burn share, not paid to the relayer.
+- **Robinhood recipients are normalised like Base** (stored lowercase, matched without case), so a checksummed
+  allowlist entry no longer fails against a lowercase proposal. Rules saved earlier with a mixed-case address keep
+  working because matching ignores case. No migration is needed.
+- **The owner's withdrawal never depends on the storage reserve.** It takes what the reserve can still cover and the
+  contract absorbs the rest, so an agent that uses the reserve up cannot trap the owner's funds. Cost: at most one
+  signing record's storage per withdrawal, paid by the contract.
 - Known gaps: nonces are sequential, so a signed action that is never relayed blocks the next one until it expires;
   the relayer still keeps a rule's storage reserve.
 
