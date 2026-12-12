@@ -180,6 +180,11 @@ action with an EIP-191 signature that the contract checks with `env::ecrecover` 
 - `list_mandates_for_evm` reads a per-owner index (`evm_by_owner`), so it no longer walks every rule.
 - `evm_resolve_flag` lets an EVM owner answer a flag with a signature (`resolve_flag:ID:true|false`). The owner has no
   NEAR account, so on a confirmed flag their 30% share is burned with the burn share, not paid to the relayer.
+- **The signed `create_mandate` action is injective** (`create_mandate_v2`): every field is length-prefixed by its UTF-8
+  byte length and every list is counted, so no asset name or address can pose as a delimiter and a signature for one
+  rule cannot authorise a different one. Asset names are limited to `A-Z0-9`, 1 to 16 characters, and Solana allowlist
+  addresses must be base58. The contract and `lib/evmAuth.ts` must stay byte-identical; a golden string pins both.
+  This changes the signed format, so the contract and the app ship together.
 - Known gaps: nonces are sequential, so a signed action that is never relayed blocks the next one until it expires;
   the relayer still keeps a rule's storage reserve.
 

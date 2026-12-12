@@ -644,6 +644,13 @@ impl Bridle {
     ) -> Mandate {
         require!(!chains.is_empty(), "choose at least one chain");
         require!(!assets.is_empty(), "choose at least one asset");
+        for a in &assets {
+            let up = a.to_uppercase();
+            require!(
+                !up.is_empty() && up.len() <= 16 && up.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()),
+                "asset names must be 1-16 chars of A-Z/0-9"
+            );
+        }
         require!(
             !chains.contains(&Chain::Near) || chains.len() == 1,
             "a NEAR mandate cannot be combined with other chains: the caps are in one asset's units"
@@ -662,7 +669,11 @@ impl Bridle {
             match r.chain {
                 Chain::Base | Chain::Robinhood => require!(evm::parse_address(&r.address).is_some(), "allowlist has an invalid EVM address"),
                 Chain::Near => require!(r.address.parse::<AccountId>().is_ok(), "allowlist has an invalid NEAR account"),
-                Chain::Solana => {}
+                Chain::Solana => require!(
+                    (32..=44).contains(&r.address.trim().len())
+                        && r.address.trim().bytes().all(|b| matches!(b, b'1'..=b'9' | b'A'..=b'H' | b'J'..=b'N' | b'P'..=b'Z' | b'a'..=b'k' | b'm'..=b'z')),
+                    "allowlist has an invalid Solana address"
+                ),
             }
         }
         let allowlist: Vec<Recipient> = allowlist
@@ -1714,6 +1725,16 @@ impl Bridle {
         bond: U128,
         expiry_days: u64,
     ) -> String {
+        // Length-prefixed (byte length) fields and counted lists, so the encoding is
+        // injective: no field value can impersonate a delimiter or split into extra
+        // list entries (audit M1). Must stay byte-identical to lib/evmAuth.ts.
+        fn enc(v: &str) -> String {
+            format!("{}:{}", v.len(), v)
+        }
+        fn enc_list(items: &[String]) -> String {
+            let inner: Vec<String> = items.iter().map(|i| enc(i)).collect();
+            format!("{}[{}]", items.len(), inner.join(","))
+        }
         let chains_s: Vec<String> = chains.iter().map(|c| format!("{:?}", c)).collect();
         let assets_s: Vec<String> = assets.iter().map(|a| a.to_uppercase()).collect();
         let allow_s: Vec<String> = allowlist
@@ -1729,17 +1750,17 @@ impl Bridle {
             })
             .collect();
         format!(
-            "create_mandate:{}:{}:{}:{}:{}:{}:{}:{}:{}:{}",
-            agent,
-            chains_s.join(","),
-            assets_s.join(","),
-            allow_s.join(","),
-            per_tx_cap.0,
-            daily_cap.0,
-            cooling_threshold.0,
-            challenge_window_s,
-            bond.0,
-            expiry_days
+            "create_mandate_v2|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            enc(agent.as_str()),
+            enc_list(&chains_s),
+            enc_list(&assets_s),
+            enc_list(&allow_s),
+            enc(&per_tx_cap.0.to_string()),
+            enc(&daily_cap.0.to_string()),
+            enc(&cooling_threshold.0.to_string()),
+            enc(&challenge_window_s.to_string()),
+            enc(&bond.0.to_string()),
+            enc(&expiry_days.to_string())
         )
     }
 
