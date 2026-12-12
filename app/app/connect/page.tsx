@@ -32,7 +32,7 @@ function Step({ n, title, done, children }: { n: number; title: string; done?: b
 }
 
 function Connect() {
-  const { agent, kind, funded, rules, busy, err, createFromWallet, createInBrowser, fund } = useWalletAgent();
+  const { agent, scoped, sharedAgent, kind, funded, rules, busy, err, createFromWallet, createInBrowser, fund, makeScopedLink } = useWalletAgent();
   const [show, setShow] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [confirmNew, setConfirmNew] = useState(false);
@@ -42,8 +42,8 @@ function Connect() {
     setOrigin(window.location.origin);
   }, []);
 
-  const link = agent && origin ? agentLink(origin, agent) : "";
-  const masked = link ? link.replace(/(\/mcp\/bk_).+$/, "$1••••••••••••••••") : "";
+  const link = sharedAgent && origin ? agentLink(origin, sharedAgent) : "";
+  const masked = link ? link.replace(/(\/mcp\/bk2?_).+$/, "$1••••••••••••••••") : "";
 
   const copy = async (what: string, text: string) => {
     try {
@@ -124,7 +124,19 @@ function Connect() {
             <details className="rounded-xl border border-line px-4 py-3 dark:border-dark-border">
               <summary className="cursor-pointer text-[14px] font-medium text-ink dark:text-white">Advanced: a personal link instead</summary>
               <div className="mt-3 space-y-3">
-                <p>For apps that cannot sign in. The link carries your agent key, so treat it like a password. It has no expiry.</p>
+                {scoped ? (
+                  <p>For apps that cannot sign in. This link carries a <strong>scoped key</strong>: on-chain it can only call <code>propose_payment</code> on the Bridle contract, so a leak cannot drain the agent&apos;s gas or bond. It has no expiry, but rotating it kills every copy of the old link at once.</p>
+                ) : (
+                  <p>For apps that cannot sign in. <strong>Warning:</strong> until you create a scoped link, this link carries your agent&apos;s full-access key — anyone holding it can sign any transaction as the agent, including draining its gas and bond. Treat it like a password. It has no expiry and cannot be revoked short of a new agent.</p>
+                )}
+                {agent && !agent.scoped && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Btn variant="outline" onClick={makeScopedLink} busy={busy} disabled={funded !== true}>
+                      {scoped ? "Rotate scoped link" : "Create a scoped link"}
+                    </Btn>
+                    <span className="text-[13px]">{funded === true ? "One transaction on the agent account, paid from its gas." : "Fund the agent first (step 2); the key change is paid from its gas."}</span>
+                  </div>
+                )}
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <code className="min-w-0 flex-1 break-all rounded-xl border border-line bg-paper px-3.5 py-3 font-mono text-[12.5px] text-ink dark:border-dark-border dark:bg-white/5 dark:text-white">{show ? link : masked}</code>
                   <div className="flex gap-2">
@@ -192,7 +204,7 @@ function Connect() {
       )}
 
       <Notice tone="warn" title="If the link leaks">
-        Anyone with it can propose payments on the rules that use this agent, but only inside their limits. Make a new agent, then create new rules with it. A wallet agent is derived from a signature of a fixed message, so never sign that message on a site you do not trust. Bridle&apos;s server sees the key whenever the link is used. This is testnet and unaudited.
+        With a scoped link, anyone holding it can only propose payments on the rules that use this agent, inside their limits — rotate the link above to kill it. With an old full-access link, they can also drain the agent&apos;s gas and bond and add keys; the only fix is a new agent and new rules, so create a scoped link and stop sharing the full one. A wallet agent is derived from a signature of a fixed message, so never sign that message on a site you do not trust. Bridle&apos;s server sees the key whenever the link is used. This is testnet and unaudited.
       </Notice>
 
       <ConfirmDialog
