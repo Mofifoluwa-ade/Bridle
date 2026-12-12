@@ -10,11 +10,11 @@
 
 pub mod evm;
 
-/// Base (EVM) addresses match regardless of letter case. Rules saved before addresses were
-/// normalised may hold a checksummed (mixed-case) address, so compare without case. Other
-/// chains stay exact.
+/// EVM addresses (Base and Robinhood) match regardless of letter case. Rules saved before
+/// addresses were normalised may hold a checksummed (mixed-case) address, so compare without
+/// case. Other chains stay exact.
 fn same_recipient(chain: Chain, a: &str, b: &str) -> bool {
-    if chain == Chain::Base {
+    if is_evm(chain) {
         a.eq_ignore_ascii_case(b)
     } else {
         a == b
@@ -679,7 +679,7 @@ impl Bridle {
         let allowlist: Vec<Recipient> = allowlist
             .into_iter()
             .map(|mut r| {
-                if r.chain == Chain::Base {
+                if is_evm(r.chain) {
                     if let Some(addr) = evm::parse_address(&r.address) {
                         r.address = format!("0x{}", evm::hex(&addr));
                     }
@@ -930,7 +930,7 @@ impl Bridle {
         self.roll_day(&mut m, now);
         self.apply_due_limits(&mut m, now);
         let asset = asset.to_uppercase();
-        let recipient = if chain == Chain::Base {
+        let recipient = if is_evm(chain) {
             if let Some(addr) = evm::parse_address(&recipient) {
                 format!("0x{}", evm::hex(&addr))
             } else {
@@ -1690,7 +1690,9 @@ impl Bridle {
         self.proposals.insert(id, p.clone());
         self.sweeps.insert(id);
         self.hold(mandate_id);
-        self.charge_storage(mandate_id, SIGNING_RECORD_BYTES);
+        // The owner's exit must never depend on state the agent can use up, so a withdrawal takes
+        // whatever the reserve can still cover and the contract absorbs the rest (audit M2).
+        self.charge_storage_up_to(mandate_id, SIGNING_RECORD_BYTES);
         event(
             "ready_to_sign",
             format!(
@@ -1791,6 +1793,13 @@ impl Bridle {
         }
         let v = if sig[64] >= 27 { sig[64] - 27 } else { sig[64] };
         require!(v <= 1, "invalid EVM signature recovery id");
+        // Reject malleable (high-s) signatures: s must be <= secp256k1 n/2, as
+        // contract/AUDIT.md and lib/relayGuard.ts already claim (audit L2).
+        const SECP256K1_N_HALF: [u8; 32] = [
+            0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+            0x5d, 0x57, 0x6e, 0x73, 0x57, 0xa4, 0x50, 0x1d, 0xdf, 0xe9, 0x2f, 0x46, 0x68, 0x1b, 0x20, 0xa0,
+        ];
+        require!(sig[32..64] <= SECP256K1_N_HALF[..], "malleable EVM signature (high s)");
         let mut sig64 = [0u8; 64];
         sig64.copy_from_slice(&sig[..64]);
         let pubkey = env::ecrecover(&hash, &sig64, v, true).unwrap_or_else(|| env::panic_str("invalid EVM signature"));
@@ -1852,6 +1861,14 @@ impl Bridle {
         let cost = bytes as u128 * env::storage_byte_cost().as_yoctonear();
         require!(r >= cost, "the mandate's storage reserve is used up; the owner must top it up");
         self.reserve.insert(mandate_id, r - cost);
+    }
+
+    /// Like `charge_storage`, but never refuses: it takes what the reserve can cover and leaves
+    /// the rest to the contract. Used only for owner withdrawals, which must always go through.
+    fn charge_storage_up_to(&mut self, mandate_id: u64, extra_bytes: u64) {
+        let Some(r) = self.reserve.get(&mandate_id).copied() else { return };
+        let cost = (PROPOSAL_BYTES + extra_bytes) as u128 * env::storage_byte_cost().as_yoctonear();
+        self.reserve.insert(mandate_id, r.saturating_sub(cost));
     }
 
     fn refund_budget(&self, m: &mut Mandate, p: &Proposal) {
