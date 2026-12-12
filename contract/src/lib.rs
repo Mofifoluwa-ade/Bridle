@@ -1770,6 +1770,13 @@ impl Bridle {
         }
         let v = if sig[64] >= 27 { sig[64] - 27 } else { sig[64] };
         require!(v <= 1, "invalid EVM signature recovery id");
+        // Reject malleable (high-s) signatures: s must be <= secp256k1 n/2, as
+        // contract/AUDIT.md and lib/relayGuard.ts already claim (audit L2).
+        const SECP256K1_N_HALF: [u8; 32] = [
+            0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+            0x5d, 0x57, 0x6e, 0x73, 0x57, 0xa4, 0x50, 0x1d, 0xdf, 0xe9, 0x2f, 0x46, 0x68, 0x1b, 0x20, 0xa0,
+        ];
+        require!(sig[32..64] <= SECP256K1_N_HALF[..], "malleable EVM signature (high s)");
         let mut sig64 = [0u8; 64];
         sig64.copy_from_slice(&sig[..64]);
         let pubkey = env::ecrecover(&hash, &sig64, v, true).unwrap_or_else(|| env::panic_str("invalid EVM signature"));
