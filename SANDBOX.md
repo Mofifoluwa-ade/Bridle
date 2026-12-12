@@ -27,7 +27,7 @@ The page also attacks a separate Robinhood rule. It is optional: until it is set
 1. As the owner, create a second mandate in the app:
    - agent: the same sandbox agent account
    - chain: Robinhood, asset: USDG
-   - allowlist: one EVM address you control
+   - allowlist: one EVM address you control, typed in lowercase (the contract matches Robinhood addresses exactly)
    - per-payment cap 10 USDG, daily cap 50 USDG, pause threshold 5 USDG, bond 0
    - a long expiry
 2. Nothing executes from this page, so the rule needs no funding.

@@ -206,10 +206,11 @@ export function evaluateMandatePolicy(
     };
   }
 
-  // Check recipient in allowlist (case-insensitive on EVM chains)
+  // Check recipient in allowlist. This mirrors the contract's `same_recipient`: case-insensitive
+  // on Base only. Robinhood is an exact match today (audit finding L1), so the local copy must be too.
   const isApproved = mandate.allowlist.some((entry) => {
     if (entry.chain !== attempt.chain) return false;
-    if (attempt.chain === "Base" || attempt.chain === "Robinhood") {
+    if (attempt.chain === "Base") {
       return entry.address.toLowerCase() === attempt.recipient.toLowerCase();
     }
     return entry.address === attempt.recipient;
