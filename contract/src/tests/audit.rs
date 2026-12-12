@@ -425,3 +425,29 @@ fn h_signed_proposal_is_not_released_early() {
     ctx("anyone.testnet", 0, T0 + 6 * DAY_NS);
     c.release_stale_signing(p.id);
 }
+
+// ── Audit M2: the owner's exit never depends on the agent-drainable reserve ──
+
+#[test]
+fn m2_owner_can_withdraw_after_the_agent_drains_the_reserve() {
+    let (mut c, m) = mandate_with(vec![Chain::Base], vec![], MIN_STORAGE_RESERVE + NEAR / 10);
+    // The agent uses the reserve up with ordinary proposals until it is refused.
+    for i in 0..2000u32 {
+        if i % 40 == 0 {
+            ctx("agent.testnet", 0, T0);
+        }
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            c.propose_payment(m.id, Chain::Base, "USDC".into(), U128(0), "x".into());
+        }));
+        if r.is_err() {
+            break;
+        }
+    }
+    let left = c.get_storage_reserve(m.id).0;
+    assert!(left < (PROPOSAL_BYTES + SIGNING_RECORD_BYTES) as u128 * env::storage_byte_cost().as_yoctonear());
+    // The owner's withdrawal still goes through, and takes only what remains.
+    ctx("owner.testnet", 0, T0);
+    let p = c.owner_withdraw_base(m.id, U128(1_000_000), ADDR.into());
+    assert_eq!(p.status, ProposalStatus::Signing);
+    assert_eq!(c.get_storage_reserve(m.id).0, 0);
+}
