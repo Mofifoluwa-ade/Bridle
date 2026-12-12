@@ -48,7 +48,14 @@ const SIGNING_RECORD_BYTES: u64 = 700;
 const MAX_RECIPIENT_LEN: usize = 128;
 const MAX_ASSET_LEN: usize = 16;
 
-// ── Chain Signatures (testnet) ──
+// ── Deployment config: Chain Signatures + EVM chains (TESTNET values) ──
+// These are compile-time constants on purpose: the token a payment goes to must never be
+// changeable at runtime, or whoever could change it could redirect every payment. A mainnet
+// deployment is a fresh contract built with mainnet values here (signer `v1.signer`, Base
+// mainnet chain id/token, Robinhood mainnet chain id/token — verify each against the chain's
+// own docs at cutover; do not copy testnet values). Derived mandate addresses depend on the
+// signer and this contract's account, so testnet-funded addresses do not carry over: plan the
+// cutover as a new deployment with new mandates, not a state migration. See contract/AUDIT.md.
 /// NEAR MPC signer. Mainnet is `v1.signer`.
 const SIGNER_ID: &str = "v1.signer-prod.testnet";
 /// Base Sepolia.
@@ -418,6 +425,24 @@ impl Bridle {
             evm_nonces: LookupMap::new(Key::EvmNonces),
             evm_by_owner: LookupMap::new(Key::EvmByOwner),
         }
+    }
+
+    /// Contract account only. Rotates the executor: the account allowed to request signatures
+    /// and report execution. A lost executor key would otherwise brick every EVM payment, and
+    /// a compromised one could grief (bad nonce/fees, fake reports) until rotated. Takes effect
+    /// immediately; proposals already Signing stay signable by the new executor.
+    #[private]
+    pub fn set_executor(&mut self, executor: AccountId) {
+        // Explicit as well as #[private], so the gate holds however the method is reached.
+        require!(
+            env::predecessor_account_id() == env::current_account_id(),
+            "only the contract account can set the executor"
+        );
+        let old = std::mem::replace(&mut self.executor, executor);
+        event(
+            "executor_set",
+            format!("{{\"old\":\"{}\",\"new\":\"{}\"}}", old, self.executor),
+        );
     }
 
     /// Upgrade a contract that has EVM owners but no per-owner index. Keeps all data and builds the
@@ -1187,7 +1212,12 @@ impl Bridle {
     /// signer to sign it with the key derived for this mandate. The executor chooses only the
     /// nonce and fees; the token, recipient and amount come from the proposal, so nobody can
     /// redirect the payment. One signature per proposal: a second call is refused.
-    /// Attach 300 TGas. Returns the stored signing record, or null if the MPC call failed.
+    /// Attach 300 TGas and the Chain Signatures fee as deposit: the whole attached deposit is
+    /// forwarded to the signer call, so the MPC fee is paid by the executor, never from the
+    /// contract balance that holds bonds, reserves and mandate funds. On testnet 1 yoctoNEAR
+    /// suffices; on mainnet attach the signer's per-signature fee (the executor sets it via
+    /// MPC_FEE_YOCTO). At least 1 yoctoNEAR is required, which the signer call itself needs.
+    #[payable]
     pub fn request_signature(
         &mut self,
         proposal_id: u64,
@@ -1197,6 +1227,8 @@ impl Bridle {
         gas_limit: u64,
     ) -> Promise {
         require!(env::predecessor_account_id() == self.executor, "only the executor can request signatures");
+        let mpc_fee = env::attached_deposit();
+        require!(mpc_fee.as_yoctonear() >= 1, "attach the MPC signing fee (at least 1 yoctoNEAR)");
         let p = self.proposal(proposal_id);
         let m = self.mandate(p.mandate_id);
         require!(p.status == ProposalStatus::Signing, "proposal is not being signed");
@@ -1258,7 +1290,7 @@ impl Bridle {
         .into_bytes();
         let signer: AccountId = SIGNER_ID.parse().unwrap();
         Promise::new(signer)
-            .function_call("sign".to_string(), args, NearToken::from_yoctonear(1), SIGN_GAS)
+            .function_call("sign".to_string(), args, mpc_fee, SIGN_GAS)
             .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_signed(proposal_id))
     }
 
@@ -1903,6 +1935,7 @@ mod tests {
     mod chains;
     mod evm_owner;
     mod fees;
+    mod m5;
 
     #[test]
     fn small_payment_is_ready_and_executes() {
@@ -2076,7 +2109,7 @@ mod tests {
         (c, p)
     }
     fn request(c: &mut Bridle, id: u64, nonce: u64) {
-        ctx("exec.testnet", 0, T0);
+        ctx("exec.testnet", 1, T0); // 1 yoctoNEAR: the testnet MPC fee, forwarded to the signer
         let _ = c.request_signature(id, nonce, U128(2_000_000), U128(1_000_000), 100_000);
     }
     fn sig(rec: u8) -> SignResponse {
@@ -2139,7 +2172,7 @@ mod tests {
     #[should_panic(expected = "max fee out of range")]
     fn executor_cannot_set_absurd_fees() {
         let (mut c, p) = signing_proposal();
-        ctx("exec.testnet", 0, T0);
+        ctx("exec.testnet", 1, T0);
         let _ = c.request_signature(p.id, 0, U128(MAX_FEE_PER_GAS + 1), U128(1), 100_000);
     }
 
@@ -2147,7 +2180,7 @@ mod tests {
     #[should_panic(expected = "gas limit out of range")]
     fn executor_cannot_set_absurd_gas_limits() {
         let (mut c, p) = signing_proposal();
-        ctx("exec.testnet", 0, T0);
+        ctx("exec.testnet", 1, T0);
         let _ = c.request_signature(p.id, 0, U128(2_000_000), U128(1), MAX_GAS_LIMIT + 1);
     }
 

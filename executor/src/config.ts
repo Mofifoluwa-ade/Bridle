@@ -7,6 +7,9 @@ export type Config = {
   executorAccount?: string;
   executorKey?: string;
   pollMs: number;
+  /** Deposit attached to request_signature and forwarded to the Chain Signatures signer.
+      Testnet needs 1 yoctoNEAR; mainnet charges a per-signature fee — set MPC_FEE_YOCTO. */
+  mpcFeeYocto: bigint;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -22,5 +25,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     executorAccount: env.EXECUTOR_ACCOUNT?.trim() || undefined,
     executorKey: env.EXECUTOR_KEY?.trim() || undefined,
     pollMs: Number(env.POLL_MS ?? 15000),
+    mpcFeeYocto: parseMpcFee(env.MPC_FEE_YOCTO),
   };
+}
+
+function parseMpcFee(raw: string | undefined): bigint {
+  if (raw === undefined || raw.trim() === "") return 1n;
+  let fee: bigint;
+  try {
+    fee = BigInt(raw.trim());
+  } catch {
+    throw new Error("MPC_FEE_YOCTO must be an integer number of yoctoNEAR");
+  }
+  if (fee < 1n) throw new Error("MPC_FEE_YOCTO must be at least 1 (the signer call needs a deposit)");
+  return fee;
 }

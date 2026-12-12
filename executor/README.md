@@ -7,7 +7,11 @@ Before it broadcasts anything, it checks that the signature recovers to the mand
 ## What you need
 
 - A deployed Bridle contract (see [../contract](../contract/README.md)) whose **executor** is an account you control, e.g. `exec.testnet`. A key for it goes in `EXECUTOR_KEY`.
-- The contract account needs a little NEAR for the 1 yocto deposit and storage.
+- The executor account pays the Chain Signatures fee: `request_signature` forwards the attached
+  deposit to the signer. Testnet needs 1 yoctoNEAR (the default); on mainnet set `MPC_FEE_YOCTO`
+  to the signer's per-signature fee. The contract balance is never used for signing fees.
+- If the executor key is lost or compromised, the contract account rotates it with
+  `set_executor`; the new executor picks up proposals already waiting for a signature.
 - Base Sepolia **ETH for gas** and **USDC** at the mandate's derived address (below). Free faucets exist for both; Circle's faucet issues Base Sepolia USDC.
 
 ## Run it
@@ -25,7 +29,8 @@ npm run once                # handle every proposal in Signing, then exit
 npm start                   # same, forever (POLL_MS, default 15000)
 ```
 
-Optional: `NEAR_RPC`, `BASE_RPC` (default https://sepolia.base.org), `NEAR_NETWORK=testnet`.
+Optional: `NEAR_RPC`, `BASE_RPC` (default https://sepolia.base.org), `NEAR_NETWORK=testnet`,
+`MPC_FEE_YOCTO` (default `1`).
 
 ## First run on testnet
 

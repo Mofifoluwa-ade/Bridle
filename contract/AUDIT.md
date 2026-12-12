@@ -184,3 +184,24 @@ action with an EIP-191 signature that the contract checks with `env::ecrecover` 
   the relayer still keeps a rule's storage reserve.
 
 Upgrade: the state gains two maps. From a contract running the fees layout (#101) call `migrate_v5`; from the audit-fix layout call `migrate_v4`; from the native-NEAR layout call `migrate`. Each installs empty EVM maps. From a contract that already has EVM owners (the layout deployed by #103) call `migrate_v6`, which adds the per-owner index and builds it with one pass over the rules. Not deployed or run on testnet.
+
+## Mainnet readiness: executor rotation, MPC fee, deployment config (audit M5)
+
+- **Executor rotation.** `set_executor` (contract account only, like `set_fees`) replaces the
+  executor immediately; proposals already Signing stay signable by the new executor, and the old
+  one is rejected from then on. A lost executor key no longer bricks EVM payments, and a
+  compromised one can be cut off without a contract upgrade.
+- **The MPC fee is paid by the executor.** `request_signature` is payable and forwards the whole
+  attached deposit to the signer call; at least 1 yoctoNEAR is required. Nothing is taken from
+  the contract balance that holds bonds, reserves and mandate funds, so repeated failing sign
+  requests cannot drain it. On testnet 1 yoctoNEAR suffices; Chain Signatures on mainnet charges
+  a per-signature fee, which the executor attaches via `MPC_FEE_YOCTO` — set it from the
+  signer's published fee schedule at cutover, and attach exactly the fee.
+- **Signer/token/chain config stays compile-time, per deployment.** The constants at the top of
+  `lib.rs` (signer, chain ids, token addresses) are deliberately not runtime-changeable: whoever
+  could change the token could redirect every payment. Cutover is therefore a fresh mainnet
+  deployment built with mainnet constants (signer `v1.signer`; Base and Robinhood mainnet chain
+  ids/tokens verified against each chain's own docs), not a state migration. Derived mandate
+  addresses depend on the signer and the contract account, so testnet-funded addresses and
+  mandates do not carry over — owners create new rules and fund the new derived addresses.
+  No state layout changed for M5, so existing migrate paths are untouched.

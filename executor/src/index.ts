@@ -60,6 +60,7 @@ function makeDeps(cfg: Config): Deps {
           gas_limit: Number(f.gasLimit),
         },
         300_000_000_000_000n,
+        cfg.mpcFeeYocto, // forwarded by the contract to the MPC signer; never from its balance
       );
       // The MPC answer arrives in a callback; wait for the stored record to leave "Requested".
       for (let i = 0; i < 20; i++) {

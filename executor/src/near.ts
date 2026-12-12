@@ -31,6 +31,6 @@ export function executorAccount(cfg: Config): Account {
   return new Account(cfg.executorAccount, new JsonRpcProvider({ url: cfg.nearRpc }), signer);
 }
 
-export async function call(cfg: Config, method: string, args: Record<string, unknown>, gas = 30_000_000_000_000n) {
-  return executorAccount(cfg).callFunction({ contractId: cfg.contractId, methodName: method, args, gas, deposit: 0n });
+export async function call(cfg: Config, method: string, args: Record<string, unknown>, gas = 30_000_000_000_000n, deposit = 0n) {
+  return executorAccount(cfg).callFunction({ contractId: cfg.contractId, methodName: method, args, gas, deposit });
 }
