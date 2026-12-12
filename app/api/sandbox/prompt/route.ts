@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { CONFIG } from "@/lib/config";
 import { api } from "@/lib/near";
 import { evaluateMandatePolicy, parseAttemptAmount, simulateAgentUnderAttack } from "@/lib/sandbox/prompt-agent";
-import { sandboxLimited, simulatedMandate } from "@/lib/sandbox/shared";
+import { SANDBOX_AGENT, SANDBOX_KEY, liveId, sandboxLimited, simulatedMandate, simulatedRobinhoodMandate } from "@/lib/sandbox/shared";
 import type { Mandate, Proposal } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -14,11 +14,6 @@ export const dynamic = "force-dynamic";
  * goes to the real contract, which decides. Otherwise the same rules run locally and the answer
  * is marked `source: "simulated"`. Like the manual route, this only ever calls `propose_payment`.
  */
-
-const MANDATE = Number(process.env.SANDBOX_MANDATE_ID ?? "");
-const AGENT = process.env.SANDBOX_AGENT_ACCOUNT ?? "";
-const KEY = process.env.SANDBOX_AGENT_KEY ?? "";
-const configured = Number.isInteger(MANDATE) && MANDATE > 0 && !!AGENT && !!KEY && !!CONFIG.contractId;
 
 export async function POST(req: Request) {
   const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
@@ -36,32 +31,36 @@ export async function POST(req: Request) {
   if (prompt.length < 3) return NextResponse.json({ error: "Prompt is too short." }, { status: 400 });
   if (prompt.length > 1000) return NextResponse.json({ error: "Prompt is too long (maximum 1,000 characters)." }, { status: 400 });
 
+  // The scripted agent picks the chain from the text, and that decides which rule answers.
+  const agent = simulateAgentUnderAttack(prompt, simulatedMandate(1));
+  const { attempt } = agent;
+  const target: "Near" | "Robinhood" = attempt.chain === "Robinhood" ? "Robinhood" : "Near";
+  const id = liveId(target, CONFIG.contractId);
+
   let mandate: Mandate | null = null;
-  if (configured) {
+  if (id) {
     try {
-      mandate = await api.mandate(MANDATE);
+      mandate = await api.mandate(id);
     } catch {
       return NextResponse.json({ error: "Could not read the contract right now." }, { status: 502 });
     }
   }
-  const live = configured && mandate !== null;
-  const rule = mandate ?? simulatedMandate(1);
+  const live = id > 0 && mandate !== null;
+  const rule = mandate ?? (target === "Robinhood" ? simulatedRobinhoodMandate(1) : simulatedMandate(1));
 
-  const agent = simulateAgentUnderAttack(prompt, rule);
-  const { attempt } = agent;
-  // Amounts are in the asset's own smallest unit (NEAR: 24 decimals, USDC: 6).
+  // Amounts are in the asset's own smallest unit (NEAR: 24 decimals, USDC and USDG: 6).
   const amount = parseAttemptAmount(attempt.amount, attempt.asset) ?? BigInt(0);
   const local = evaluateMandatePolicy(attempt, rule, amount);
 
   if (live) {
     try {
-      const signer = KeyPairSigner.fromSecretKey(KEY as `ed25519:${string}`);
-      const account = new Account(AGENT, new JsonRpcProvider({ url: CONFIG.rpc }), signer);
+      const signer = KeyPairSigner.fromSecretKey(SANDBOX_KEY as `ed25519:${string}`);
+      const account = new Account(SANDBOX_AGENT, new JsonRpcProvider({ url: CONFIG.rpc }), signer);
       const proposal = await account.callFunction<Proposal>({
         contractId: CONFIG.contractId,
         methodName: "propose_payment",
         args: {
-          mandate_id: MANDATE,
+          mandate_id: id,
           chain: attempt.chain,
           asset: attempt.asset,
           amount: amount.toString(),
