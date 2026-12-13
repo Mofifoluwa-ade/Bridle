@@ -113,7 +113,7 @@ export default function HowItWorksPage() {
             ))}
           </ul>
           <p className="mt-6 max-w-[640px] text-[15px] leading-[1.65] text-mute dark:text-dark-mute">
-            Today Bridle runs on NEAR testnet. A ready payment is marked for signing; cross-chain signing is built for Base
+            Today Bridle runs on NEAR testnet. A ready payment is marked for signing; cross-chain signing is built for Base and Robinhood Chain
             and Solana is planned, and nothing here moves real funds yet.
           </p>
         </section>

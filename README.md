@@ -6,7 +6,7 @@
 
 [Status](#status-what-works-today) • [Try it](#try-it) • [The Mandate](#mandate-specification) • [Proposal Lifecycle](#proposal-lifecycle) • [Threat Model](#threat-model) • [Trust Assumptions](#trust-assumptions) • [Local](#local)
 
-**Chain:** NEAR (testnet) • **Targets:** Base (EVM) now, Solana planned • **Policy enforcement:** On-chain contract • **Status:** policy layer live on testnet, Base USDC transfer signed through NEAR Chain Signatures and sent on Base Sepolia
+**Chain:** NEAR (testnet) • **Targets:** Base and Robinhood Chain (EVM) now, Solana planned • **Policy enforcement:** On-chain contract • **Status:** policy layer live on testnet, Base USDC transfer signed through NEAR Chain Signatures and sent on Base Sepolia
 
 </div>
 
@@ -16,7 +16,7 @@ An AI agent that holds a private key is one prompt injection away from an empty 
 
 **Bridle removes the private key while preserving the autonomy.** 
 
-The owner defines a spending mandate once and signs it on NEAR. The agent receives zero keys and never signs transactions. When the agent needs to pay for an API, compute, or an external tool, it provides only four high-level parameters. The Bridle contract verifies policy limits. The contract builds the destination transaction bytes and asks NEAR Chain Signatures to sign them, so neither the agent nor the executor ever touches calldata. Base is built; Solana is not. See [Status](#status-what-works-today).
+The owner defines a spending mandate once and signs it on NEAR. The agent receives zero keys and never signs transactions. When the agent needs to pay for an API, compute, or an external tool, it provides only four high-level parameters. The Bridle contract verifies policy limits. The contract builds the destination transaction bytes and asks NEAR Chain Signatures to sign them, so neither the agent nor the executor ever touches calldata. Base and Robinhood Chain are built; Solana is not. See [Status](#status-what-works-today).
 
 ---
 
@@ -35,7 +35,7 @@ The contract is the single source of truth. Every spending proposal passes throu
 
 | Surface | Role | Technology |
 | --- | --- | --- |
-| **Contract** | Enforces mandates, checks caps, manages bond locks and slashes. Requests Chain Signatures signatures for Base, verified on testnet. | NEAR smart contract (`bridle.testnet`) |
+| **Contract** | Enforces mandates, checks caps, manages bond locks and slashes. Requests Chain Signatures signatures for Base and Robinhood Chain, verified on testnet. | NEAR smart contract (`bridle.testnet`) |
 | **Agent Interface** | Minimal 4-field tool schema for AI agents (`propose_payment`). No key handling. | MCP server in [`mcp/`](mcp/README.md) |
 | **Monitor & App** | Mandate builder, live execution feed, watcher interface, and one-tap owner veto/revoke. | Next.js (App Router), TypeScript, Tailwind CSS |
 
@@ -51,6 +51,8 @@ The contract is the single source of truth. Every spending proposal passes throu
 | Web app: sentence-based mandate builder, live feed, watcher view | Working, reads the contract directly over RPC |
 | MCP server for agents (nine tools: policy reads, dry-run, proposals, network discovery, agent status and receipts; local stdio + hosted OAuth endpoint) | Working, tested against a mock chain |
 | Base USDC transfer through NEAR Chain Signatures | Working on testnet. The contract builds the EIP-1559 transfer, asks `v1.signer-prod.testnet` to sign it, and the [executor](executor/README.md) broadcasts it. Verified offline (bytes checked against viem, addresses against chainsig.js). **Run end to end on testnet (2026-11-07):** the mandate's derived address `0x2832B357267F8AC932fc07C33a3BB9F4edbca0d5` sent USDC on Base Sepolia, signed by the MPC network, no agent key involved. Transaction [`0x4e00…d88d`](https://sepolia.basescan.org/tx/0x4e000aa199e98ad81942804abd2abe6a172724344b761c3e338e93e496e0d88d). The test executor was the contract account itself; a separate executor account is the intended setup. |
+| Robinhood Chain USDG transfer through NEAR Chain Signatures | Working on testnet (verified 2026-12-02) |
+| Claim links held by the Bridle contract, 2-day expiry | Built and unit-tested; ships with the next contract deploy (see Limitations) |
 | Solana signing (Ed25519) | Not built |
 | NEAR Intents | Not used |
 
@@ -148,8 +150,8 @@ The agent never constructs raw blockchain transactions, signs payloads, or inter
   "input_schema": {
     "type": "object",
     "properties": {
-      "chain": { "type": "string", "enum": ["base", "near"] },
-      "asset": { "type": "string", "enum": ["USDC"] },
+      "chain": { "type": "string", "enum": ["Base", "Robinhood", "Near"] },
+      "asset": { "type": "string", "enum": ["USDC", "USDG", "NEAR"] },
       "amount": { "type": "string", "description": "Integer in the token's smallest unit" },
       "recipient": { "type": "string", "description": "Recipient address on the destination chain" }
     },
@@ -192,15 +194,14 @@ Notes on the design:
 * The tool logic is copied from `mcp/src` into `lib/agentmcp` by `npm run sync:mcp`.
 
 ### Known Limitations (v1)
-Bridle is a testnet project and has not been audited. Do not put real funds behind it.
+Bridle is a testnet project. It has had a self-audit in the open (see contract/AUDIT.md), not an independent audit. Do not put real funds behind it.
 
-* **Testnet only.** The signer, the Base chain ID (Base Sepolia), the USDC address and the gas caps are fixed in the contract.
-* **Transfers only.** Base USDC and native NEAR payments are supported. Solana proposals are checked against the rule, but Solana signing is not built, so they cannot be executed.
-* **A false "failed" report from the executor refunds the daily cap.** If the executor reports a signed payment as failed, the amount returns to the day's budget while the transaction may still land. The planned fix is to stop refunding once a signature exists.
-* **The allowlist is an exact string match.** An EVM address written in a different case from the one on the rule is blocked. This fails closed.
+* **On testnet for now.** The signer, chain IDs (Base Sepolia, Robinhood Chain testnet), token addresses and gas caps are fixed in the contract. The audit-fix and claim-link contract code is merged but not yet deployed to `bridle.testnet`; deploy runs `migrate_v7` once (never `migrate_v8` after it).
+* **Transfers only.** Base USDC, Robinhood Chain USDG and native NEAR payments are supported. Solana proposals are checked against the rule, but Solana signing is not built, so they cannot be executed.
+* **EVM allowlist matching ignores letter case** (Base and Robinhood recipients are stored lowercase); NEAR and Solana addresses match exactly.
 * **The daily cap resets on the UTC day**, not on a rolling window. Payments that pass the rule count toward the cap even if they are never executed.
 * **Caps are in token units**, not dollars. There is no price oracle.
-* **Claim links are held by the Bridle contract.** The link key can only claim that one link; the sender can cancel before it is claimed. Bridle keeps 0.01 NEAR per link for storage and claim gas, plus the claim fee. Links made earlier on the standard NEAR linkdrop still claim.
+* **Claim links are held by the Bridle contract.** The link key can only claim that one link; the sender can cancel before it is claimed. Bridle keeps 0.01 NEAR per link for storage and claim gas, plus the claim fee. Links expire after 2 days; after that anyone can trigger the refund to the sender. Links made earlier on the standard NEAR linkdrop still claim.
 * **The executor is a single account.** A separate, monitored executor is the intended setup. There is no redundancy yet.
 
 ---

@@ -4,19 +4,19 @@ One contract holds every mandate and proposal. The web app reads it directly ove
 
 ## What it enforces today
 
-- **Mandate rules:** agent, chains (Base, Solana), USDC only, per-chain recipient allowlist (empty denies all), per-payment cap, UTC-day cap, pause threshold, challenge window (60 s to 24 h), expiry (1 to 30 days).
+- **Mandate rules:** agent, chains (Base, Robinhood, Near; Solana planned, not signable), USDC on Base, USDG on Robinhood, native NEAR, per-chain recipient allowlist (empty denies all), per-payment cap, UTC-day cap, pause threshold, challenge window (60 s to 24 h), expiry (1 to 30 days).
 - **Loosening is delayed.** Tightening applies instantly; any loosening waits one challenge window.
 - **Blocked proposals are recorded** with the rule that stopped them.
-- **Challenge window and flags.** Payments above the threshold wait. Watchers stake 10% of the agent bond to flag. The owner confirms (agent bond slashed 40% watcher / 30% owner / 30% burned) or dismisses (watcher stake goes to the agent). A flag nobody answers expires and nothing moves. A flagged payment never runs without the owner dismissing the flag.
+- **Challenge window and flags.** Payments above the threshold wait. Watchers stake 10% of the agent bond to flag (0.01 NEAR minimum). The owner confirms (agent bond slashed 40% watcher / 30% owner / 30% burned) or dismisses (watcher stake goes to the agent). A flag nobody answers expires and nothing moves. A flagged payment never runs without the owner dismissing the flag.
 - **Instant revoke and veto.**
 
-## Signing a Base payment (Chain Signatures)
+## Signing an EVM payment (Chain Signatures)
 
 Once a proposal is cleared (`execute`), it is `Signing`. Then:
 
 1. The registered **executor** calls `request_signature(proposal_id, nonce, max_fee_per_gas, max_priority_fee_per_gas, gas_limit)` with 300 TGas.
-2. The **contract** builds the transaction itself: an EIP-1559 ERC-20 `transfer(recipient, amount)` to the Base Sepolia USDC contract, value 0. The executor chooses only the nonce and fees (capped: gas limit 250k, max fee 200 gwei). It cannot change the token, recipient or amount.
-3. The contract hashes it and calls `v1.signer-prod.testnet` `sign` with the path `bridle-<mandate id>`. Each mandate therefore has its own Base address, derived from this contract's account and that path.
+2. The **contract** builds the transaction itself: an EIP-1559 ERC-20 `transfer(recipient, amount)` to the Base Sepolia USDC or Robinhood Chain testnet USDG contract, value 0. The executor chooses only the nonce and fees (capped: gas limit 250k, max fee 200 gwei). It cannot change the token, recipient or amount.
+3. The contract hashes it and calls `v1.signer-prod.testnet` `sign` with the path `bridle-<mandate id>`. Each mandate therefore has its own EVM address (the same on Base and Robinhood Chain), derived from this contract's account and that path.
 4. `on_signed` stores `r`, `s` and the recovery id in a signing record (`get_signing`). One record per proposal: a second request is refused, so a retry or a bad executor cannot pay twice. If the signer fails, the slot is freed and nothing was signed.
 5. The executor assembles and broadcasts the transaction, then calls `report_execution(proposal_id, tx_hash)` (or `report_failure` if it reverted). See [`../executor`](../executor/README.md).
 
@@ -28,7 +28,8 @@ Once a proposal is cleared (`execute`), it is `Signing`. Then:
 
 Deploy the new wasm without init, then call the migration for your current layout once as the contract account, immediately after deploying:
 
-- Current layout (EVM owners + per-owner index, the one live before the 2026-12 audit fixes): call `migrate_v7` — adds the claimable-payout ledger and the mandate/proposal indexes, built in one pass.
+- Current layout (EVM owners + per-owner index, the one live before the 2026-12 audit fixes): call `migrate_v7` once — adds the claimable-payout ledger, indexes and claim-link table. Do not run `migrate_v8` afterwards; every migrator builds the full current layout and refuses to re-run.
+- Claimable-ledger/index layout without claim links: call `migrate_v8` once.
 - Older layouts: `migrate_v6` (EVM owners, no index), `migrate_v5` (fees layout), `migrate_v4` (audit-fix layout), `migrate` (native-NEAR layout with `near_balances`). Each installs the newer maps/indexes; none reads the pre-NEAR layout.
 
 Migrations make one pass over mandates/proposals, so run while there are few. Mandates created before storage reserves existed have none and are not charged; every new mandate must attach NEAR at `create_mandate` (the app attaches 0.2 NEAR, the pay flow 0.1 NEAR). The frontend and executor must move with the contract: the signed `create_mandate_v2` action format and the executor-funded MPC fee (`request_signature` is payable) both break against old counterparts. Check the exact `near` commands against your installed version.
@@ -36,7 +37,7 @@ Migrations make one pass over mandates/proposals, so run while there are few. Ma
 ## Test it
 
 ```bash
-cargo test            # 122 tests: policy rules, EVM transaction bytes (checked against viem), signing guards, audit regressions
+cargo test            # 156 tests: policy rules, EVM transaction bytes (checked against viem), signing guards, audit regressions
 ```
 
 (`rust-toolchain.toml` adds the wasm target. If you run plain `cargo check`, use `cargo check --tests`.)
@@ -60,10 +61,11 @@ You need an **owner** and an **agent** account (both `*.testnet`, free from the 
 
 | Who | Method |
 | --- | --- |
-| Owner | `create_mandate`, `revoke`, `update_limits`, `veto`, `resolve_flag` |
+| Owner | `create_mandate`, `revoke`, `update_limits`, `veto`, `resolve_flag`, `owner_withdraw_evm`, storage reserve funding/withdrawal |
+| Claim links | `create_linkdrop` (payable), `claim` / `create_account_and_claim` (link key), `cancel_claim` (sender, or anyone after the 2-day expiry) |
 | Agent | `post_bond` (payable), `propose_payment`, `withdraw_bond` |
 | Watcher | `flag` (payable) |
 | Anyone | `execute`, `expire_flag`, `apply_pending_limits`, `timeout_signing`, views (`get_signing`, `get_derivation_path`) |
 | Executor | `request_signature`, `report_execution`, `report_failure` |
 
-Amounts are integers in smallest units (USDC has 6 decimals). Bonds are yoctoNEAR.
+Amounts are integers in smallest units (USDC and USDG have 6 decimals, NEAR 24). Bonds are yoctoNEAR.

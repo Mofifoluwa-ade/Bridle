@@ -17,17 +17,17 @@ const stages: Stage[] = [
     items: [
       "Spending rules enforced by a NEAR contract",
       "Native NEAR, USDC on Base Sepolia, and USDG on Robinhood Chain",
-      "Payment-request links and one-click Pay",
+      "Payment-request links, claim links and one-click Pay",
       "bridle-mcp for agents",
     ],
   },
   {
     tag: "Next",
-    title: "Auditing",
+    title: "Hardening",
     state: "next",
     items: [
-      "Contract audit, done by the author in the open",
-      "Findings and fixes published in the docs",
+      "Self-audit findings fixed and published in the docs",
+      "Deploy the fixed contract and verify end to end",
       "A separate executor account",
       "On-chain payment requests",
     ],
@@ -37,7 +37,7 @@ const stages: Stage[] = [
     title: "Mainnet",
     state: "next",
     items: [
-      "Launch on NEAR mainnet once the audit is done",
+      "Launch on NEAR mainnet once testnet holds up",
       "Real assets, with limits kept small at first",
     ],
   },

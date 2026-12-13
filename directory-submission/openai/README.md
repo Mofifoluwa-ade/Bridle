@@ -20,7 +20,7 @@ This folder is a **submission draft**, not an uploaded or submitted plugin.
 
 ## Product accuracy
 
-The current server exposes nine tools. It runs on NEAR testnet and supports Base Sepolia USDC and native NEAR. Solana is planned, not executable. A successful proposal call is not proof of a completed transfer; only an Executed proposal with a destination transaction hash has a receipt.
+The current server exposes nine tools. It runs on NEAR testnet and supports Base Sepolia USDC, Robinhood Chain testnet USDG and native NEAR. Solana is planned, not executable. A successful proposal call is not proof of a completed transfer; only an Executed proposal with a destination transaction hash has a receipt.
 
 ## Known blocker
 
@@ -28,4 +28,4 @@ The current hosted OAuth implementation is stateless. It seals tokens, but has n
 
 ## Eligibility risk
 
-OpenAI's public directory guidelines say trial/demo plugins are not accepted. Bridle currently operates on testnets only and is not a production mainnet payment product. The package does not disguise that status. Before spending time on a formal submission, ask OpenAI whether a functional testnet-only protocol integration is eligible; do not claim mainnet or production payment availability.
+OpenAI's public directory guidelines say trial/demo plugins are not accepted. Bridle currently operates on testnets for now and is not a production mainnet payment product. The package does not disguise that status. Before spending time on a formal submission, ask OpenAI whether a functional testnet protocol integration is eligible; do not claim mainnet or production payment availability.

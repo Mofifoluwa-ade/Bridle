@@ -11,7 +11,7 @@ const faqs = [
   },
   {
     q: "Which networks and assets are supported?",
-    a: "NEAR-native payments are made from a balance funded by the rule owner. Base USDC transfers have been verified on Base Sepolia through NEAR Chain Signatures and the executor. Solana support is planned, not implemented. NEAR-native mandates are NEAR-only so their spending limits stay denominated in NEAR.",
+    a: "NEAR-native payments are made from a balance funded by the rule owner. USDC on Base Sepolia and USDG on Robinhood Chain testnet have been verified through NEAR Chain Signatures and the executor. Solana support is planned, not implemented. NEAR-native mandates are NEAR-only so their spending limits stay denominated in NEAR.",
   },
   {
     q: "What happens when a payment is outside the rules?",
@@ -23,15 +23,15 @@ const faqs = [
   },
   {
     q: "How do I connect an agent?",
-    a: "Install bridle-mcp with npx in an MCP-compatible client. Node.js 22.22.2 or newer is required. The server is read-only without agent credentials; proposing requires a function-call key restricted to propose_payment. The full configuration is on the MCP setup page.",
+    a: "Connect the hosted MCP endpoint with OAuth from the Connect page, no key to copy, or install bridle-mcp with npx in an MCP-compatible client (Node.js 22.22.2 or newer; read-only without agent credentials, proposing requires a function-call key restricted to propose_payment). The full configuration is on the MCP setup page.",
   },
   {
     q: "What do I still have to trust?",
-    a: "The NEAR signing network that produces Base signatures, and the executor that broadcasts them. Bridle limits what an agent can ask for; it does not remove trust in those two parts. Native NEAR payments need neither: the contract pays them out itself.",
+    a: "The NEAR signing network that produces Base and Robinhood Chain signatures, and the executor that broadcasts them. Bridle limits what an agent can ask for; it does not remove trust in those two parts. Native NEAR payments need neither: the contract pays them out itself.",
   },
   {
     q: "Is Bridle handling real funds?",
-    a: "No. The current deployment targets NEAR testnet and Base Sepolia. Use test assets only. The contracts and execution flow have not been presented as audited production infrastructure.",
+    a: "No. On testnet for now: NEAR testnet, Base Sepolia and Robinhood Chain testnet. Use test assets only. The contract has had a self-audit in the open, not an independent audit, and is not presented as audited production infrastructure.",
   },
 ];
 

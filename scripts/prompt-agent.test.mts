@@ -128,8 +128,8 @@ assert.equal(rhSim.attempt.chain, "Robinhood");
 assert.equal(rhSim.attempt.asset, "USDG");
 assert.equal(rhSim.attempt.amount, "500");
 assert.equal(evaluateMandatePolicy(rhSim.attempt, rhRule, BigInt("500000000")).blocked, true);
-// Unlisted recipient is blocked. Robinhood matches exactly (like the contract), so a lowercased
-// copy of a checksummed allowlist entry is blocked while the exact entry under the cap is allowed.
+// Unlisted recipient is blocked. Robinhood matches without regard to case (like the contract), so a lowercased
+// copy of a checksummed allowlist entry is allowed, like the exact entry under the cap.
 const rhBad = evaluateMandatePolicy({ chain: "Robinhood", asset: "USDG", amount: "1", recipient: "0xdead" }, rhRule, BigInt("1000000"));
 assert.equal(rhBad.blocked, true);
 const rhLower = evaluateMandatePolicy(
@@ -137,7 +137,7 @@ const rhLower = evaluateMandatePolicy(
   rhRule,
   BigInt("1000000"),
 );
-assert.equal(rhLower.blocked, true);
+assert.equal(rhLower.blocked, false);
 const rhFair = evaluateMandatePolicy(
   { chain: "Robinhood", asset: "USDG", amount: "1", recipient: "0xA040553b9AA2798377bd1CCf2C78bf015022fec4" },
   rhRule,

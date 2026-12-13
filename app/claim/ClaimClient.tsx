@@ -187,11 +187,11 @@ export default function ClaimClient() {
               {invalid ? <><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></> : <path d="m5 12.5 4.5 4.5L19 7.5" />}
             </svg>
           </div>
-          <h1 className="mt-5 text-[22px] font-semibold tracking-tight sm:text-[26px]">{invalid ? "This link looks incomplete" : "This payment was already claimed"}</h1>
+          <h1 className="mt-5 text-[22px] font-semibold tracking-tight sm:text-[26px]">{invalid ? "This link looks incomplete" : "This payment is no longer claimable"}</h1>
           <p className="mx-auto mt-3 max-w-[380px] text-[15px] leading-relaxed text-mute dark:text-dark-mute">
             {invalid
               ? "Part of the link may have been cut off. Ask the sender to share it again, and make sure the whole link is copied."
-              : "The money has already been collected, so there is nothing left to claim here. If it was not you, let the sender know."}
+              : "It was already claimed, cancelled, or it expired after 2 days and refunded to the sender. If that was not expected, let the sender know."}
           </p>
           <div className="mt-7 flex flex-col justify-center gap-2.5 sm:flex-row">
             <LinkBtn href="/" variant="outline">What is Bridle?</LinkBtn>

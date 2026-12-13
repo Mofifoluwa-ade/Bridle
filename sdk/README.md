@@ -44,13 +44,13 @@ if (check.outcome === "blocked") {
 | `proposal(id)` / `proposals(ruleId, limit?)` | Read proposals, newest first | No |
 | `waitFor(proposalId, opts?)` | Polls until the proposal is final or the time runs out | No |
 
-A payment is `{ chain: "Base" | "Near", amount: "18.50", recipient, asset? }`. Amounts are plain decimals in the asset (USDC on Base, NEAR on Near), never smallest units.
+A payment is `{ chain: "Base" | "Robinhood" | "Near", amount: "18.50", recipient, asset? }`. Amounts are plain decimals in the asset (USDC on Base, USDG on Robinhood, NEAR on Near), never smallest units.
 
 ## Good to know
 
 - `check()` mirrors the contract's checks so an agent can ask first. If the two ever disagree, the contract wins.
 - A payment over the rule's review threshold waits for the owner. `waitFor()` returns the current state if the timer outlasts your timeout.
 - Use a function-call key that can only call `propose_payment` on the Bridle contract. Never give an agent a full-access key.
-- Testnet only for now. Solana is planned and not payable.
+- On testnet for now. Solana is planned and not payable.
 
 MIT licensed. Part of [Bridle](https://github.com/Mofifoluwa-ade/Bridle).

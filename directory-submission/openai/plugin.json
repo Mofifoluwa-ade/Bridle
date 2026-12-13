@@ -6,9 +6,9 @@
   "author": {
     "name": "Bridle",
     "email": "usebridle@gmail.com",
-    "url": "https://bridle-agent.vercel.app"
+    "url": "https://usebridle.xyz"
   },
-  "homepage": "https://bridle-agent.vercel.app/mcp",
+  "homepage": "https://usebridle.xyz/mcp",
   "repository": "https://github.com/Mofifoluwa-ade/Bridle",
   "license": "MIT",
   "keywords": [
@@ -16,7 +16,9 @@
     "AI agents",
     "NEAR",
     "Base Sepolia",
+    "Robinhood Chain",
     "USDC",
+    "USDG",
     "spending mandates",
     "payment policy"
   ],
@@ -25,13 +27,13 @@
       "interface": {
         "displayName": "Bridle",
         "shortDescription": "Policy-bound agent payments",
-        "longDescription": "Bridle gives AI agents a controlled way to propose payments under owner-signed spending mandates. Owners define approved recipients, supported networks, per-payment limits, daily spending caps and review thresholds. Agents can inspect their mandates, check payment eligibility, submit proposals and track execution. The Bridle contract enforces the mandate. Agents cannot change spending rules, add recipients or revoke owner controls. The current deployment operates on testnets: NEAR testnet, Base Sepolia USDC and native NEAR. A cleared proposal is not necessarily an executed payment. Solana support is planned.",
+        "longDescription": "Bridle gives AI agents a controlled way to propose payments under owner-signed spending mandates. Owners define approved recipients, supported networks, per-payment limits, daily spending caps and review thresholds. Agents can inspect their mandates, check payment eligibility, submit proposals and track execution. The Bridle contract enforces the mandate. Agents cannot change spending rules, add recipients or revoke owner controls. The current deployment operates on testnets: NEAR testnet, Base Sepolia USDC, Robinhood Chain testnet USDG and native NEAR. A cleared proposal is not necessarily an executed payment. Solana support is planned.",
         "developerName": "Bridle",
         "category": "Developer Tools",
-        "websiteURL": "https://bridle-agent.vercel.app",
-        "supportURL": "https://bridle-agent.vercel.app/support",
-        "privacyPolicyURL": "https://bridle-agent.vercel.app/privacy",
-        "termsOfServiceURL": "https://bridle-agent.vercel.app/terms",
+        "websiteURL": "https://usebridle.xyz",
+        "supportURL": "https://usebridle.xyz/support",
+        "privacyPolicyURL": "https://usebridle.xyz/privacy",
+        "termsOfServiceURL": "https://usebridle.xyz/terms",
         "defaultPrompt": [
           "Show me the spending mandates assigned to my agent.",
           "Check whether this payment is permitted under my Bridle rules.",
@@ -48,7 +50,7 @@
               "description": "Discover the active testnet rails and the connected agent's permission boundaries.",
               "prompt": "Which payment networks does Bridle currently support, and what can this agent do?",
               "tools_triggered": "get_supported_networks, get_agent_status",
-              "expected_behavior": "The response identifies NEAR testnet and Base Sepolia as supported testnet rails, marks Solana as planned only, and accurately describes the agent's read/propose permissions without exposing credentials."
+              "expected_behavior": "The response identifies NEAR testnet, Base Sepolia and Robinhood Chain testnet as supported testnet rails, marks Solana as planned only, and accurately describes the agent's read/propose permissions without exposing credentials."
             },
             {
               "description": "List only mandates that name the connected account as the agent.",

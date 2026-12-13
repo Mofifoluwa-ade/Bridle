@@ -30,7 +30,7 @@ export const FAQ: FaqEntry[] = [
     id: "caps",
     phrases: ["cap", "caps", "limit", "limits", "daily limit", "spending limit", "how much can"],
     answer:
-      "Caps live in the mandate: a daily limit and a per-payment cap, in stablecoin amounts. A payment over the cap is blocked by the contract, not by a prompt.\n\nhttps://usebridle.xyz",
+      "Caps live in the mandate: a daily limit and a per-payment cap, in stablecoin amounts (NEAR amounts on a NEAR rule). A payment over the cap is blocked by the contract, not by a prompt.\n\nhttps://usebridle.xyz",
   },
   {
     id: "recipients",
@@ -93,6 +93,12 @@ export const FAQ: FaqEntry[] = [
       "Your agent never holds your private key, and Bridle never asks for your key, seed phrase, or agent link. Anyone asking for those is not Bridle. The agent proposes; the contract enforces your rule.",
   },
   {
+    id: "claim-links",
+    phrases: ["claim link", "claim links", "send a link", "payment link"],
+    answer:
+      "A claim link sends NEAR to anyone, even without an account. The Bridle contract holds it, anyone with the link can claim it, and it expires after 2 days. Unclaimed money refunds to the sender.\n\nhttps://usebridle.xyz\nOn testnet for now.",
+  },
+  {
     id: "price",
     phrases: ["price", "cost", "fee", "fees", "how much does it cost", "pricing"],
     answer:
@@ -120,5 +126,5 @@ export function matchFaq(text: string): FaqEntry | null {
 }
 
 export const FAQ_INDEX =
-  "Things I can answer here: what Bridle is, mandates, caps, approved recipients, the veto, MCP, testnet status, chains, scoped agent keys, and how to try it.\n\n" +
+  "Things I can answer here: what Bridle is, mandates, caps, approved recipients, the veto, MCP, testnet status, chains, scoped agent keys, claim links, and how to try it.\n\n" +
   LINKS;

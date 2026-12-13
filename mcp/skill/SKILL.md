@@ -16,8 +16,8 @@ Your owner has signed a mandate: the chains, approved recipients and caps you ma
 
 ## Rules for yourself
 
-- Amounts are decimal USDC, such as `18.50`.
-- Recipients must match the approved list exactly, including letter case. Never guess an address.
+- Amounts are decimals in the chain's asset: USDC on Base, USDG on Robinhood, NEAR on Near, such as `18.50`.
+- Recipients must be on the approved list; EVM addresses match without regard to letter case. Never guess an address.
 - If a payment is blocked, stop. Do not retry with a smaller amount, a split payment or a different address to get around the rule. A blocked attempt is recorded and the owner sees it.
 - If a payment is waiting for review, do not resend it. Tell the owner it is waiting and why.
 - If you need a higher limit or a new recipient, ask your owner. Only they can change the mandate.
@@ -25,4 +25,4 @@ Your owner has signed a mandate: the chains, approved recipients and caps you ma
 
 ## Honest limits of this version
 
-Base signing has been verified end to end on testnet (a USDC transfer on Base Sepolia, 2026-11-07), and Solana is planned, not built. A proposal can be cleared by the mandate without funds having moved yet, because a separate executor signs and broadcasts it. Report it as "cleared" unless the proposal shows it was executed.
+Base and Robinhood Chain signing verified end to end on testnet (USDC on Base Sepolia, USDG on Robinhood Chain testnet), and Solana is planned, not built. On testnet for now. A proposal can be cleared by the mandate without funds having moved yet, because a separate executor signs and broadcasts it. Report it as "cleared" unless the proposal shows it was executed.

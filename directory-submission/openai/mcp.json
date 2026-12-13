@@ -3,7 +3,7 @@
   "mcpServers": {
     "bridle": {
       "type": "streamable-http",
-      "url": "https://bridle-agent.vercel.app/mcp",
+      "url": "https://usebridle.xyz/mcp",
       "extensions": {
         "com.openai": {
           "auth": {
@@ -11,7 +11,7 @@
             "client": {
               "mode": "dcr"
             },
-            "registrationUrl": "https://bridle-agent.vercel.app/api/oauth/register",
+            "registrationUrl": "https://usebridle.xyz/api/oauth/register",
             "baseScopes": [
               "agent"
             ]
