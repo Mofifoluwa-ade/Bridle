@@ -67,9 +67,9 @@ export default function MandatesPage() {
 
   const totalSpentToday = useMemo(() => {
     return mandates
-      .filter((m) => m.state === "Active" && unitOfMandate(m) === "USDC")
+      .filter((m) => m.state === "Active" && nsToMs(m.expires_at) > now && unitOfMandate(m) === "USDC")
       .reduce((acc, m) => acc + spentToday(m), BigInt(0));
-  }, [mandates]);
+  }, [mandates, now]);
 
   const filteredMandates = useMemo(() => {
     return mandates.filter((m) => {
@@ -127,7 +127,7 @@ export default function MandatesPage() {
       {!accountId && (
         <div className="rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div>
-            <p className="font-semibold text-ink dark:text-white">Viewing demo rules</p>
+            <p className="font-semibold text-ink dark:text-white">Connect a wallet to see your rules</p>
             <p className="text-mute dark:text-dark-mute mt-0.5">
               Connect your NEAR testnet account to view and manage your on-chain agent spending rules.
             </p>
@@ -136,6 +136,17 @@ export default function MandatesPage() {
             {ready ? "Connect wallet" : "Loading wallet…"}
           </Btn>
         </div>
+      )}
+
+      {liveMandates.error && (
+        <Notice tone="bad" title="Could not load your spending rules">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>The network did not answer. Your rules may still be active on-chain.</span>
+            <Btn size="sm" variant="outline" onClick={liveMandates.refresh}>
+              Try again
+            </Btn>
+          </div>
+        </Notice>
       )}
 
       {/* Metric Stat Cards */}
@@ -161,12 +172,12 @@ export default function MandatesPage() {
         <Stat
           label="Total daily budget"
           value={usdc(totalDailyBudget)}
-          sub="Maximum spending allowance per 24 hours across active rules"
+          sub="USDC rules only · maximum allowance per 24 hours"
         />
         <Stat
           label="Total spent today"
           value={usdc(totalSpentToday)}
-          sub={`Resets automatically every 24 hours on-chain`}
+          sub="USDC rules only · resets automatically every 24 hours"
         />
       </div>
 
@@ -217,12 +228,18 @@ export default function MandatesPage() {
             <Skeleton className="h-44 rounded-2xl" />
             <Skeleton className="h-44 rounded-2xl" />
           </div>
+        ) : liveMandates.error && !liveMandates.data ? (
+          <p className="pt-2 text-center text-[13px] text-mute dark:text-dark-mute">
+            Your rules will appear here once the network responds.
+          </p>
         ) : filteredMandates.length === 0 ? (
           <div className="py-10 text-center">
             <Empty
               title={
                 search
                   ? "No matching spending rules found"
+                  : !accountId
+                  ? "Connect to see your rules"
                   : filter !== "All"
                   ? `No ${filter.toLowerCase()} rules`
                   : "No spending rules created yet"
@@ -230,6 +247,8 @@ export default function MandatesPage() {
             >
               {search
                 ? `No rules match "${search}". Try clearing your search query.`
+                : !accountId
+                ? "Connect your NEAR testnet account to view and manage your on-chain agent spending rules."
                 : filter === "Needs deposit"
                 ? "None of your spending rules are currently awaiting an agent security deposit."
                 : "Set spending limits and recipient allowlists to enable autonomous AI agent transactions safely."}
@@ -238,6 +257,10 @@ export default function MandatesPage() {
               {search ? (
                 <Btn size="sm" variant="outline" onClick={() => setSearch("")}>
                   Clear search
+                </Btn>
+              ) : !accountId ? (
+                <Btn size="sm" onClick={signIn} disabled={!ready}>
+                  {ready ? "Connect wallet" : "Loading wallet…"}
                 </Btn>
               ) : (
                 <LinkBtn href="/app/mandates/new" variant="accent" size="sm">

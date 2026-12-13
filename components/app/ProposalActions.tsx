@@ -10,7 +10,7 @@ import { Btn, Notice, inputCls } from "./ui";
 import { useWallet } from "./WalletProvider";
 
 /** Every action the connected account may take on one proposal. Shows only what applies. */
-export function ProposalActions({ proposal: p, mandate: m, now, onDone, intent = null }: { proposal: Proposal; mandate: Mandate; now: number; onDone: () => void; intent?: "approve" | "block" | null }) {
+export function ProposalActions({ proposal: p, mandate: m, now, onDone, intent = null, hideConnect = false }: { proposal: Proposal; mandate: Mandate; now: number; onDone: () => void; intent?: "approve" | "block" | null; hideConnect?: boolean }) {
   const { accountId, call, signIn } = useWallet();
   const evmOwner = usePoll(`pevm${m.id}`, () => api.evmOwner(m.id));
   const [busy, setBusy] = useState<string | null>(null);
@@ -47,12 +47,14 @@ export function ProposalActions({ proposal: p, mandate: m, now, onDone, intent =
   const canTimeout = p.status === "Signing" && p.chain !== "Near" && now >= execAt + 3600_000;
 
   if (!canVeto && !canResolve && !canExecute && !holding && !canFlag && !canExpire && !canTimeout) return null;
-  if (!accountId)
+  if (!accountId) {
+    if (hideConnect) return null;
     return (
       <div className="flex items-center gap-3">
         <Btn onClick={signIn}>Connect wallet to take action</Btn>
       </div>
     );
+  }
 
   const ring = "ring-2 ring-offset-2 ring-accent dark:ring-[#46D9A4] dark:ring-offset-dark-bg";
   return (

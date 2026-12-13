@@ -1,10 +1,10 @@
 "use client";
 
-import { ChainSelect, ChainTag } from "@/components/app/ChainSelect";
+import { ChainTag } from "@/components/app/ChainSelect";
 import Link from "next/link";
-import { NeedsContract } from "@/components/app/Gate";
 import { ProposalActions } from "@/components/app/ProposalActions";
-import { Addr, Card, Empty, Label, Notice, PageHeader, Skeleton, StatusPill } from "@/components/app/ui";
+import { Addr, Btn, Card, Empty, Label, Notice, PageHeader, Skeleton, StatusPill } from "@/components/app/ui";
+import { useWallet } from "@/components/app/WalletProvider";
 import { useNow, usePoll } from "@/hooks/usePoll";
 import { CONFIG } from "@/lib/config";
 import { countdown, nsToMs, amountOf } from "@/lib/format";
@@ -25,6 +25,7 @@ export default function Watch() {
 
 function Body() {
   const now = useNow();
+  const { accountId, signIn } = useWallet();
   const isConfigured = Boolean(CONFIG.contractId);
 
   const data = usePoll<{ p: Proposal; m: Mandate }[]>("watch", async () => {
@@ -59,12 +60,36 @@ function Body() {
         </div>
       </div>
 
+      {!accountId && rows.length > 0 && !data.loading && (
+        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 shadow-xs dark:border-dark-border dark:bg-dark-card sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[14px] text-mute dark:text-dark-mute">
+            Connect a wallet to report a suspicious payment. Reviewing is free until you file a report.
+          </p>
+          <Btn size="sm" onClick={signIn} className="shrink-0">
+            Connect wallet
+          </Btn>
+        </div>
+      )}
+
       <Card className="overflow-hidden min-w-0">
       <div className="flex items-center justify-between border-b border-line dark:border-dark-border px-4 sm:px-6 py-4">
         <Label>Payments paused for review</Label>
-        <span className="font-mono text-[12px] text-mute dark:text-dark-mute">{rows.length} open</span>
+        <span className="font-mono text-[12px] text-mute dark:text-dark-mute">
+          {data.loading ? "checking…" : `${rows.length} open`}
+        </span>
       </div>
-      {data.error && !data.data ? (
+      {!isConfigured ? (
+        <div className="p-4 sm:p-6">
+          <Notice tone="neutral" title="Community Watch is not connected">
+            This deployment has no contract address, so there is nothing to watch. Set the contract ID in the app config to enable it.
+          </Notice>
+        </div>
+      ) : data.loading ? (
+        <div className="space-y-3 p-4 sm:p-6" aria-busy="true">
+          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-24 rounded-2xl" />
+        </div>
+      ) : data.error && !data.data ? (
         <div className="p-4 sm:p-6">
           <Notice tone="warn" title="Could not load paused payments">
             The network did not answer, so we cannot tell what is paused. This is not the same as nothing being paused. It will retry on its own.
@@ -90,7 +115,7 @@ function Body() {
                 <span>{left > 0 ? `${countdown(left)} left to review` : "Review delay ended"}</span>
                 {m.allowlist.some((r) => r.address === p.recipient) ? <span>Recipient is on the approved list</span> : null}
               </div>
-              <div className="mt-4"><ProposalActions proposal={p} mandate={m} now={now} onDone={data.refresh} /></div>
+              <div className="mt-4"><ProposalActions proposal={p} mandate={m} now={now} onDone={data.refresh} hideConnect={!accountId} /></div>
             </div>
           );
         })
