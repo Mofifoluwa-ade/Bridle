@@ -35,8 +35,10 @@ const WELCOME_COOLDOWN_MS = 10 * 60_000;
 
 const GROUP_HELP =
   "I answer Bridle questions in this group. Ask about mandates, caps, the veto, MCP, or testnet status, no mention needed.\n\n" +
-  "Commands:\n/faq  topics I can answer\n/links  Bridle links\n/mcp  connect an agent\n/collab  propose a collaboration\n\n" +
-  "Account linking and alerts work in a private chat only.";
+  "Commands:\n/help  what I can do\n/faq  topics I can answer\n/links  Bridle links\n/mcp  connect an agent\n/collab  propose a collaboration\n\n" +
+  "Account linking and alerts work in a private chat only.\n\n" +
+  LINKS +
+  "\nOn testnet for now.";
 
 const SCAM_WARNING =
   "Careful. Bridle never asks for your private key, seed phrase, or agent link, and support never starts with a DM. " +
@@ -50,7 +52,7 @@ const COLLAB_DONE = "Passed on. If it fits, you will hear back here or by DM fro
 const COLLAB_NOTED = "Noted here in the group. The team reads this chat. No promises on fit or timing.";
 
 const UNKNOWN =
-  "I don't know that yet, and I won't guess. I have passed the question on. Meanwhile: https://usebridle.xyz";
+  "I don't know that yet, and I won't guess. I have passed the question on. Meanwhile: https://usebridle.xyz\nOn testnet for now.";
 
 const WELCOME =
   "Welcome. This group is for Bridle: spending mandates for AI agents. Ask me about mandates, caps, the veto, or MCP, no mention needed.\n\n" +

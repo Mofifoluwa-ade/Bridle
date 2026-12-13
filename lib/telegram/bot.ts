@@ -35,9 +35,10 @@ export type BotDeps = {
 const defaultGroupState = createGroupState();
 
 const HELP =
-  "I send you a message when your Bridle agent needs a decision.\n\n" +
-  "To connect: open Bridle, go to Settings, and tap Connect Telegram.\n\n" +
-  "Commands:\n/status  see what is connected\n/stop  stop alerts in this chat";
+  "I message you here when your Bridle agent needs a decision. In the Bridle group, I answer questions about mandates, caps, the veto, and MCP, no mention needed.\n\n" +
+  "To connect alerts: open Bridle, go to Settings, and tap Connect Telegram. Linking and alerts happen in this private chat only.\n\n" +
+  "Commands:\n/start  connect alerts\n/status  see what is connected\n/stop  stop alerts in this chat\n/help  what I can do\n\n" +
+  "Bridle: https://usebridle.xyz\nMCP: https://usebridle.xyz/mcp\nOn testnet for now.";
 
 export async function handleUpdate(u: TgUpdate, d: BotDeps): Promise<void> {
   const msg = u.message;

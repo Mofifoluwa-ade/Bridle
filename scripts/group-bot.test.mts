@@ -84,6 +84,12 @@ function setup(opts: { ownerChatId?: number | null } = {}) {
 // Group commands; account commands redirect to private chat; other bots' commands ignored.
 {
   const t = setup();
+  await t.say("/help");
+  assert.match(t.sent[0].text, /answer Bridle questions in this group/);
+  assert.match(t.sent[0].text, /private chat only/);
+  assert.match(t.sent[0].text, /usebridle\.xyz\/mcp/);
+  assert.match(t.sent[0].text, /On testnet for now\./);
+  t.sent.length = 0;
   await t.say("/faq");
   assert.match(t.sent[0].text, /mandates/);
   await t.say("/links");
