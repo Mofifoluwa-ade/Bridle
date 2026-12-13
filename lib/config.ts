@@ -2,6 +2,8 @@ export const CONFIG = {
   network: "testnet" as const,
   contractId: process.env.NEXT_PUBLIC_BRIDLE_CONTRACT ?? "",
   rpc: process.env.NEXT_PUBLIC_NEAR_RPC ?? "https://test.rpc.fastnear.com",
+  /** Tried after `rpc` when it is rate limited or down. */
+  rpcFallbacks: [process.env.NEXT_PUBLIC_NEAR_RPC_FALLBACK ?? "https://rpc.testnet.near.org"].filter(Boolean),
   baseRpc: process.env.NEXT_PUBLIC_BASE_RPC ?? "https://sepolia.base.org",
   baseUsdc: "0x036cbd53842c5426634e7929541ec2318f3dcf7e" as `0x${string}`,
   robinhoodRpc: process.env.NEXT_PUBLIC_ROBINHOOD_RPC ?? "https://rpc.testnet.chain.robinhood.com",
