@@ -84,9 +84,37 @@ function Body({ id }: { id: number }) {
   const [renaming, setRenaming] = useState(false);
   useEffect(() => setName(getRuleName(id)), [id]);
 
-  if (m.error) return <Notice tone="bad" title="Could not read the contract">{m.error}</Notice>;
-  if (m.loading) return <Skeleton className="h-96" />;
-  if (!m.data) return <Card><Empty title="Spending rule not found" action={<LinkBtn href="/app">Back to dashboard</LinkBtn>}>There is no spending rule #{id} on this contract.</Empty></Card>;
+  if (!Number.isInteger(id) || id <= 0)
+    return (
+      <Card>
+        <Empty title="That rule link is not valid" action={<LinkBtn href="/app/mandates">Browse rules</LinkBtn>}>
+          Rule links look like <span className="font-mono">/app/mandates/12</span>.
+        </Empty>
+      </Card>
+    );
+  if (m.error)
+    return (
+      <div className="space-y-4">
+        <Notice tone="bad" title="Could not read this rule">
+          {m.error}
+        </Notice>
+        <div className="flex flex-wrap gap-3">
+          <Btn onClick={m.refresh}>Try again</Btn>
+          <LinkBtn href="/app/mandates">Back to rules</LinkBtn>
+        </div>
+      </div>
+    );
+  if (m.loading)
+    return (
+      <div className="space-y-5">
+        <Skeleton className="h-20 rounded-2xl" />
+        <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+          <Skeleton className="h-96 rounded-2xl" />
+          <Skeleton className="h-64 rounded-2xl" />
+        </div>
+      </div>
+    );
+  if (!m.data) return <Card><Empty title="Spending rule not found" action={<LinkBtn href="/app/mandates">Back to rules</LinkBtn>}>There is no spending rule #{id} on this contract.</Empty></Card>;
 
   const mandate = m.data;
   const isOwner =
@@ -248,7 +276,16 @@ function Body({ id }: { id: number }) {
 
           <Card className="overflow-hidden">
             <div className="border-b border-line px-4 sm:px-6 py-4"><Label>Payments requested by agent</Label></div>
-            {props.loading ? <div className="p-6"><Skeleton className="h-14" /></div> : (props.data ?? []).length === 0 ? (
+            {props.loading ? <div className="p-6"><Skeleton className="h-14" /></div> : props.error && !props.data ? (
+              <div className="p-4 sm:p-6">
+                <Notice tone="warn" title="Could not load payments for this rule">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span>The network did not answer. Payments may still exist on-chain.</span>
+                    <Btn size="sm" variant="outline" onClick={props.refresh}>Try again</Btn>
+                  </div>
+                </Notice>
+              </div>
+            ) : (props.data ?? []).length === 0 ? (
               <Empty title="No payments yet">Your agent has not requested any payments under this rule yet.</Empty>
             ) : (
               (props.data ?? []).map((p) => <ProposalRow key={p.id} p={p} now={now} />)
@@ -259,6 +296,11 @@ function Body({ id }: { id: number }) {
         <aside className="space-y-6 min-w-0">
           <Card className="p-5 sm:p-6">
             <Label>Daily budget</Label>
+            {mandate.state !== "Active" || expired ? (
+              <p className="mt-2 text-[13px] text-mute dark:text-dark-mute">
+                This rule is {mandate.state === "Revoked" ? "stopped" : "expired"}, so these limits no longer allow payments.
+              </p>
+            ) : null}
             <MandatePolicySummary m={mandate} />
           </Card>
           {isOwner && mandate.state === "Active" && (

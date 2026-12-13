@@ -36,15 +36,20 @@ export default function SendPage() {
     if (!toOk || !amtOk) return;
     setChecking(true);
     setErr(null);
-    const exists = await accountExists(toId);
-    setChecking(false);
-    if (exists === false) {
-      setErr(`${toId} does not exist on this network. Check the spelling.`);
-      return;
+    try {
+      const exists = await accountExists(toId);
+      if (exists === false) {
+        setErr(`${toId} does not exist on this network. Check the spelling.`);
+        return;
+      }
+      // Hand off to the same pay page a request link opens, so there is one payment flow.
+      const href = buildRequestLink("", { to: toId, amount: amount.trim(), memo });
+      router.push(href);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not check that account. Try again.");
+    } finally {
+      setChecking(false);
     }
-    // Hand off to the same pay page a request link opens, so there is one payment flow.
-    const href = buildRequestLink("", { to: toId, amount: amount.trim(), memo });
-    router.push(href);
   };
 
   const makeLink = async () => {
@@ -153,11 +158,22 @@ export default function SendPage() {
             </div>
           )}
         </Card>
+        {made && (
+          <Card className="p-5 sm:p-6 lg:hidden">
+            <Label>Your claim link</Label>
+            <p className="mt-3 break-all rounded-xl border border-line bg-paper p-3.5 font-mono text-[12.5px] leading-relaxed dark:border-dark-border dark:bg-dark-bg">{made}</p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <Btn size="sm" onClick={copyMade}>{copiedLink ? "Copied" : "Copy link"}</Btn>
+            </div>
+            <div className="mt-5"><QrCode value={made} label="Claim link" filename="bridle-claim-link.png" /></div>
+            <p className="mt-4 text-[12.5px] leading-relaxed text-mute dark:text-dark-mute">Anyone with this link can claim the money. Send it only to the person you mean to pay.</p>
+          </Card>
+        )}
         <ClaimLinks accountId={accountId} refreshKey={refresh} />
         </div>
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-6 lg:self-start">
           {made && (
-            <Card className="p-5 sm:p-6">
+            <Card className="hidden p-5 sm:p-6 lg:block">
               <Label>Your claim link</Label>
               <p className="mt-3 break-all rounded-xl border border-line bg-paper p-3.5 font-mono text-[12.5px] leading-relaxed dark:border-dark-border dark:bg-dark-bg">{made}</p>
               <div className="mt-3 flex flex-wrap gap-3">

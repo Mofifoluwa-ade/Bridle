@@ -135,12 +135,13 @@ export default function Settings() {
           <Label>Appearance</Label>
           <div className="mt-5 space-y-4">
             <p className="text-[14.5px] text-mute dark:text-dark-mute">
-              Select your interface color preference. Setting is saved to your browser session.
+              Select your interface color preference. Your choice is saved in this browser.
             </p>
 
             <div className="grid grid-cols-2 gap-3 pt-2">
               <button
                 type="button"
+                aria-pressed={theme === "light"}
                 onClick={() => handleSetTheme("light")}
                 className={`flex items-center justify-center gap-2.5 rounded-2xl border p-4 text-[14.5px] font-semibold transition-all duration-200 ${
                   theme === "light"
@@ -174,6 +175,7 @@ export default function Settings() {
 
               <button
                 type="button"
+                aria-pressed={theme === "dark"}
                 onClick={() => handleSetTheme("dark")}
                 className={`flex items-center justify-center gap-2.5 rounded-2xl border p-4 text-[14.5px] font-semibold transition-all duration-200 ${
                   theme === "dark"
@@ -272,7 +274,10 @@ export default function Settings() {
               <Skeleton className="h-28" />
             ) : health.error ? (
               <Notice tone="bad" title="Cannot reach contract RPC">
-                {health.error}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span>{health.error}</span>
+                  <Btn size="sm" variant="outline" onClick={health.refresh}>Try again</Btn>
+                </div>
               </Notice>
             ) : (
               <dl className="grid gap-4 sm:grid-cols-4 text-[14.5px]">
@@ -303,12 +308,6 @@ export default function Settings() {
           </div>
         </Card>
       </div>
-
-      <div className="mt-6">
-        <Notice title="Testnet safety">
-          This app runs entirely on test networks with free test tokens. Real money is never at risk, and you never have to share private keys.
-        </Notice>
-      </div>
     </>
   );
 }
@@ -317,7 +316,7 @@ function Item({ k, v }: { k: string; v: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4 border-b border-line dark:border-dark-border pb-3 last:border-b-0">
       <dt className="text-mute dark:text-dark-mute text-xs sm:text-[13.5px]">{k}</dt>
-      <dd className="font-mono text-[13.5px] text-ink dark:text-white">{v}</dd>
+      <dd className="min-w-0 text-right font-mono text-[13.5px] text-ink dark:text-white [overflow-wrap:anywhere]">{v}</dd>
     </div>
   );
 }

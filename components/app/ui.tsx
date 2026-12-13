@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect, useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactNode, type RefObject } from "react";
+import { Children, cloneElement, isValidElement, useState, useEffect, useId, useLayoutEffect, useRef, type ButtonHTMLAttributes, type ReactElement, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { CONFIG } from "@/lib/config";
 import { shortAddr } from "@/lib/format";
@@ -737,12 +737,27 @@ export function Field({
   children: ReactNode;
 }) {
   const helpContent = help || hint;
+  const uid = useId();
+  const labelId = `${uid}-label`;
+  const errId = `${uid}-error`;
+
+  // Name native controls from the visible label so every form field is usable with a screen reader.
+  const items = Children.map(children, (child) => {
+    if (!isValidElement(child)) return child;
+    if (typeof child.type !== "string" || !["input", "select", "textarea"].includes(child.type)) return child;
+    const props = child.props as Record<string, unknown>;
+    return cloneElement(child as ReactElement<Record<string, unknown>>, {
+      id: (props.id as string | undefined) ?? uid,
+      "aria-labelledby": (props["aria-labelledby"] as string | undefined) ?? labelId,
+      ...(error && !props["aria-describedby"] ? { "aria-describedby": errId } : {}),
+    });
+  });
 
   return (
-    <div className="block">
+    <div className="block" role="group" aria-labelledby={labelId}>
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-1.5">
-          <span className="text-[14.5px] font-semibold text-ink dark:text-white">
+          <span id={labelId} className="text-[14.5px] font-semibold text-ink dark:text-white">
             {label}
           </span>
           {helpContent && (
@@ -755,10 +770,10 @@ export function Field({
         </div>
       </div>
 
-      {children}
+      {items}
 
       {error ? (
-        <span className="mt-1.5 block text-[13.5px] text-bad">{error}</span>
+        <span id={errId} className="mt-1.5 block text-[13.5px] text-bad">{error}</span>
       ) : null}
     </div>
   );

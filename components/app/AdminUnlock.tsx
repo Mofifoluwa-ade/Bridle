@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card } from "@/components/app/ui";
+import { Card, Label } from "@/components/app/ui";
 import { setPass, watchPass } from "@/lib/adminPass";
 
 /** The one place the owner passphrase is entered. Visitors and People both read it from here. */
@@ -13,9 +13,22 @@ export function AdminUnlock() {
 
   return (
     <Card className="p-5 sm:p-6">
+      <div className="flex items-center justify-between gap-3">
+        <Label>Owner passphrase</Label>
+        <span
+          role="status"
+          className={`font-mono text-[11px] uppercase tracking-label ${
+            saved ? "text-accent dark:text-[#46D9A4]" : "text-mute dark:text-dark-mute"
+          }`}
+        >
+          {saved ? "Unlocked" : "Locked"}
+        </span>
+      </div>
       {saved ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[14px] text-mute dark:text-dark-mute">Owner passphrase saved in this browser. Visitors and People use it; each card shows its own error if it is rejected.</p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[14px] text-mute dark:text-dark-mute">
+            Saved in this browser. Visitors and People use it; each card shows its own error if it is rejected.
+          </p>
           <button
             type="button"
             onClick={() => {
@@ -28,25 +41,31 @@ export function AdminUnlock() {
           </button>
         </div>
       ) : (
-        <form
-          className="flex flex-wrap gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (value) setPass(value);
-          }}
-        >
-          <input
-            type="password"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder="Owner passphrase"
-            aria-label="Owner passphrase"
-            className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-3.5 text-[15px] text-ink focus:border-ink focus:outline-none dark:border-dark-border dark:bg-dark-card dark:text-white"
-          />
-          <button type="submit" disabled={!value} className="h-11 rounded-xl bg-ink px-5 text-[14px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-ink">
-            Unlock
-          </button>
-        </form>
+        <>
+          <form
+            className="mt-3 flex flex-wrap gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (value) setPass(value);
+            }}
+          >
+            <input
+              type="password"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder="Owner passphrase"
+              aria-label="Owner passphrase"
+              autoComplete="current-password"
+              className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-3.5 text-[15px] text-ink focus:border-ink focus:outline-none dark:border-dark-border dark:bg-dark-card dark:text-white"
+            />
+            <button type="submit" disabled={!value} className="h-11 rounded-xl bg-ink px-5 text-[14px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-ink">
+              Unlock
+            </button>
+          </form>
+          <p className="mt-2 text-[13px] text-mute dark:text-dark-mute">
+            Kept in this browser only. Unlocking loads visitor and people stats; if the passphrase is wrong, each card says so.
+          </p>
+        </>
       )}
     </Card>
   );

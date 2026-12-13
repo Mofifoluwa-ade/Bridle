@@ -50,11 +50,11 @@ export default function RequestPage() {
           </Field>
           <Field label="Amount (NEAR)" error={!anyAmount && amount && !amtOk ? "Enter an amount above zero" : null}>
             <input className={`${monoInputCls} disabled:opacity-40`} inputMode="decimal" value={anyAmount ? "" : amount} disabled={anyAmount} placeholder={anyAmount ? "The payer chooses" : ""} onChange={(e) => setAmount(e.target.value)} />
-            <label className="mt-3 flex cursor-pointer items-center gap-2.5 text-[14px]">
-              <input type="checkbox" checked={anyAmount} onChange={(e) => setAnyAmount(e.target.checked)} className="h-4 w-4 accent-[#0A7C59]" />
-              Let the payer choose the amount (a standing &ldquo;pay me&rdquo; link)
-            </label>
           </Field>
+          <label className="-mt-2 flex cursor-pointer items-center gap-2.5 text-[14px]">
+            <input type="checkbox" checked={anyAmount} onChange={(e) => setAnyAmount(e.target.checked)} className="h-4 w-4 accent-[#0A7C59]" />
+            Let the payer choose the amount (a standing &ldquo;pay me&rdquo; link)
+          </label>
           <Field label="What is it for? (optional)" hint="Up to 140 characters. The payer sees this text, so keep it plain.">
             <input className={monoInputCls} value={memo} maxLength={140} onChange={(e) => setMemo(e.target.value)} placeholder="Lunch, invoice 12, ..." />
           </Field>
