@@ -375,7 +375,12 @@ fn migrate_v8_upgrades_the_pre_claim_link_layout() {
         proposals_by_mandate: LookupMap::new(Key::ProposalsByMandate),
     };
     old.claimable.insert(acct("alice.testnet"), 123);
+    // `store` collections cache writes in memory and only persist on flush/drop. On chain this
+    // entry was flushed to the trie by the call that created it, long before the upgrade; model
+    // that here, or the migrator reads a fresh map from storage and the entry is simply absent.
+    old.claimable.flush();
     env::state_write(&old);
+    drop(old);
 
     let c = Bridle::migrate_v8();
     assert_eq!(c.executor, acct("exec.testnet"));
