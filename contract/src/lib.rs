@@ -558,9 +558,18 @@ fn event(name: &str, data: String) {
 /// state as an older layout and rebuild tables over live data (audit M3). Current-layout state
 /// deserialises as `Bridle`; every older layout is a strict prefix and fails to, so this check
 /// refuses a second migrator outright.
+///
+/// Read the raw `STATE` bytes and try to parse them: `env::state_read::<Bridle>()` panics with
+/// "Cannot deserialize the contract state" on an older layout instead of returning `None`, which
+/// killed every migrator in this guard on first real use (2026-12-13, bridle.testnet). No state
+/// at all is not current-layout state, so it passes here and the migrator itself reports
+/// "no old state".
 fn require_unmigrated() {
+    use near_sdk::borsh::BorshDeserialize;
+    let already_current = env::storage_read(b"STATE")
+        .is_some_and(|bytes| Bridle::try_from_slice(&bytes).is_ok());
     require!(
-        env::state_read::<Bridle>().is_none(),
+        !already_current,
         "state is already in the current layout; do not run a migrator again"
     );
 }
@@ -595,9 +604,9 @@ impl Bridle {
     }
 
     /// Adds the claim-link table (empty) to the pre-claim-link layout (the one with the
-    /// claimable ledger and indexes). Only for a deployment already on that layout. The
-    /// currently deployed contract predates it, so its upgrade is `migrate_v7` alone — every
-    /// migrator builds the full current layout, claim links included; never run two.
+    /// claimable ledger and indexes). Only for a deployment already on that layout — which is
+    /// what bridle.testnet runs (verified on-chain 2026-12-13), so its upgrade is this migrator
+    /// alone. Every migrator builds the full current layout, claim links included; never run two.
     #[private]
     #[init(ignore_state)]
     pub fn migrate_v8() -> Self {
@@ -628,9 +637,9 @@ impl Bridle {
         }
     }
 
-    /// Upgrade the pre-L3/L6 layout — the layout currently deployed: adds the claimable ledger
-    /// and the claim-link table (both empty) and builds the account/mandate indexes in one
-    /// pass. This is the one migrator to run after deploying this code; do not follow it with
+    /// Upgrade the pre-L3/L6 layout: adds the claimable ledger and the claim-link table (both
+    /// empty) and builds the account/mandate indexes in one pass. Only for a deployment still on
+    /// that layout (bridle.testnet is past it — it runs `migrate_v8`); do not follow it with
     /// `migrate_v8` (the guard refuses, and it would be wrong: this already built that table).
     #[private]
     #[init(ignore_state)]

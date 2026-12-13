@@ -346,6 +346,82 @@ fn a_migrator_refuses_to_run_on_current_state() {
     let _ = Bridle::migrate_v8();
 }
 
+#[test]
+fn migrate_v8_upgrades_the_pre_claim_link_layout() {
+    // Regression (2026-12-13): the guard read state as `Bridle` via `env::state_read`, which
+    // panics on an older layout instead of returning None, so migrate_v8 died before it started
+    // on bridle.testnet — whose live state is exactly this layout. Write real BridleV8 bytes and
+    // run the migrator over them.
+    ctx("bridle.testnet", 0, T0);
+    let mut old = BridleV8 {
+        executor: acct("exec.testnet"),
+        next_mandate: 7,
+        next_proposal: 11,
+        mandates: IterableMap::new(Key::Mandates),
+        proposals: IterableMap::new(Key::Proposals),
+        signing: IterableMap::new(Key::Signing),
+        near_balances: IterableMap::new(Key::NearBalances),
+        holds: LookupMap::new(Key::Holds),
+        reserve: LookupMap::new(Key::Reserve),
+        sweeps: LookupSet::new(Key::Sweeps),
+        burned: 5,
+        fees: default_fees(),
+        fees_accrued: 9,
+        evm_owners: LookupMap::new(Key::EvmOwners),
+        evm_nonces: LookupMap::new(Key::EvmNonces),
+        evm_by_owner: LookupMap::new(Key::EvmByOwner),
+        claimable: LookupMap::new(Key::Claimable),
+        mandates_by_account: LookupMap::new(Key::MandatesByAccount),
+        proposals_by_mandate: LookupMap::new(Key::ProposalsByMandate),
+    };
+    old.claimable.insert(acct("alice.testnet"), 123);
+    env::state_write(&old);
+
+    let c = Bridle::migrate_v8();
+    assert_eq!(c.executor, acct("exec.testnet"));
+    assert_eq!(c.next_mandate, 7);
+    assert_eq!(c.next_proposal, 11);
+    assert_eq!(c.burned, 5);
+    assert_eq!(c.fees_accrued, 9);
+    // The claimable ledger carries over; the claim-link table starts empty.
+    assert_eq!(c.get_claimable(acct("alice.testnet")).0, 123);
+    assert!(c.get_claim(pk(KEY)).is_none());
+    assert!(c.list_claims_by(acct("alice.testnet")).is_empty());
+}
+
+#[test]
+fn migrate_v7_upgrades_the_pre_ledger_layout() {
+    // Same guard, older layout: migrate_v7 must also get past require_unmigrated on state that
+    // does not parse as the current layout, and build the ledger/indexes/claim table empty.
+    ctx("bridle.testnet", 0, T0);
+    let old = BridleV7 {
+        executor: acct("exec.testnet"),
+        next_mandate: 3,
+        next_proposal: 4,
+        mandates: IterableMap::new(Key::Mandates),
+        proposals: IterableMap::new(Key::Proposals),
+        signing: IterableMap::new(Key::Signing),
+        near_balances: IterableMap::new(Key::NearBalances),
+        holds: LookupMap::new(Key::Holds),
+        reserve: LookupMap::new(Key::Reserve),
+        sweeps: LookupSet::new(Key::Sweeps),
+        burned: 0,
+        fees: default_fees(),
+        fees_accrued: 0,
+        evm_owners: LookupMap::new(Key::EvmOwners),
+        evm_nonces: LookupMap::new(Key::EvmNonces),
+        evm_by_owner: LookupMap::new(Key::EvmByOwner),
+    };
+    env::state_write(&old);
+
+    let c = Bridle::migrate_v7();
+    assert_eq!(c.executor, acct("exec.testnet"));
+    assert_eq!(c.next_mandate, 3);
+    assert_eq!(c.next_proposal, 4);
+    assert_eq!(c.get_claimable(acct("alice.testnet")).0, 0);
+    assert!(c.get_claim(pk(KEY)).is_none());
+}
+
 const TTL: u64 = 2 * DAY_NS;
 
 fn at(who: &str, ts: u64) {

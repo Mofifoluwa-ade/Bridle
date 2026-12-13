@@ -196,7 +196,7 @@ Notes on the design:
 ### Known Limitations (v1)
 Bridle is a testnet project. It has had a self-audit in the open (see contract/AUDIT.md), not an independent audit. Do not put real funds behind it.
 
-* **On testnet for now.** The signer, chain IDs (Base Sepolia, Robinhood Chain testnet), token addresses and gas caps are fixed in the contract. The audit-fix and claim-link contract code is merged but not yet deployed to `bridle.testnet`; deploy runs `migrate_v7` once (never `migrate_v8` after it).
+* **On testnet for now.** The signer, chain IDs (Base Sepolia, Robinhood Chain testnet), token addresses and gas caps are fixed in the contract. The audit-fix and claim-link contract code is merged but not yet deployed to `bridle.testnet`; deploy runs `migrate_v8` once (the live layout already has the claimable ledger and indexes; never `migrate_v7` on it).
 * **Transfers only.** Base USDC, Robinhood Chain USDG and native NEAR payments are supported. Solana proposals are checked against the rule, but Solana signing is not built, so they cannot be executed.
 * **EVM allowlist matching ignores letter case** (Base and Robinhood recipients are stored lowercase); NEAR and Solana addresses match exactly.
 * **The daily cap resets on the UTC day**, not on a rolling window. Payments that pass the rule count toward the cap even if they are never executed.

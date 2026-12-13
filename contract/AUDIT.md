@@ -209,8 +209,9 @@ Upgrade: the state gains two maps. From a contract running the fees layout (#101
 - **L8, mandate shape.** At most 4 chains and 8 assets; duplicate chains, assets (case-insensitive) and
   allowlist entries are rejected. **Caps are shared:** one per-payment/daily budget in raw asset units across
   every chain and asset on the rule, not per chain — keep a rule to like-decimal assets.
-- **Upgrade:** from the current layout call `migrate_v7` once after deploying; it adds the claimable ledger
-  (empty) and builds both indexes in one pass. Older migrate paths build the indexes too.
+- **Upgrade:** from the pre-L3/L6 layout call `migrate_v7` once after deploying; it adds the claimable ledger
+  (empty) and builds both indexes in one pass. Older migrate paths build the indexes too. (Live
+  testnet is already past this layout; its upgrade is `migrate_v8` — see the claim-links section.)
 ## Mainnet readiness: executor rotation, MPC fee, deployment config (audit M5)
 
 - **Executor rotation.** `set_executor` (contract account only, like `set_fees`) replaces the
@@ -272,7 +273,7 @@ refuses new links ("Linkdrop creation and top-ups are disabled").
 | H1 | High | Failed claims refilled the link key's gas allowance: claim deleted the key, the failure callback re-added it with a fresh 0.005 NEAR allowance, so looping claims to a nonexistent account drained the pooled balance at no cost to the holder | Fixed: key deleted only after a successful payout; failure reopens the link and the allowance depletes |
 | M1 | Medium | `cancel_claim` removed the record then transferred with no failure callback; a deleted sender account stranded the amount with no ledger entry | Fixed: refund runs in `on_cancelled` through `pay_or_claim` |
 | M2 | Medium | Callbacks overwrote/removed records blindly; between claim and callback anyone could re-register the (public) key and have the callback corrupt the new record | Fixed: state machine keeps the record in place; callbacks compare-and-swap |
-| M3 | Medium | Migration footgun: every migrator builds the full current layout, so following the old note ("run `migrate_v8` after deploying") on the currently deployed pre-L3/L6 layout, or running two migrators, rebuilds tables over live data | Fixed: exact sequence below, and every migrator refuses to run on current-layout state |
+| M3 | Medium | Migration footgun: every migrator builds the full current layout, so running the wrong migrator for the deployed layout, or running two migrators, rebuilds tables over live data | Fixed: exact sequence below, and every migrator refuses to run on current-layout state (guard itself fixed 2026-12-13 — it panicked on older layouts; see upgrade sequence) |
 | M4 | Medium | No expiry: sender gone or recipient never claims locks the funds and a permanent access key | **Fixed.** 2-day expiry; after it anyone can trigger the refund to the sender. Tested (claim at expiry panics, stranger cancel before expiry panics, refund goes to the sender) |
 | L1 | Low | Cancel during creation could brick the key (dangling key, fee lost) | Fixed: only `Open` links cancel; `Pending` refuses |
 | L2 | Low | Registrar derived from the name suffix: `x.evil` sent the amount to an arbitrary `create_account` | Fixed: registrar pinned to `linkdrop_account`, direct subaccounts only |
@@ -293,16 +294,25 @@ exposes sender and amount per key; saved link secrets sit in browser `localStora
 Exactly one migrator runs, the one matching the layout actually deployed, because each builds the
 full current layout (claim links included). Running a second is refused by the guard.
 
-- **Currently deployed layout (pre-L3/L6, no claimable ledger or indexes): deploy, then run
-  `migrate_v7` once. Do not run `migrate_v8` afterwards** — `migrate_v7` already built the
-  claim-link table.
-- A deployment already on the claimable-ledger/index layout (post-`migrate_v7`, pre-claim-links):
-  run `migrate_v8` once.
+- **Live testnet (`bridle.testnet`) is on the claimable-ledger/index layout without claim links**
+  (state verified on-chain 2026-12-13: 219 bytes, ledger and indexes present, no claims table —
+  an earlier note here wrongly called it pre-L3/L6): **deploy, then run `migrate_v8` once.** Do
+  not run `migrate_v7` on it.
+- A deployment still on the pre-L3/L6 layout (no claimable ledger or indexes): run `migrate_v7`
+  once, and do not follow it with `migrate_v8` — `migrate_v7` already built the claim-link table.
 - Older layouts: `migrate_v6` / `migrate_v5` / `migrate_v4` / `migrate` as their sections describe;
   each now also installs the empty claim-link table.
 
-Not deployed or run on testnet; unit tests call the callbacks directly with the results the network
-would give, including regression tests for H1, M1, M2, L1, L2 and L6.
+Guard bug found on the first real deploy attempt (2026-12-13): `require_unmigrated` read state
+with `env::state_read::<Bridle>()`, which panics ("Cannot deserialize the contract state") on any
+older layout instead of returning `None`, so every migrator died in the guard before starting.
+Both attempts (`migrate_v8`, then `migrate_v7` following the stale note above) rolled back
+atomically with the deploy, leaving live code and state untouched. The guard now reads the raw
+`STATE` bytes and tries to parse them as the current layout, refusing only when that succeeds;
+regression tests write real `BridleV8`/`BridleV7` state bytes and run the migrators over them.
+
+Not yet deployed or run on testnet; unit tests call the callbacks directly with the results the
+network would give, including regression tests for H1, M1, M2, L1, L2 and L6.
 
 
 ### Per-wallet link list
