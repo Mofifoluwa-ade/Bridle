@@ -31,6 +31,7 @@ const env = [
   ["BRIDLE_AGENT_ACCOUNT", "To propose", "The agent's NEAR account."],
   ["BRIDLE_AGENT_KEY", "To propose", "ed25519 secret key for that account. Read only when a payment is proposed."],
   ["BRIDLE_RPC", "No", "Defaults to https://test.rpc.fastnear.com."],
+  ["BRIDLE_EXPLORER", "No", "Defaults to https://testnet.nearblocks.io."],
 ];
 
 const clientConfig = `{
@@ -153,7 +154,7 @@ export default function McpPage() {
             ))}
           </ul>
           <p className={`mt-5 max-w-[640px] ${body}`}>
-            Amounts are decimal USDC (<code className="font-mono text-[13px]">18.50</code>). The server converts to the contract&apos;s smallest unit.
+            Amounts are decimals in the chain&apos;s asset: USDC on Base, USDG on Robinhood, NEAR on Near (<code className="font-mono text-[13px]">18.50</code>). The server converts to the contract&apos;s smallest unit. The published npm 0.1.1 predates Robinhood in its chain list; the hosted endpoint is current.
           </p>
         </section>
 
@@ -173,7 +174,7 @@ export default function McpPage() {
           </p>
           <h3 className="mt-8 text-lg font-semibold tracking-[-0.02em] text-ink dark:text-white">Where this stands</h3>
           <p className={`mt-3 max-w-[680px] ${body}`}>
-            Bridle runs on testnets. The local tool suite is tested against a mock chain. A cleared proposal is not
+            On testnet for now. The local tool suite is tested against a mock chain, and Base and Robinhood Chain transfers have run end to end on testnet. A cleared proposal is not
             a completed transfer: use get_proposal or get_payment_receipt to verify execution and retrieve a destination
             transaction hash when one has been recorded. Solana signing and execution are not yet available.
           </p>

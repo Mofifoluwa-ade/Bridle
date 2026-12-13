@@ -1,4 +1,4 @@
-﻿Bridle: Technical Spec
+﻿Bridle: Technical Spec (historical hackathon spec, Oct 2026; superseded by README.md and contract/AUDIT.md — chains, assets and audit status have moved on)
 Oct 23, 2026 · @Mofifoluwa Adelowo
 Overview
 Bridle is a NEAR contract that lets an AI agent spend funds on other chains without ever holding a key, within limits the owner signs once.

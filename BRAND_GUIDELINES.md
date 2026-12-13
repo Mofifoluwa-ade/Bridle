@@ -176,7 +176,7 @@ Product screens, social posts and onboarding use the plain term. Docs and the SD
 | MCP server | Connect an agent |
 | Allowlist | Approved recipients |
 | Threshold | Approval limit |
-| Testnet | Test mode, test tokens only |
+| Testnet | On testnet for now (never "Testnet only") |
 
 ## Social
 
@@ -199,7 +199,7 @@ Every format ships in light and dark.
 - A real example beats a claim. Show the rule, the blocked payment and the reason.
 - No emoji, no exclamation marks, no countdowns, no price talk.
 - Never imply safety Bridle cannot give. Say what the limit is and that the owner keeps the veto.
-- Name the network when it matters, and say "test tokens only" while on testnet.
+- Name the network when it matters, and say "On testnet for now." while on testnet.
 
 **Community (Telegram and beyond)**
 - The bot is `@Bridlecontrolbot`. It speaks in the product voice: short, exact, calm.

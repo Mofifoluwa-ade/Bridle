@@ -25,7 +25,7 @@ export type PaymentInput = { chain: Chain; asset: string; amount: bigint; recipi
 
 /**
  * Whether each chain is switched on in the deployed contract.
- * Robinhood stays false until ROBINHOOD_TOKEN is compiled into contract/src/lib.rs and redeployed.
+ * Robinhood is on in source; on-chain payments need the current contract deployed.
  */
 export const CHAIN_ENABLED: Record<Chain, boolean> = {
   Base: true,

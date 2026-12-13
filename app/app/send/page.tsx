@@ -155,7 +155,7 @@ export default function SendPage() {
               <Btn size="lg" busy={creating} disabled={!amtOk} onClick={makeLink}>Create claim link</Btn>
               {amtOk && amt !== null && (
                 <p className="mt-3 text-[13px] leading-relaxed text-mute dark:text-dark-mute">
-                  Your wallet will send {formatNear(amt + CLAIM_OVERHEAD)}: {formatNear(amt)} for the recipient plus {formatNear(CLAIM_OVERHEAD)} Bridle keeps for storage and claim gas. Cancel any time before it is claimed to get the {formatNear(amt)} back.
+                  Your wallet will send {formatNear(amt + CLAIM_OVERHEAD)} plus any claim fee shown by your wallet: {formatNear(amt)} for the recipient plus {formatNear(CLAIM_OVERHEAD)} Bridle keeps for storage and claim gas. The link lasts 2 days. Cancel before it is claimed, or let it expire, to get the {formatNear(amt)} back.
                 </p>
               )}
             </div>
@@ -169,7 +169,7 @@ export default function SendPage() {
               <Btn size="sm" onClick={copyMade}>{copiedLink ? "Copied" : "Copy link"}</Btn>
             </div>
             <div className="mt-5"><QrCode value={made} label="Claim link" filename="bridle-claim-link.png" /></div>
-            <p className="mt-4 text-[12.5px] leading-relaxed text-mute dark:text-dark-mute">Anyone with this link can claim the money. Send it only to the person you mean to pay.</p>
+            <p className="mt-4 text-[12.5px] leading-relaxed text-mute dark:text-dark-mute">Anyone with this link can claim the money within 2 days. Send it only to the person you mean to pay.</p>
           </Card>
         )}
         <ClaimLinks accountId={accountId} refreshKey={refresh} />
@@ -183,7 +183,7 @@ export default function SendPage() {
                 <Btn size="sm" onClick={copyMade}>{copiedLink ? "Copied" : "Copy link"}</Btn>
               </div>
               <div className="mt-5"><QrCode value={made} label="Claim link" filename="bridle-claim-link.png" /></div>
-              <p className="mt-4 text-[12.5px] leading-relaxed text-mute dark:text-dark-mute">Anyone with this link can claim the money. Send it only to the person you mean to pay.</p>
+              <p className="mt-4 text-[12.5px] leading-relaxed text-mute dark:text-dark-mute">Anyone with this link can claim the money within 2 days. Send it only to the person you mean to pay.</p>
             </Card>
           )}
           {mode === "account" ? (
@@ -194,7 +194,7 @@ export default function SendPage() {
           ) : (
             <Notice title="How a claim link works">
               <p>The money is locked against a one-time key that lives only in the link. The person you send it to opens it, picks a name for a new account (or uses one they have), and claims. They need no wallet and no gas.</p>
-              <p className="mt-2">If nobody claims it, you can take it back from the list below, from this browser.</p>
+              <p className="mt-2">Links last 2 days. If nobody claims it, cancel it from the list below, on any device, or let it expire and the money refunds to you. The link itself can only be copied from the browser that made it.</p>
             </Notice>
           )}
         </aside>

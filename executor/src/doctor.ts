@@ -1,4 +1,5 @@
-// Pre-flight for the first live run. Checks everything the Base transfer depends on and says
+// Pre-flight for the first live run. Checks everything the Base transfer depends on (Robinhood
+// balances are not checked yet) and says
 // what to fix. All I/O is injected so the logic is testable without a network.
 import type { Config } from "./config.js";
 import { mandateAddress } from "./derive.js";
@@ -42,7 +43,7 @@ export async function doctor(cfg: Config, mandateId: number, io: DoctorIO): Prom
     add("ok", "Contract has signing support", `derivation path ${path}`);
   } catch (e) {
     add("fail", "Contract has signing support", /not exist|not found|MethodNotFound|no such method/i.test(msg(e))
-      ? "the deployed contract is the old version. Deploy the new wasm, then call migrate once (see contract/README.md)"
+      ? "the deployed contract is the old version. Deploy the new wasm, then call the migrator for its layout once (migrate_v7 from the pre-audit-fix layout; see contract/README.md)"
       : `could not read the contract: ${msg(e)}`);
     return out; // nothing else is meaningful until this passes
   }

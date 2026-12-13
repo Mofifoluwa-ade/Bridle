@@ -2,7 +2,7 @@
 
 Bridle lets an AI agent spend within limits its owner signs once. A NEAR contract checks every payment. The agent proposes, the contract decides, and the owner keeps a veto.
 
-Status: NEAR testnet, version 0.1. Base signing through NEAR Chain Signatures has been verified end to end on testnet (a USDC transfer on Base Sepolia, 2026-11-07), and Solana is planned, not built. Report "cleared" unless the proposal shows it was executed.
+Status: NEAR testnet, version 0.1. Base and Robinhood Chain signing through NEAR Chain Signatures verified end to end on testnet (USDC on Base Sepolia 2026-11-07, USDG on Robinhood Chain testnet 2026-12-02). Solana is planned, not built. On testnet for now. Report "cleared" unless the proposal shows it was executed.
 
 - App: https://usebridle.xyz
 - Repo: https://github.com/Mofifoluwa-ade/Bridle
@@ -55,11 +55,11 @@ There are deliberately no tools to create, change, revoke or veto a mandate. Tho
 
 ## Amounts
 
-The MCP takes decimal USDC: `18.50`. The raw contract call takes the smallest unit as an integer string: `"18500000"` (USDC has 6 decimals).
+The MCP takes decimal amounts in the chain's asset (USDC on Base, USDG on Robinhood, NEAR on Near): `18.50`. The raw contract call takes the smallest unit as an integer string: `"18500000"` (USDC and USDG have 6 decimals). Note the published npm `bridle-mcp` 0.1.1 predates Robinhood in its chain list; the hosted endpoint is current.
 
 ## Rules
 
-- Recipients must match the approved list exactly, including letter case.
+- Recipients must be on the approved list. EVM addresses match without regard to letter case; never guess an address.
 - A blocked proposal is recorded on-chain with the rule that stopped it, and the owner sees it. Prefer `check_payment` first.
 - Do not retry a blocked payment with a different amount or address. Tell your owner.
 - A payment above the review threshold waits out the challenge window and the owner can veto it. Do not resend it.
@@ -70,4 +70,4 @@ The MCP takes decimal USDC: `18.50`. The raw contract call takes the smallest un
 
 ## Without MCP
 
-Call `propose_payment` on the contract directly with `mandate_id`, `chain` (`Base` or `Near`), `asset` (`USDC`), `amount` (smallest units, string) and `recipient`. See https://usebridle.xyz/docs.
+Call `propose_payment` on the contract directly with `mandate_id`, `chain` (`Base`, `Robinhood` or `Near`), `asset` (`USDC`, `USDG` or `NEAR`), `amount` (smallest units, string) and `recipient`. See https://usebridle.xyz/docs.

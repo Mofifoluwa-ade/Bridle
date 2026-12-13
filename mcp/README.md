@@ -27,6 +27,8 @@ Owners can connect an AI app to the hosted Bridle MCP endpoint at `https://usebr
 
 ```bash
 BRIDLE_CONTRACT=bridle.testnet npx -y bridle-mcp   # speaks MCP over stdio
+# Note: the published bridle-mcp 0.1.1 predates Robinhood Chain support in its chain list;
+# use the hosted endpoint or run from source until the next npm release.
 ```
 
 Most clients launch it for you from their config (see below). From source:
@@ -54,7 +56,7 @@ Use a function-call access key limited to `propose_payment` on the Bridle contra
 
 ## Amounts
 
-Tools take decimal USDC (`18.50`). The contract takes smallest units (`"18500000"`). The server converts, and echoes both the decimal amount and the contract's status.
+Tools take decimal amounts in the chain's asset: USDC on Base, USDG on Robinhood, NEAR on Near (`18.50`). The contract takes smallest units (`"18500000"`). The server converts, and echoes both the decimal amount and the contract's status.
 
 ## How `check_payment` relates to the contract
 
@@ -62,8 +64,8 @@ Tools take decimal USDC (`18.50`). The contract takes smallest units (`"18500000
 
 ## Honest limits
 
-- Base signing has been verified end to end on testnet and Solana is planned, but a separate executor signs and broadcasts each payment, so the tools say "cleared" until the proposal shows it was executed.
-- Tested against a mock NEAR RPC, including a signed `propose_payment`, and since run against the live testnet contract. On Base Sepolia, a USDC transfer has run end to end through NEAR Chain Signatures (7 Nov 2026), and native NEAR payments have been tested on `bridle.testnet` (9 Nov 2026). Everything is testnet only; no mainnet funds are involved.
+- Base and Robinhood Chain signing have been verified end to end on testnet and Solana is planned, but a separate executor signs and broadcasts each payment, so the tools say "cleared" until the proposal shows it was executed.
+- Tested against a mock NEAR RPC, including a signed `propose_payment`, and since run against the live testnet contract. On Base Sepolia, a USDC transfer has run end to end through NEAR Chain Signatures (7 Nov 2026), and native NEAR payments have been tested on `bridle.testnet` (9 Nov 2026). On testnet for now; no mainnet funds are involved.
 
 ## Develop
 

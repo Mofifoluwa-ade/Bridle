@@ -1,8 +1,8 @@
 # Bridle executor
 
-Gets a cleared Base payment signed by NEAR Chain Signatures and sends it. It cannot change what is paid: the contract builds the USDC transfer, and the executor only picks a nonce and fees (the contract caps both).
+Gets a cleared Base or Robinhood Chain payment signed by NEAR Chain Signatures and sends it. It cannot change what is paid: the contract builds the stablecoin transfer (USDC on Base, USDG on Robinhood Chain), and the executor only picks a nonce and fees (the contract caps both).
 
-Before it broadcasts anything, it checks that the signature recovers to the mandate's own derived Base address. A signature from any other key, or a transaction altered after signing, is refused.
+Before it broadcasts anything, it checks that the signature recovers to the mandate's own derived EVM address. A signature from any other key, or a transaction altered after signing, is refused.
 
 ## What you need
 
@@ -12,7 +12,7 @@ Before it broadcasts anything, it checks that the signature recovers to the mand
   to the signer's per-signature fee. The contract balance is never used for signing fees.
 - If the executor key is lost or compromised, the contract account rotates it with
   `set_executor`; the new executor picks up proposals already waiting for a signature.
-- Base Sepolia **ETH for gas** and **USDC** at the mandate's derived address (below). Free faucets exist for both; Circle's faucet issues Base Sepolia USDC.
+- **ETH for gas** and the stablecoin (**USDC** on Base Sepolia, **USDG** on Robinhood Chain testnet) at the mandate's derived address (below). Free faucets exist; Circle's faucet issues Base Sepolia USDC.
 
 ## Run it
 
@@ -20,7 +20,7 @@ Before it broadcasts anything, it checks that the signature recovers to the mand
 cd executor && npm install && npm run build
 
 export BRIDLE_CONTRACT=bridle.testnet
-npm run address -- 1        # prints the Base address for mandate 1: fund this
+npm run address -- 1        # prints the EVM address for mandate 1: fund this
 npm run doctor -- 1         # checks the setup before the first run
 
 export EXECUTOR_ACCOUNT=exec.testnet
@@ -29,7 +29,7 @@ npm run once                # handle every proposal in Signing, then exit
 npm start                   # same, forever (POLL_MS, default 15000)
 ```
 
-Optional: `NEAR_RPC`, `BASE_RPC` (default https://sepolia.base.org), `NEAR_NETWORK=testnet`,
+Optional: `NEAR_RPC`, `BASE_RPC` (default https://sepolia.base.org), `ROBINHOOD_RPC`, `NEAR_NETWORK=testnet`,
 `MPC_FEE_YOCTO` (default `1`).
 
 ## First run on testnet
@@ -73,7 +73,7 @@ It checks that the new contract is deployed, that the executor account matches, 
 npm test
 ```
 
-30 tests. Address derivation is checked against vectors from the official `chainsig.js`. Signature assembly is checked with a local key standing in for the MPC key, including a wrong signer, a tampered transaction and a high-s signature. The flow is checked with fake dependencies: one signature per proposal, restart safety, reverts reported as failures, and nonce allocation (two proposals for one mandate never share a nonce, even before either broadcasts). **Not covered by tests:** the live MPC signer and Base Sepolia, which need a network.
+33 tests. Address derivation is checked against vectors from the official `chainsig.js`. Signature assembly is checked with a local key standing in for the MPC key, including a wrong signer, a tampered transaction and a high-s signature. The flow is checked with fake dependencies: one signature per proposal, restart safety, reverts reported as failures, and nonce allocation (two proposals for one mandate never share a nonce, even before either broadcasts). **Not covered by tests:** the live MPC signer and the destination testnets, which need a network. `doctor` pre-flights Base only; Robinhood balances are checked by hand for now.
 
 ## Run one instance
 

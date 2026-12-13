@@ -1,7 +1,7 @@
 {
   "name": "bridle-executor",
   "version": "0.1.0",
-  "description": "Bridle executor: asks the contract to get a Base USDC transfer signed by NEAR Chain Signatures, broadcasts it, and reports the result. It cannot change what is paid.",
+  "description": "Bridle executor: asks the contract to get a Base USDC or Robinhood Chain USDG transfer signed by NEAR Chain Signatures, broadcasts it, and reports the result. It cannot change what is paid.",
   "type": "module",
   "private": true,
   "engines": { "node": ">=20" },

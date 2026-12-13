@@ -276,7 +276,7 @@ function Form() {
     filled.forEach((r) => {
       if (!chains.includes(r.chain)) e[`row${r.index}`] = `${r.chain} is not selected above.`;
       else if (!validAddress(r.chain, r.address.trim())) {
-        e[`row${r.index}`] = r.chain === "Base" ? "Enter a 0x address with 40 hexadecimal characters." : r.chain === "Near" ? "Enter a valid NEAR account, such as friend.testnet." : "Enter a valid Solana address.";
+        e[`row${r.index}`] = r.chain === "Base" || r.chain === "Robinhood" ? "Enter a 0x address with 40 hexadecimal characters." : r.chain === "Near" ? "Enter a valid NEAR account, such as friend.testnet." : "Enter a valid Solana address.";
       }
     });
     return { e, p, d, t, w, b, dy, filled };
@@ -285,7 +285,7 @@ function Form() {
   const ok = Object.keys(v.e).length === 0;
   const filledAddresses = v.filled.map((r) => ({
     chain: r.chain,
-    address: r.chain === "Base" ? r.address.trim().toLowerCase() : r.address.trim(),
+    address: r.chain === "Base" || r.chain === "Robinhood" ? r.address.trim().toLowerCase() : r.address.trim(),
   }));
   const testValue = parseUnits(testAmount, dec);
   const testValid = testValue !== null && testValue > BigInt(0);
@@ -569,7 +569,7 @@ function Form() {
                 <div className="flex items-center gap-2">
                   <legend className="text-[14.5px] font-semibold text-ink dark:text-white">Enabled networks</legend>
                   <HelpButton
-                    content="One asset per rule: USDC on Base, or native NEAR on the NEAR network. A recipient must belong to an enabled network. Cross-chain payments on disabled networks are immediately blocked."
+                    content="Assets follow the network: USDC on Base, USDG on Robinhood Chain, or native NEAR on the NEAR network. Caps are shared across the rule in stablecoin amounts. A recipient must belong to an enabled network. Cross-chain payments on disabled networks are immediately blocked."
                     title="Enabled Networks"
                   />
                 </div>

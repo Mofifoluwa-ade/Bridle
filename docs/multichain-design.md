@@ -1,5 +1,7 @@
 # Bridle on EVM: Base and Robinhood Chain
 
+Status note (2026-12-13): phases 1-4 below are built. Base USDC verified end to end on testnet 2026-11-07, Robinhood Chain testnet USDG verified 2026-12-02, EVM owners and the app chain selector shipped. The audit-fix contract code is merged but not yet deployed; that deploy runs `migrate_v7` once. Solana (phase 5) is planned, not built. Sections below are the design record; where they say "to confirm" or "before we build", read them as history.
+
 Status: design, revised after review. Step 1 (chain config) is in PR #75.
 Scope: bring the Bridle spending rule to Base, Robinhood Chain and other EVM chains, then Solana. The first version of this document recommended a standalone vault per chain. After review the recommendation changed: NEAR stays the hub and becomes invisible, and the vault is a later option. Solana follows the same adapter shape and gets its own design.
 
@@ -171,7 +173,7 @@ Notes:
 
 ## 11. Open questions
 
-1. Which stable asset does Robinhood Chain use for payments, and at what address? (USDC, USDG or something else.)
+1. ~~Which stable asset does Robinhood Chain use?~~ Answered: USDG, 6 decimals, address in phase 1 above.
 2. Is the mainnet RPC and explorer public yet, and what are the rate limits?
 3. Are the ERC-4337 EntryPoint and Safe deployed there, and which versions? (Only matters for option C.)
 4. Should a vault hold a single token or several? Several is more flexible. One is simpler to audit.

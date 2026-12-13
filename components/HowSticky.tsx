@@ -21,7 +21,7 @@ const steps = [
   {
     n: "03",
     title: "The contract decides",
-    body: "It clears, holds or blocks each request. NEAR payments come from the rule's funded balance; Base USDC goes through NEAR Chain Signatures and an executor.",
+    body: "It clears, holds or blocks each request. NEAR payments come from the rule's funded balance; Base USDC and Robinhood Chain USDG go through NEAR Chain Signatures and an executor.",
     note: "Policy enforced on-chain",
   },
 ];

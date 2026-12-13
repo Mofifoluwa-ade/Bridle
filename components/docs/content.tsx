@@ -43,17 +43,17 @@ if (check.outcome !== "blocked") {
       },
       "chain": {
         "type": "string",
-        "enum": ["Base", "Near"],
+        "enum": ["Base", "Robinhood", "Near"],
         "description": "The destination blockchain network"
       },
       "asset": {
         "type": "string",
-        "enum": ["USDC"],
-        "description": "The currency to send (testnet USDC)"
+        "enum": ["USDC", "USDG", "NEAR"],
+        "description": "USDC on Base, USDG on Robinhood, NEAR on Near (all testnet)"
       },
       "amount": {
         "type": "string",
-        "description": "Amount in token smallest units (1 USDC = 1000000)"
+        "description": "Amount in token smallest units (1 USDC or USDG = 1000000)"
       },
       "recipient": {
         "type": "string",
@@ -111,7 +111,7 @@ export async function proposePayment({
   agentAccountId: string;
   agentPrivateKey: string;
   mandateId: number;
-  chain: "Base" | "Near";
+  chain: "Base" | "Robinhood" | "Near";
   amountUsdc: number;
   recipient: string;
 }) {
@@ -162,7 +162,7 @@ export const bridlePaymentTool = new DynamicStructuredTool({
     "Sends a payment through Bridle. Safe to call: contract enforces spending limits and allowlists.",
   schema: z.object({
     mandate_id: z.number().describe("Your assigned rule ID"),
-    chain: z.enum(["Base", "Near"]).describe("Target chain"),
+    chain: z.enum(["Base", "Robinhood", "Near"]).describe("Target chain"),
     amount_usdc: z.number().describe("Dollar amount in USDC, e.g. 10.5"),
     recipient: z.string().describe("Approved destination address"),
   }),
@@ -182,12 +182,14 @@ near contract call-function as-transaction bridle.testnet propose_payment \\
 };
 
 const AUDIT_STEPS: { label: string; state: "Done" | "Next" }[] = [
-  { label: "Contract test suite: 32 tests, all passing, including native NEAR payments", state: "Done" },
+  { label: "Contract test suite: 156 tests, all passing, including native NEAR payments and claim links", state: "Done" },
   { label: "Negative checks on testnet: the cases that should be refused were refused", state: "Done" },
   { label: "Mixed-asset gap found and closed: one rule can no longer mix NEAR with other chains", state: "Done" },
-  { label: "Line-by-line review of the contract", state: "Next" },
-  { label: "Review of the signing path and the executor", state: "Next" },
-  { label: "Publish findings and the fixes here", state: "Next" },
+  { label: "Line-by-line self-audit of the contract (M1-M5, L1-L8)", state: "Done" },
+  { label: "Review of the signing path, executor and claim links", state: "Done" },
+  { label: "Publish findings and fixes (contract/AUDIT.md in the repo)", state: "Done" },
+  { label: "Deploy the fixed contract and verify end to end", state: "Next" },
+  { label: "Independent audit before mainnet", state: "Next" },
 ];
 
 function OverviewPage() {
@@ -220,7 +222,7 @@ function OverviewPage() {
                 <div className="p-4 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card">
                   <p className="font-mono text-xs uppercase text-accent dark:text-[#46D9A4] font-semibold">Multi-Chain Signing</p>
                   <p className="mt-1 text-xs text-mute dark:text-dark-mute">
-                    Executes transfers to Base (EVM) using NEAR Chain Signatures MPC, and pays native NEAR directly.
+                    Executes transfers to Base and Robinhood Chain (EVM) using NEAR Chain Signatures MPC, and pays native NEAR directly.
                   </p>
                 </div>
               </div>
@@ -270,7 +272,7 @@ function QuickstartPage() {
                     </h3>
                   </div>
                   <p className="text-xs text-mute dark:text-dark-mute pl-9">
-                    Navigate to <Link href="/app/mandates/new" className="underline text-accent dark:text-[#46D9A4]">New Rule</Link>. Enter your agent&apos;s NEAR address (e.g. agent.testnet), specify approved recipient addresses on Base or NEAR, and choose daily and per-payment caps (e.g. $25 per payment, $50 per day).
+                    Navigate to <Link href="/app/mandates/new" className="underline text-accent dark:text-[#46D9A4]">New Rule</Link>. Enter your agent&apos;s NEAR address (e.g. agent.testnet), specify approved recipient addresses on Base, Robinhood Chain or NEAR, and choose daily and per-payment caps (e.g. $25 per payment, $50 per day).
                   </p>
                 </div>
 
@@ -399,7 +401,7 @@ function AgentArchitecturePage() {
                   <div className="p-4 rounded-xl bg-paper dark:bg-dark-bg border border-line dark:border-dark-border space-y-1">
                     <p className="font-mono font-semibold text-accent dark:text-[#46D9A4]">3. MPC Signatures</p>
                     <p className="text-mute dark:text-dark-mute">
-                      NEAR Chain Signatures threshold network signs the raw transaction bytes and broadcasts them to Base.
+                      NEAR Chain Signatures threshold network signs the raw transaction bytes and broadcasts them to Base or Robinhood Chain.
                     </p>
                   </div>
                 </div>
@@ -915,7 +917,8 @@ function StatusPage() {
                   <ul className="space-y-2.5 text-xs text-ink dark:text-white leading-relaxed">
                     <li>A NEAR contract that enforces recipients, caps, review thresholds and a veto.</li>
                     <li>Native NEAR payments from a balance the owner funds and can take back.</li>
-                    <li>USDC on Base Sepolia through NEAR Chain Signatures, verified end to end.</li>
+                    <li>USDC on Base Sepolia and USDG on Robinhood Chain testnet through NEAR Chain Signatures, verified end to end.</li>
+                    <li>Claim links held by the Bridle contract, expiring after 2 days with refund to the sender.</li>
                     <li>Payment-request links and one-click Pay for native NEAR.</li>
                     <li>bridle-mcp on npm: read-only without a key, proposals with a restricted one.</li>
                   </ul>
@@ -925,7 +928,7 @@ function StatusPage() {
                   <ul className="space-y-2.5 text-xs text-mute dark:text-dark-mute leading-relaxed">
                     <li>Solana signing. It is planned, not built.</li>
                     <li>Mainnet. Everything runs on testnets with test assets.</li>
-                    <li>A finished audit. The contract is still being audited. See audit progress below.</li>
+                    <li>An independent audit. The self-audit is done and published; no audit firm has reviewed the contract. See audit progress below.</li>
                     <li>Arbitrary contract calls. Every payment is a plain transfer.</li>
                     <li>Mixed assets in one rule. A NEAR rule is NEAR-only, and caps are set in that asset&apos;s units.</li>
                   </ul>
@@ -940,8 +943,8 @@ function StatusPage() {
                 <ul className="space-y-2 text-xs text-mute dark:text-dark-mute leading-relaxed list-disc pl-4">
                   <li>For payments on other chains, the NEAR Chain Signatures network signs the transaction, and Bridle does not remove that trust.</li>
                   <li>An executor account broadcasts the signed transaction. It cannot change the payment, but it can delay it.</li>
-                  <li>The contract is the only enforcement point, and its audit is not finished. It is done by the author, with no paid auditor.</li>
-                  <li>The approved recipients are fixed when you sign the rule. Paying a new recipient needs a new rule.</li>
+                  <li>The contract is the only enforcement point. Its self-audit is done by the author, with no paid or independent auditor.</li>
+                  <li>Loosening a rule, including adding a recipient, waits out the challenge window. Tightening and revoking are instant.</li>
                 </ul>
               </div>
 
@@ -949,7 +952,7 @@ function StatusPage() {
                 <div className="space-y-1">
                   <h3 className="text-sm font-semibold text-ink dark:text-white">Audit progress</h3>
                   <p className="text-xs text-mute dark:text-dark-mute leading-relaxed">
-                    The contract is being audited by its author, alone and in the open. No audit firm is involved and no one is being paid for it. That is a weaker assurance than an independent audit, and you should weigh it that way. Findings and the commits that fix them will be listed here as they are found.
+                    The contract was audited by its author, alone and in the open. No audit firm is involved and no one was paid for it. That is a weaker assurance than an independent audit, and you should weigh it that way. Findings and fixes are published in contract/AUDIT.md in the repo. The fixed contract still has to be deployed and verified end to end.
                   </p>
                 </div>
                 <ul className="divide-y divide-line dark:divide-dark-border">
@@ -1066,7 +1069,7 @@ function FaqPage() {
                     Why are payments settled in USDC instead of volatile tokens?
                   </h3>
                   <p className="text-xs text-mute dark:text-dark-mute leading-relaxed">
-                    Stablecoins allow precise arithmetic in integer units without relying on volatile price oracles that could be manipulated. In future releases, multi-asset options will be introduced.
+                    Stablecoins allow precise arithmetic in integer units without relying on volatile price oracles that could be manipulated. Caps are in stablecoin amounts, shared across the rule.
                   </p>
                 </div>
 
@@ -1075,7 +1078,7 @@ function FaqPage() {
                     Which blockchains are supported?
                   </h3>
                   <p className="text-xs text-mute dark:text-dark-mute leading-relaxed">
-                    Bridle coordinates payments on NEAR Testnet and signs transactions for Base Sepolia (EVM) using NEAR Chain Signatures MPC. Solana is planned.
+                    Bridle coordinates payments on NEAR testnet and signs transactions for Base Sepolia and Robinhood Chain testnet (EVM) using NEAR Chain Signatures MPC. Solana is planned, not built. On testnet for now.
                   </p>
                 </div>
               </div>
