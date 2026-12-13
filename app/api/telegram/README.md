@@ -1,6 +1,6 @@
 # Telegram alerts
 
-One bot (`@Bridlecontrolbot`) with two jobs: it links an owner's wallet to a private chat and messages them when a payment needs a decision, and it helps in the Bridle Telegram group (`lib/telegram/group.ts` + curated answers in `lib/telegram/faq.ts`).
+One bot, Bit (`@bitforbridlebot`), with two jobs: it links an owner's wallet to a private chat and messages them when a payment needs a decision, and it helps in the Bridle Telegram group (`lib/telegram/group.ts` + curated answers in `lib/telegram/faq.ts`).
 
 **Setup, once**
 1. Run `supabase/telegram.sql` in the Bridle Supabase project.

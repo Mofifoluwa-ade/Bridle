@@ -58,7 +58,7 @@ export async function handleUpdate(u: TgUpdate, d: BotDeps): Promise<void> {
   const text = msg.text?.trim();
   if (!text) return;
   const chatId = msg.chat.id;
-  // "/start@bridlecontrolbot code" -> command "start", arg "code"
+  // "/start@bitforbridlebot code" -> command "start", arg "code"
   const m = /^\/([a-zA-Z_]+)(?:@(\w+))?(?:\s+(\S+))?/.exec(text);
   if (!m) return;
   const [, cmd, target, arg] = m;

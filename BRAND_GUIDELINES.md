@@ -202,7 +202,7 @@ Every format ships in light and dark.
 - Name the network when it matters, and say "On testnet for now." while on testnet.
 
 **Community (Telegram and beyond)**
-- The bot is `@Bridlecontrolbot`. It speaks in the product voice: short, exact, calm.
+- The bot is Bit | Bridle (`@bitforbridlebot`). It speaks in the product voice: short, exact, calm.
 - Alerts say what needs a decision, how much, to whom, and why it was held. They never ask for a key, a seed phrase or a signature in chat.
 - Moderators never DM first. Anyone asking for a key or seed is blocked and reported, and the community is told that Bridle never asks.
 - Announcements use one post per idea, in the product voice. Replies stay calm under attack.

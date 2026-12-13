@@ -4,7 +4,7 @@ import { sendText } from "@/lib/telegram/send";
 import { accountsForChat, claimCode, telegramConfigured, unlinkChat } from "@/lib/telegram/store";
 
 export const dynamic = "force-dynamic";
-const BOT = process.env.TELEGRAM_BOT_USERNAME ?? "Bridlecontrolbot";
+const BOT = process.env.TELEGRAM_BOT_USERNAME ?? "bitforbridlebot";
 const OWNER_CHAT_ID = Number(process.env.TELEGRAM_OWNER_CHAT_ID) || null;
 
 /** Telegram calls this for every message to the bot. Only requests carrying our secret are accepted. */
