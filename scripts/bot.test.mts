@@ -32,11 +32,20 @@ function setup(opts: { codes?: Record<string, string>; linked?: Record<number, s
   await t.say("/start abc123");
   assert.match(t.sent[1].text, /expired or was already used/);
 }
-// A bare /start explains how to connect.
+// A bare /start and /help describe the whole bot: DM alerts, group answers, links, testnet.
 {
   const t = setup();
   await t.say("/start");
-  assert.match(t.sent[0].text, /Settings/);
+  await t.say("/help");
+  for (const text of [t.sent[0].text, t.sent[1].text]) {
+    assert.match(text, /needs a decision/);
+    assert.match(text, /In the Bridle group, I answer questions/);
+    assert.match(text, /Settings, and tap Connect Telegram/);
+    assert.match(text, /private chat only/);
+    for (const cmd of ["/start", "/status", "/stop", "/help"]) assert.ok(text.includes(cmd), cmd);
+    assert.match(text, /https:\/\/usebridle\.xyz\nMCP: https:\/\/usebridle\.xyz\/mcp\nOn testnet for now\./);
+    assert.ok(!text.includes("Testnet only"));
+  }
 }
 // In a group, nothing about accounts is said or linked; the reply only points to a private chat.
 {
