@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { formatNear } from "@/lib/format";
-import { claimLink, claimToAccount, keyBalance, loadDrops, type SavedDrop } from "@/lib/linkdrop";
+import { claimLink, claimToAccount, keyBalance, loadDrops, removeDrop, type SavedDrop } from "@/lib/linkdrop";
 import { Btn, Label } from "./ui";
 
 type Row = SavedDrop & { waiting: boolean | null };
@@ -77,6 +77,9 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
               <span className={`rounded-full px-2.5 py-1 text-[12px] font-medium ${d.waiting ? "bg-warn/15 text-warn" : "bg-accent-tint text-accent"}`}>
                 {d.waiting === null ? "Checking" : d.waiting ? "Waiting to be claimed" : "Claimed"}
               </span>
+              {d.waiting === false && (
+                <Btn size="sm" variant="outline" onClick={() => { removeDrop(d.publicKey); load(); }}>Remove</Btn>
+              )}
               {d.waiting && (
                 <>
                   <Btn size="sm" variant="outline" onClick={() => copy(d)}>{copied === d.publicKey ? "Copied" : "Copy link"}</Btn>

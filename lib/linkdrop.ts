@@ -136,6 +136,13 @@ export function saveDrop(d: SavedDrop) {
   } catch {}
 }
 
+/** Forget a saved link (a failed attempt, or one that is already claimed). */
+export function removeDrop(publicKey: string) {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(loadDrops().filter((x) => x.publicKey !== publicKey)));
+  } catch {}
+}
+
 export function claimLink(origin: string, secret: string, memo: string): string {
   const q = memo ? `?m=${encodeURIComponent(memo)}` : "";
   return `${origin}/claim${q}#${secret}`;
