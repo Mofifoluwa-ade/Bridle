@@ -200,7 +200,7 @@ Bridle is a testnet project and has not been audited. Do not put real funds behi
 * **The allowlist is an exact string match.** An EVM address written in a different case from the one on the rule is blocked. This fails closed.
 * **The daily cap resets on the UTC day**, not on a rolling window. Payments that pass the rule count toward the cap even if they are never executed.
 * **Caps are in token units**, not dollars. There is no price oracle.
-* **Claim links use the standard NEAR linkdrop contract.** It keeps a fixed 1 NEAR reserve from every link to pay for the claim. Bridle does not receive it and cannot change it.
+* **Claim links are held by the Bridle contract.** The link key can only claim that one link; the sender can cancel before it is claimed. Bridle keeps 0.01 NEAR per link for storage and claim gas, plus the claim fee. Links made earlier on the standard NEAR linkdrop still claim.
 * **The executor is a single account.** A separate, monitored executor is the intended setup. There is no redundancy yet.
 
 ---

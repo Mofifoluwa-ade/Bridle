@@ -149,7 +149,7 @@ Fees are off until the contract account calls `set_fees`. Design choices, each f
 - **Claim links refund on failure.** `create_linkdrop` forwards the deposit minus the claim fee to the
   linkdrop account, and `on_linkdrop_sent` returns everything (fee included) to the sender if that call
   fails. The fee is counted only after the call succeeds.
-- **The linkdrop account is configurable** (`testnet` by default), not hardcoded.
+- **The linkdrop account is configurable** (`testnet` by default). Superseded by the contract's own claim links (below); the field is kept so the state layout does not change.
 - **No fee on payments.** A percentage taken from an approved payment would pay the recipient less than the
   owner's rule allowed, so there is only a flat fee when a rule is created and a flat fee per claim link.
 - **A rule's fee is fixed at creation.** Changing the schedule never touches existing rules. Each fee is
@@ -231,3 +231,23 @@ Upgrade: the state gains two maps. From a contract running the fees layout (#101
   addresses depend on the signer and the contract account, so testnet-funded addresses and
   mandates do not carry over — owners create new rules and fund the new derived addresses.
   No state layout changed for M5, so existing migrate paths are untouched.
+
+
+## Own claim links (migrate_v8)
+
+Bridle now holds claim links itself instead of forwarding to the `testnet` linkdrop, which currently
+refuses new links ("Linkdrop creation and top-ups are disabled").
+
+- `create_linkdrop(public_key)` stores `{sender, amount}` under the key and adds that key to the contract
+  account as a function-call key limited to `claim` / `create_account_and_claim` (0.005 NEAR gas allowance).
+  Payout = attached - claim fee - `CLAIM_OVERHEAD` (0.01 NEAR, kept for storage and key gas), so no other
+  user's funds pay for a link. If adding the key fails the record is dropped and everything is refunded.
+- `claim` / `create_account_and_claim` require predecessor == the contract and look the record up by the
+  signing key. The record is removed and the key deleted before the payout promise; `on_claimed` restores
+  both if the payout fails. A second claim finds no record and panics.
+- `create_account_and_claim` calls `create_account` on the new name's top-level registrar (`testnet` for
+  `x.testnet`). Whether the testnet registrar still allows that is not verified.
+- `cancel_claim` (sender only) deletes the key and returns the amount (fee and overhead stay).
+- State: new `claims` map. Run `migrate_v8` once after deploying. Not deployed or run on testnet; unit tests
+  call the callbacks directly with the results the network would give.
+- The app looks each key up on the contract first, then on the legacy `testnet` account, so old links still claim.
