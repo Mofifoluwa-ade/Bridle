@@ -6,7 +6,7 @@ function setup(opts: { codes?: Record<string, string>; linked?: Record<number, s
   const linked = opts.linked ?? {};
   let unlinked: number | null = null;
   const deps: BotDeps = {
-    botUsername: "Bridlecontrolbot",
+    botUsername: "bitforbridlebot",
     claimCode: async (code, chatId) => {
       const acct = opts.codes?.[code] ?? null;
       if (acct) {

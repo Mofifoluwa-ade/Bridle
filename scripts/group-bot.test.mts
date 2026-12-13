@@ -8,7 +8,7 @@ function setup(opts: { ownerChatId?: number | null } = {}) {
   const sent: { chatId: number; text: string }[] = [];
   let clock = 1_000_000;
   const deps: BotDeps = {
-    botUsername: "Bridlecontrolbot",
+    botUsername: "bitforbridlebot",
     ownerChatId: opts.ownerChatId === undefined ? 777 : opts.ownerChatId,
     groupState: createGroupState(),
     now: () => clock,
@@ -67,10 +67,10 @@ function setup(opts: { ownerChatId?: number | null } = {}) {
 // Mention with a known topic answers; mention with an unknown question escalates, never invents.
 {
   const t = setup();
-  await t.say("@Bridlecontrolbot what is a mandate?");
+  await t.say("@bitforbridlebot what is a mandate?");
   assert.match(t.sent[0].text, /rule you sign once/);
   await t.advance(60_000);
-  await t.say("@Bridlecontrolbot will you support Aptos next month?");
+  await t.say("@bitforbridlebot will you support Aptos next month?");
   assert.match(t.sent[1].text, /Unanswered group question/);
   assert.equal(t.sent[1].chatId, 777);
   assert.match(t.sent[2].text, /don't know/);
@@ -78,7 +78,7 @@ function setup(opts: { ownerChatId?: number | null } = {}) {
 // Reply to the bot counts as a mention.
 {
   const t = setup();
-  await t.say("and the veto?", { reply_to_message: { from: { id: 9, username: "Bridlecontrolbot", is_bot: true } } });
+  await t.say("and the veto?", { reply_to_message: { from: { id: 9, username: "bitforbridlebot", is_bot: true } } });
   assert.match(t.sent[0].text, /review threshold/);
 }
 // Group commands; account commands redirect to private chat; other bots' commands ignored.
@@ -116,7 +116,7 @@ function setup(opts: { ownerChatId?: number | null } = {}) {
   const t = setup();
   const join = (members: unknown[]) =>
     handleUpdate({ message: { chat: { id: -100, type: "supergroup" }, new_chat_members: members } } as never, {
-      botUsername: "Bridlecontrolbot",
+      botUsername: "bitforbridlebot",
       groupState: t.state,
       claimCode: async () => null,
       accountsForChat: async () => [],

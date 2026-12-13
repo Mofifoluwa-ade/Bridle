@@ -4,7 +4,7 @@ import { checkProof } from "@/lib/telegram/proof";
 import { createCode, telegramConfigured } from "@/lib/telegram/store";
 
 export const dynamic = "force-dynamic";
-const BOT = process.env.TELEGRAM_BOT_USERNAME ?? "Bridlecontrolbot";
+const BOT = process.env.TELEGRAM_BOT_USERNAME ?? "bitforbridlebot";
 
 /** The owner signs a short message with their wallet. We check it, then hand back a one-time link to the bot. */
 export async function POST(req: Request) {
