@@ -8,7 +8,8 @@ import { Btn, Card, Field, Label, Notice, PageHeader, monoInputCls } from "@/com
 import { useWallet } from "@/components/app/WalletProvider";
 import { formatNear, parseNear, validNearAccount } from "@/lib/format";
 import { CONFIG } from "@/lib/config";
-import { CLAIM_OVERHEAD, LEGACY_LINKDROP_ACCOUNT, LEGACY_LINKDROP_FEE, claimLink, newDrop, ownClaimsSupported, saveDrop } from "@/lib/linkdrop";
+import { CLAIM_OVERHEAD, LEGACY_LINKDROP_ACCOUNT, LEGACY_LINKDROP_FEE, claimLink, newDrop, ownClaimsSupported, removeDrop, saveDrop } from "@/lib/linkdrop";
+import { explainLinkError, failedWithoutFunding } from "@/lib/linkdropErrors";
 import { accountExists, feeConfig } from "@/lib/near";
 import { buildRequestLink, cleanMemo } from "@/lib/request";
 
@@ -35,15 +36,20 @@ export default function SendPage() {
     if (!toOk || !amtOk) return;
     setChecking(true);
     setErr(null);
-    const exists = await accountExists(toId);
-    setChecking(false);
-    if (exists === false) {
-      setErr(`${toId} does not exist on this network. Check the spelling.`);
-      return;
+    try {
+      const exists = await accountExists(toId);
+      if (exists === false) {
+        setErr(`${toId} does not exist on this network. Check the spelling.`);
+        return;
+      }
+      // Hand off to the same pay page a request link opens, so there is one payment flow.
+      const href = buildRequestLink("", { to: toId, amount: amount.trim(), memo });
+      router.push(href);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not check that account. Try again.");
+    } finally {
+      setChecking(false);
     }
-    // Hand off to the same pay page a request link opens, so there is one payment flow.
-    const href = buildRequestLink("", { to: toId, amount: amount.trim(), memo });
-    router.push(href);
   };
 
   const makeLink = async () => {
@@ -51,8 +57,8 @@ export default function SendPage() {
     setCreating(true);
     setErr(null);
     setMade(null);
+    const drop = newDrop();
     try {
-      const drop = newDrop();
       const m = cleanMemo(memo);
       // Save the key before the wallet opens: a wallet that redirects would otherwise lose it.
       saveDrop({ ...drop, amount: amt.toString(), memo: m, createdAt: Date.now(), from: accountId ?? "" });
@@ -60,17 +66,23 @@ export default function SendPage() {
       // predates fees has no such method, so use the linkdrop account directly there.
       const fees = await feeConfig();
       if (fees.legacy) {
-        await call({ to: LEGACY_LINKDROP_ACCOUNT, method: "send", args: { public_key: drop.publicKey }, deposit: (amt + LEGACY_LINKDROP_FEE).toString(), gas: "30000000000000" });
+        await call({ to: LEGACY_LINKDROP_ACCOUNT, method: "send", args: { public_key: drop.publicKey, max_claim_fee: fees.claimFee.toString() }, deposit: (amt + LEGACY_LINKDROP_FEE).toString(), gas: "30000000000000" });
       } else {
         // A contract that has its own claim links keeps a small fixed overhead; an older one
         // still forwards to the legacy linkdrop and needs its 1 NEAR.
         const own = await ownClaimsSupported();
-        await call({ to: CONFIG.contractId, method: "create_linkdrop", args: { public_key: drop.publicKey }, deposit: (amt + (own ? CLAIM_OVERHEAD : LEGACY_LINKDROP_FEE) + fees.claimFee).toString(), gas: "80000000000000" });
+        await call({ to: CONFIG.contractId, method: "create_linkdrop", args: { public_key: drop.publicKey, max_claim_fee: fees.claimFee.toString() }, deposit: (amt + (own ? CLAIM_OVERHEAD : LEGACY_LINKDROP_FEE) + fees.claimFee).toString(), gas: "80000000000000" });
       }
       setMade(claimLink(window.location.origin, drop.secret, m));
       setRefresh((n) => n + 1);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Could not create the link.");
+      const raw = e instanceof Error ? e.message : "";
+      // A link that was never funded must not stay in the list, where it would read as "Claimed".
+      if (failedWithoutFunding(raw)) {
+        removeDrop(drop.publicKey);
+        setRefresh((n) => n + 1);
+      }
+      setErr(explainLinkError(raw));
     } finally {
       setCreating(false);
     }
@@ -149,11 +161,22 @@ export default function SendPage() {
             </div>
           )}
         </Card>
+        {made && (
+          <Card className="p-5 sm:p-6 lg:hidden">
+            <Label>Your claim link</Label>
+            <p className="mt-3 break-all rounded-xl border border-line bg-paper p-3.5 font-mono text-[12.5px] leading-relaxed dark:border-dark-border dark:bg-dark-bg">{made}</p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <Btn size="sm" onClick={copyMade}>{copiedLink ? "Copied" : "Copy link"}</Btn>
+            </div>
+            <div className="mt-5"><QrCode value={made} label="Claim link" filename="bridle-claim-link.png" /></div>
+            <p className="mt-4 text-[12.5px] leading-relaxed text-mute dark:text-dark-mute">Anyone with this link can claim the money. Send it only to the person you mean to pay.</p>
+          </Card>
+        )}
         <ClaimLinks accountId={accountId} refreshKey={refresh} />
         </div>
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-6 lg:self-start">
           {made && (
-            <Card className="p-5 sm:p-6">
+            <Card className="hidden p-5 sm:p-6 lg:block">
               <Label>Your claim link</Label>
               <p className="mt-3 break-all rounded-xl border border-line bg-paper p-3.5 font-mono text-[12.5px] leading-relaxed dark:border-dark-border dark:bg-dark-bg">{made}</p>
               <div className="mt-3 flex flex-wrap gap-3">

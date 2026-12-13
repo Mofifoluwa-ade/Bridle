@@ -3,13 +3,17 @@
  * the caller passes in the few things it needs (storage and a way to reply).
  *
  * Rule: nothing about an account or a payment is ever said in a group. Linking and alerts
- * happen in private chats only. Group features, when they come, get their own handlers.
+ * happen in private chats only. Group help lives in ./group.ts with its own handler.
  */
+import { createGroupState, handleGroupMessage, type GroupState } from "./group.ts";
 export type TgUpdate = {
   message?: {
+    message_id?: number;
     text?: string;
     chat: { id: number; type: string };
-    from?: { id: number; username?: string; is_bot?: boolean };
+    from?: { id: number; username?: string; first_name?: string; is_bot?: boolean };
+    reply_to_message?: { from?: { id: number; username?: string; is_bot?: boolean } };
+    new_chat_members?: { id: number; username?: string; first_name?: string; is_bot?: boolean }[];
   };
 };
 
@@ -20,7 +24,15 @@ export type BotDeps = {
   accountsForChat: (chatId: number) => Promise<string[]>;
   unlinkChat: (chatId: number) => Promise<void>;
   reply: (chatId: number, text: string) => Promise<void>;
+  /** Owner's private chat with the bot, for group collab/support summaries. */
+  ownerChatId?: number | null;
+  /** Injectable for tests; defaults to per-instance state (serverless instances each keep their own). */
+  groupState?: GroupState;
+  now?: () => number;
 };
+
+// Cooldowns are per server instance, like limit.ts: enough to blunt flooding, not a hard guarantee.
+const defaultGroupState = createGroupState();
 
 const HELP =
   "I send you a message when your Bridle agent needs a decision.\n\n" +
@@ -29,22 +41,27 @@ const HELP =
 
 export async function handleUpdate(u: TgUpdate, d: BotDeps): Promise<void> {
   const msg = u.message;
-  const text = msg?.text?.trim();
-  if (!msg || !text || msg.from?.is_bot) return;
+  if (!msg || msg.from?.is_bot) return;
 
+  if (msg.chat.type !== "private") {
+    await handleGroupMessage(msg, {
+      botUsername: d.botUsername,
+      reply: d.reply,
+      ownerChatId: d.ownerChatId ?? null,
+      state: d.groupState ?? defaultGroupState,
+      now: d.now,
+    });
+    return;
+  }
+
+  const text = msg.text?.trim();
+  if (!text) return;
   const chatId = msg.chat.id;
   // "/start@bridlecontrolbot code" -> command "start", arg "code"
   const m = /^\/([a-zA-Z_]+)(?:@(\w+))?(?:\s+(\S+))?/.exec(text);
   if (!m) return;
   const [, cmd, target, arg] = m;
   if (target && target.toLowerCase() !== d.botUsername.toLowerCase()) return; // meant for another bot
-
-  if (msg.chat.type !== "private") {
-    if (["start", "status", "stop"].includes(cmd.toLowerCase())) {
-      await d.reply(chatId, `Account linking and alerts only work in a private chat. Message me directly: https://t.me/${d.botUsername}`);
-    }
-    return;
-  }
 
   switch (cmd.toLowerCase()) {
     case "start": {

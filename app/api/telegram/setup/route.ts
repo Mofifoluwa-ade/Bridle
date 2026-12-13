@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
+import { registerTelegramSetup } from "@/lib/telegram/setup";
 
 export const dynamic = "force-dynamic";
 
 const APP = (process.env.BRIDLE_APP_URL ?? "https://usebridle.xyz").replace(/\/+$/, "");
 
 /**
- * One-call webhook registration. POST with `Authorization: Bearer <CRON_SECRET>` after a deploy and
- * the server tells Telegram where to send updates, using its own bot token and webhook secret
- * (neither ever leaves the server).
+ * One-call Telegram registration. POST with `Authorization: Bearer <CRON_SECRET>` after a deploy and
+ * the server registers the webhook and the scoped command menus (private chats vs groups) with
+ * Telegram, using its own bot token and webhook secret (neither ever leaves the server).
+ * The response reports each Telegram call separately, so a partial failure is visible.
  */
 export async function POST(req: Request) {
   const cron = process.env.CRON_SECRET;
@@ -16,11 +18,6 @@ export async function POST(req: Request) {
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
   if (!token || !secret) return NextResponse.json({ error: "Telegram is not configured" }, { status: 503 });
 
-  const res = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ url: `${APP}/api/telegram/webhook`, secret_token: secret, allowed_updates: ["message"], drop_pending_updates: true }),
-  });
-  const out = (await res.json().catch(() => ({}))) as { ok?: boolean; description?: string };
-  return NextResponse.json({ ok: !!out.ok, description: out.description ?? null }, { status: out.ok ? 200 : 502 });
+  const result = await registerTelegramSetup({ token, webhookSecret: secret, appUrl: APP });
+  return NextResponse.json(result, { status: result.ok ? 200 : 502 });
 }

@@ -1,13 +1,13 @@
 "use client";
 
-import { ChainSelect, ChainTag } from "@/components/app/ChainSelect";
+import { ChainTag } from "@/components/app/ChainSelect";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { NeedsContract } from "@/components/app/Gate";
 import { ProposalActions } from "@/components/app/ProposalActions";
 import { TxBanner } from "@/components/app/TxBanner";
-import { Addr, Card, Empty, Label, LinkBtn, Notice, PageHeader, Skeleton, STATUS, StatusPill } from "@/components/app/ui";
+import { Addr, Btn, Card, Empty, Label, LinkBtn, Notice, PageHeader, Skeleton, STATUS, StatusPill } from "@/components/app/ui";
 import { useNow, usePoll } from "@/hooks/usePoll";
 import { CHAIN_EXPLORER } from "@/lib/config";
 import { countdown, nsToMs, amountOf } from "@/lib/format";
@@ -36,8 +36,36 @@ function Body({ id }: { id: number }) {
     return m ? { p, m } : null;
   });
 
-  if (data.error) return <Notice tone="bad" title="Could not read the contract">{data.error}</Notice>;
-  if (data.loading) return <Skeleton className="h-96" />;
+  if (!Number.isInteger(id) || id <= 0)
+    return (
+      <Card>
+        <Empty title="That payment link is not valid" action={<LinkBtn href="/app">Back to dashboard</LinkBtn>}>
+          Payment links look like <span className="font-mono">/app/proposals/12</span>.
+        </Empty>
+      </Card>
+    );
+  if (data.error)
+    return (
+      <div className="space-y-4">
+        <Notice tone="bad" title="Could not read this payment">
+          {data.error}
+        </Notice>
+        <div className="flex flex-wrap gap-3">
+          <Btn onClick={data.refresh}>Try again</Btn>
+          <LinkBtn href="/app">Back to dashboard</LinkBtn>
+        </div>
+      </div>
+    );
+  if (data.loading)
+    return (
+      <div className="space-y-5">
+        <Skeleton className="h-20 rounded-2xl" />
+        <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+          <Skeleton className="h-96 rounded-2xl" />
+          <Skeleton className="h-64 rounded-2xl" />
+        </div>
+      </div>
+    );
   if (!data.data) return <Card><Empty title="Proposal not found" action={<LinkBtn href="/app">Back to dashboard</LinkBtn>}>There is no proposal {id} on this contract.</Empty></Card>;
   const { p, m } = data.data;
   const execMs = nsToMs(p.executable_at);
@@ -116,24 +144,26 @@ function Timeline({ p, m }: { p: Proposal; m: Mandate }) {
   } else {
     steps.push({ label: "Passed all spending rules", state: "done" });
     if (big) {
-      const flagged = ["Flagged", "Cancelled", "Expired"].includes(p.status) || !!p.flagger;
       steps.push({
         label: "Paused for safety review",
         state: p.status === "Waiting" ? "now" : "done",
-        note: flagged ? "Flagged by reviewer" : undefined,
+        note: p.flagger ? "Reported by reviewer" : undefined,
       });
     }
-    const end: Record<string, Step> = {
-      Vetoed: { label: "Cancelled by rule owner", state: "stop" },
-      Cancelled: { label: "Report confirmed bad. Agent deposit lost.", state: "stop" },
-      Expired: { label: "Review expired without approval. No money sent.", state: "stop" },
-    };
-    if (end[p.status]) steps.push(end[p.status]);
-    else {
-      steps.push({ label: "Approved to send", state: ["Signing", "Executed"].includes(p.status) ? "done" : p.status === "Ready" ? "now" : "todo" });
-      steps.push({ label: "Sent on the blockchain", state: p.status === "Executed" ? "done" : p.status === "Signing" ? "now" : "todo" });
+    if (p.status === "Flagged") {
+      steps.push({ label: "Waiting for owner to review the report", state: "now" });
+    } else {
+      const end: Record<string, Step> = {
+        Vetoed: { label: "Cancelled by rule owner", state: "stop" },
+        Cancelled: { label: "Report confirmed. Payment stopped.", state: "stop" },
+        Expired: { label: "Review expired without approval. No money sent.", state: "stop" },
+      };
+      if (end[p.status]) steps.push(end[p.status]);
+      else {
+        steps.push({ label: "Approved to send", state: ["Signing", "Executed"].includes(p.status) ? "done" : p.status === "Ready" ? "now" : "todo" });
+        steps.push({ label: "Sent on the blockchain", state: p.status === "Executed" ? "done" : p.status === "Signing" ? "now" : "todo" });
+      }
     }
-    if (p.status === "Flagged") steps[steps.length - 1] = { label: "Waiting for owner to review the report", state: "now" };
   }
   const dot = { done: "bg-accent text-white", now: "bg-warn-tint text-warn ring-2 ring-warn", todo: "bg-[#ECEEF2] text-mute", stop: "bg-bad-tint text-bad" };
   const mark = (s: Step, i: number) => (s.state === "done" ? "✓" : s.state === "stop" ? "×" : i + 1);

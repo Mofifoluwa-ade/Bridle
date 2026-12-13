@@ -327,17 +327,37 @@ pub struct Bridle {
     mandates_by_account: LookupMap<AccountId, Vec<u64>>,
     /// Proposal ids per mandate, oldest first, so `list_proposals` does not scan (L6).
     proposals_by_mandate: LookupMap<u64, Vec<u64>>,
-    /// Open claim links, keyed by the link's public key string. The money is held here until the
-    /// link key claims it or the sender cancels.
+    /// Claim links, keyed by the link's public key string. The money is held here until the
+    /// link key claims it or the sender cancels. A record exists for the whole life of a link,
+    /// including while a promise about it is in flight, so its key can never be re-registered
+    /// underneath a pending callback (audit M2).
     claims: LookupMap<String, ClaimLink>,
 }
 
-/// One open claim link: who funded it and how much the claimer receives.
+/// Where a claim link is in its life. Only `Open` links can be claimed or cancelled; the other
+/// states mean a promise is in flight and its callback owns the next transition.
+#[near(serializers = [borsh, json])]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ClaimState {
+    /// Record stored, the add-key promise has not landed yet.
+    Pending,
+    /// Key added; the link can be claimed or cancelled.
+    Open,
+    /// A claim payout is in flight.
+    Claiming,
+    /// A cancel (key deletion) is in flight; the refund follows in its callback.
+    Cancelling,
+}
+
+/// One claim link: who funded it, how much the claimer receives, and its state. Links never
+/// expire (audit M4, deliberate for now): the only exits are claim and sender cancel, exactly
+/// like NEAR's linkdrop. Whether to add an expiry is an owner decision, not yet taken.
 #[near(serializers = [borsh, json])]
 #[derive(Clone)]
 pub struct ClaimLink {
     pub sender: AccountId,
     pub amount: U128,
+    pub state: ClaimState,
 }
 
 /// State layout before claim links (everything except `claims`). `migrate_v8`.
@@ -515,6 +535,18 @@ fn event(name: &str, data: String) {
     ));
 }
 
+/// Every migrator builds the full current layout, so exactly one of them — the one matching the
+/// layout actually deployed — must run, once. Running another afterwards would re-read current
+/// state as an older layout and rebuild tables over live data (audit M3). Current-layout state
+/// deserialises as `Bridle`; every older layout is a strict prefix and fails to, so this check
+/// refuses a second migrator outright.
+fn require_unmigrated() {
+    require!(
+        env::state_read::<Bridle>().is_none(),
+        "state is already in the current layout; do not run a migrator again"
+    );
+}
+
 #[near]
 impl Bridle {
     #[init]
@@ -543,11 +575,14 @@ impl Bridle {
         }
     }
 
-    /// Adds the claim-link table (empty) to the pre-claim-link layout. Call once, by the
-    /// contract account, after deploying. Existing state is carried over untouched.
+    /// Adds the claim-link table (empty) to the pre-claim-link layout (the one with the
+    /// claimable ledger and indexes). Only for a deployment already on that layout. The
+    /// currently deployed contract predates it, so its upgrade is `migrate_v7` alone — every
+    /// migrator builds the full current layout, claim links included; never run two.
     #[private]
     #[init(ignore_state)]
     pub fn migrate_v8() -> Self {
+        require_unmigrated();
         let old: BridleV8 = env::state_read().unwrap_or_else(|| env::panic_str("no old state"));
         Self {
             executor: old.executor,
@@ -573,11 +608,14 @@ impl Bridle {
         }
     }
 
-    /// Upgrade the pre-L3/L6 layout: adds the claimable ledger (empty) and builds the
-    /// account/mandate indexes in one pass. Call once, by the contract account, after deploying.
+    /// Upgrade the pre-L3/L6 layout — the layout currently deployed: adds the claimable ledger
+    /// and the claim-link table (both empty) and builds the account/mandate indexes in one
+    /// pass. This is the one migrator to run after deploying this code; do not follow it with
+    /// `migrate_v8` (the guard refuses, and it would be wrong: this already built that table).
     #[private]
     #[init(ignore_state)]
     pub fn migrate_v7() -> Self {
+        require_unmigrated();
         let old: BridleV7 = env::state_read().unwrap_or_else(|| env::panic_str("no old state"));
         let (by_account, by_mandate) = build_indexes(&old.mandates, &old.proposals);
         Self {
@@ -628,6 +666,7 @@ impl Bridle {
     #[private]
     #[init(ignore_state)]
     pub fn migrate_v6() -> Self {
+        require_unmigrated();
         let old: BridleV6 = env::state_read().unwrap_or_else(|| env::panic_str("no old state"));
         let mut by_owner: LookupMap<String, Vec<u64>> = LookupMap::new(Key::EvmByOwner);
         for m in old.mandates.values() {
@@ -667,6 +706,7 @@ impl Bridle {
     #[private]
     #[init(ignore_state)]
     pub fn migrate_v5() -> Self {
+        require_unmigrated();
         let old: BridleV5 = env::state_read().unwrap_or_else(|| env::panic_str("no old state"));
         let (by_account, by_mandate) = build_indexes(&old.mandates, &old.proposals);
         Self {
@@ -699,6 +739,7 @@ impl Bridle {
     #[private]
     #[init(ignore_state)]
     pub fn migrate_v4() -> Self {
+        require_unmigrated();
         let old: BridleV4 = env::state_read().unwrap_or_else(|| env::panic_str("no old state"));
         let (by_account, by_mandate) = build_indexes(&old.mandates, &old.proposals);
         Self {
@@ -732,6 +773,7 @@ impl Bridle {
     #[private]
     #[init(ignore_state)]
     pub fn migrate() -> Self {
+        require_unmigrated();
         let old: BridleV3 = env::state_read().unwrap_or_else(|| env::panic_str("no old state"));
         let mut holds: LookupMap<u64, u64> = LookupMap::new(Key::Holds);
         for p in old.proposals.values() {
@@ -1592,17 +1634,25 @@ impl Bridle {
     /// Create a claim link held by this contract. The attached NEAR minus the claim fee and the
     /// fixed `CLAIM_OVERHEAD` is what the claimer receives. The link's key is added to this
     /// account as a function-call key that can only call `claim` / `create_account_and_claim`.
-    /// If adding the key fails, everything attached goes back to the sender.
+    /// If adding the key fails, everything attached goes back to the sender. `max_claim_fee`
+    /// caps the fee the sender agreed to when they read the schedule, so a fee change between
+    /// that read and this call refuses instead of silently shrinking the payout (audit L6).
     #[payable]
-    pub fn create_linkdrop(&mut self, public_key: PublicKey) -> Promise {
+    pub fn create_linkdrop(&mut self, public_key: PublicKey, max_claim_fee: Option<U128>) -> Promise {
         let sender = env::predecessor_account_id();
         let attached = env::attached_deposit().as_yoctonear();
         let fee = self.fees.claim_fee.0;
+        if let Some(max) = max_claim_fee {
+            require!(fee <= max.0, "the claim fee changed; check the amount and try again");
+        }
         require!(attached >= fee + CLAIM_OVERHEAD + MIN_CLAIM_PAYOUT, "attach the claim fee, the link overhead and at least 0.01 NEAR");
         let key = String::from(&public_key);
         require!(self.claims.get(&key).is_none(), "this link key is already in use");
         let amount = attached - fee - CLAIM_OVERHEAD;
-        self.claims.insert(key, ClaimLink { sender: sender.clone(), amount: U128(amount) });
+        self.claims.insert(
+            key,
+            ClaimLink { sender: sender.clone(), amount: U128(amount), state: ClaimState::Pending },
+        );
         Promise::new(env::current_account_id())
             .add_access_key_allowance(
                 public_key.clone(),
@@ -1615,20 +1665,40 @@ impl Bridle {
 
     #[private]
     pub fn on_link_created(&mut self, sender: AccountId, attached: U128, fee: U128, public_key: PublicKey, #[callback_result] result: Result<(), PromiseError>) {
+        let key = String::from(&public_key);
+        // Compare-and-swap: only the record this creation stored may move (audit M2). A Pending
+        // record cannot be claimed or cancelled, so a mismatch means this callback is stale.
+        let amount = attached.0 - fee.0 - CLAIM_OVERHEAD;
+        let ours = self
+            .claims
+            .get(&key)
+            .map(|c| c.state == ClaimState::Pending && c.sender == sender && c.amount.0 == amount)
+            .unwrap_or(false);
         if result.is_ok() {
-            self.fees_accrued += fee.0;
-            event("claim_link_created", format!("{{\"sender\":\"{}\",\"fee\":\"{}\"}}", sender, fee.0));
-        } else {
-            self.claims.remove(&String::from(&public_key));
+            if ours {
+                self.claims.insert(key, ClaimLink { sender: sender.clone(), amount: U128(amount), state: ClaimState::Open });
+                self.fees_accrued += fee.0;
+                event("claim_link_created", format!("{{\"sender\":\"{}\",\"fee\":\"{}\"}}", sender, fee.0));
+            } else if self.claims.get(&key).is_none() {
+                // Key added but no record owns it: delete it rather than leave a dangling key.
+                Promise::new(env::current_account_id()).delete_key(public_key).detach();
+                event("claim_link_orphan_key_deleted", "{}".to_string());
+            }
+        } else if ours {
+            self.claims.remove(&key);
             event("claim_link_failed", format!("{{\"sender\":\"{}\",\"refunded\":\"{}\"}}", sender, attached.0));
             self.pay_or_claim(sender, attached.0);
         }
     }
 
-    /// Open claim links hold `amount` for the claimer. 0 when the key has none (never funded,
-    /// claimed or cancelled), the same answer NEAR's linkdrop gives.
+    /// Claim links hold `amount` for the claimer while Pending or Open. 0 when the key has
+    /// none (never funded, claimed, cancelled, or a claim/cancel is already in flight), the
+    /// same answer NEAR's linkdrop gives.
     pub fn get_key_balance(&self, key: PublicKey) -> U128 {
-        self.claims.get(&String::from(&key)).map(|c| c.amount).unwrap_or(U128(0))
+        match self.claims.get(&String::from(&key)) {
+            Some(c) if matches!(c.state, ClaimState::Pending | ClaimState::Open) => c.amount,
+            _ => U128(0),
+        }
     }
 
     pub fn get_claim(&self, key: PublicKey) -> Option<ClaimLink> {
@@ -1636,61 +1706,107 @@ impl Bridle {
     }
 
     /// Called by the link key (a function-call key on this account). Sends the funds to an
-    /// existing account. The record and key are removed first and restored if the transfer fails.
+    /// existing account. The key is deleted only after the payout succeeds: deleting and
+    /// re-adding it around a failed payout would refill its gas allowance every attempt, an
+    /// unbounded drain on the pooled balance (audit H1). Left in place, the allowance simply
+    /// depletes as failed attempts burn it.
     pub fn claim(&mut self, account_id: AccountId) -> Promise {
-        let (pk, rec) = self.take_claim();
-        Promise::new(env::current_account_id())
-            .delete_key(pk.clone())
-            .then(Promise::new(account_id).transfer(NearToken::from_yoctonear(rec.amount.0)))
+        let (pk, rec) = self.begin_claim();
+        Promise::new(account_id)
+            .transfer(NearToken::from_yoctonear(rec.amount.0))
             .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_claimed(pk, rec))
     }
 
-    /// Called by the link key. Creates `new_account_id` (through its top-level registrar, for
-    /// example `testnet`) funded with the link's amount and keyed to `new_public_key`.
+    /// Called by the link key. Creates `new_account_id` funded with the link's amount and
+    /// keyed to `new_public_key`. The registrar is pinned to the configured linkdrop account
+    /// (`testnet` on testnet), never derived from the name: `x.evil` must not send the amount
+    /// to an arbitrary account's `create_account` (audit L2).
     pub fn create_account_and_claim(&mut self, new_account_id: AccountId, new_public_key: PublicKey) -> Promise {
-        let registrar: AccountId = new_account_id
+        let registrar = self.fees.linkdrop_account.clone();
+        let suffix = format!(".{}", registrar);
+        let label = new_account_id
             .as_str()
-            .rsplit('.')
-            .next()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or_else(|| env::panic_str("invalid account id"));
-        require!(registrar.as_str() != new_account_id.as_str(), "a top-level account cannot be created by a link");
-        let (pk, rec) = self.take_claim();
+            .strip_suffix(&suffix)
+            .unwrap_or_else(|| env::panic_str("the new account must sit directly under the registrar"));
+        require!(!label.is_empty() && !label.contains('.'), "the new account must sit directly under the registrar");
+        let (pk, rec) = self.begin_claim();
         let args = format!("{{\"new_account_id\":\"{}\",\"new_public_key\":\"{}\"}}", new_account_id, String::from(&new_public_key));
-        Promise::new(env::current_account_id())
-            .delete_key(pk.clone())
-            .then(Promise::new(registrar).function_call("create_account".to_string(), args.into_bytes(), NearToken::from_yoctonear(rec.amount.0), LINKDROP_GAS))
+        Promise::new(registrar)
+            .function_call("create_account".to_string(), args.into_bytes(), NearToken::from_yoctonear(rec.amount.0), LINKDROP_GAS)
             .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_claimed(pk, rec))
     }
 
-    /// The sender takes an unclaimed link back (the amount only; the fee and overhead stay).
+    /// The sender takes an unclaimed link back (the amount only; the fee stays, and the
+    /// overhead is released to accrued fees once the link closes). Only an Open link can be
+    /// cancelled: cancelling while creation is in flight could leave a dangling key and brick
+    /// it for future links (audit L1), so a Pending link refuses and can be cancelled seconds
+    /// later once Open. The refund runs in `on_cancelled` through `pay_or_claim`, so a failed
+    /// transfer credits the claimable ledger instead of stranding the amount (audit M1).
     pub fn cancel_claim(&mut self, public_key: PublicKey) -> Promise {
         let key = String::from(&public_key);
         let rec = self.claims.get(&key).cloned().unwrap_or_else(|| env::panic_str("no open link for this key"));
         require!(env::predecessor_account_id() == rec.sender, "only the sender can cancel this link");
-        self.claims.remove(&key);
-        event("claim_link_cancelled", format!("{{\"sender\":\"{}\",\"amount\":\"{}\"}}", rec.sender, rec.amount.0));
+        match rec.state {
+            ClaimState::Open => {}
+            ClaimState::Pending => env::panic_str("this link is still being created; try again in a moment"),
+            ClaimState::Claiming => env::panic_str("a claim is already in progress"),
+            ClaimState::Cancelling => env::panic_str("this link is already being cancelled"),
+        }
+        self.claims.insert(
+            key,
+            ClaimLink { state: ClaimState::Cancelling, ..rec.clone() },
+        );
         Promise::new(env::current_account_id())
-            .delete_key(public_key)
-            .then(Promise::new(rec.sender).transfer(NearToken::from_yoctonear(rec.amount.0)))
+            .delete_key(public_key.clone())
+            .then(Self::ext(env::current_account_id()).with_static_gas(CALLBACK_GAS).on_cancelled(public_key, rec))
+    }
+
+    #[private]
+    pub fn on_cancelled(&mut self, public_key: PublicKey, rec: ClaimLink, #[callback_result] _result: Result<(), PromiseError>) {
+        // Refund whether or not the key deletion landed: the record is what authorises a
+        // claim, and it is removed here. Compare-and-swap so a stale callback cannot refund
+        // twice or touch a different link under the same key (audit M2).
+        let key = String::from(&public_key);
+        let ours = self
+            .claims
+            .get(&key)
+            .map(|c| c.state == ClaimState::Cancelling && c.sender == rec.sender && c.amount == rec.amount)
+            .unwrap_or(false);
+        if !ours {
+            return;
+        }
+        self.claims.remove(&key);
+        self.fees_accrued += CLAIM_OVERHEAD;
+        event("claim_link_cancelled", format!("{{\"sender\":\"{}\",\"amount\":\"{}\"}}", rec.sender, rec.amount.0));
+        self.pay_or_claim(rec.sender, rec.amount.0);
     }
 
     #[private]
     pub fn on_claimed(&mut self, public_key: PublicKey, rec: ClaimLink, #[callback_result] result: Result<(), PromiseError>) {
+        let key = String::from(&public_key);
+        let ours = self
+            .claims
+            .get(&key)
+            .map(|c| c.state == ClaimState::Claiming && c.sender == rec.sender && c.amount == rec.amount)
+            .unwrap_or(false);
+        if !ours {
+            // Stale callback: another transition already owns this key. Touch nothing (M2).
+            event("claim_link_callback_ignored", "{}".to_string());
+            return;
+        }
         if result.is_ok() {
+            self.claims.remove(&key);
+            // The overhead backed this link while it was open; now it is surplus (audit L5).
+            self.fees_accrued += CLAIM_OVERHEAD;
             event("claim_link_claimed", format!("{{\"amount\":\"{}\"}}", rec.amount.0));
+            // Delete the key now that the money has moved. If this fails the key keeps only
+            // its remaining allowance and no record, so it can claim nothing.
+            Promise::new(env::current_account_id()).delete_key(public_key).detach();
         } else {
-            // The payout failed (for example the account does not exist). Put the link back.
-            self.claims.insert(String::from(&public_key), rec);
+            // The payout failed (for example the account does not exist). Reopen the link.
+            // The key was never deleted, so its allowance is whatever failed attempts left.
+            self.claims.insert(key, ClaimLink { state: ClaimState::Open, ..rec });
             event("claim_link_restored", "{}".to_string());
-            Promise::new(env::current_account_id())
-                .add_access_key_allowance(
-                    public_key,
-                    Allowance::limited(NearToken::from_yoctonear(CLAIM_KEY_ALLOWANCE)).unwrap(),
-                    env::current_account_id(),
-                    CLAIM_METHODS,
-                )
-                .detach();
         }
     }
 
@@ -2249,16 +2365,27 @@ impl Bridle {
         }
     }
 
-    /// Pay `amount` to `to`; if the transfer fails (deleted account), credit the claimable
-    /// ledger instead of stranding the NEAR with no record of who it belongs to (audit L3).
-    /// The claim methods are only for a link key calling this contract directly. Removes the
-    /// record before any promise is made, so a second call cannot claim it again.
-    fn take_claim(&mut self) -> (PublicKey, ClaimLink) {
+    /// The claim methods are only for a link key calling this contract directly. Moves an Open
+    /// link to Claiming before any promise is made, so a second claim (or a cancel, or a new
+    /// link under the same key) cannot touch it until the payout callback resolves it. The
+    /// record stays in place throughout, which is what blocks key reuse (audit M2).
+    fn begin_claim(&mut self) -> (PublicKey, ClaimLink) {
         require!(env::predecessor_account_id() == env::current_account_id(), "only a link key can claim");
         let pk = env::signer_account_pk();
-        let rec = self.claims.remove(&String::from(&pk)).unwrap_or_else(|| env::panic_str("no open link for this key"));
+        let key = String::from(&pk);
+        let rec = self.claims.get(&key).cloned().unwrap_or_else(|| env::panic_str("no open link for this key"));
+        match rec.state {
+            ClaimState::Open => {}
+            ClaimState::Pending => env::panic_str("this link is still being created; try again in a moment"),
+            ClaimState::Claiming => env::panic_str("a claim is already in progress"),
+            ClaimState::Cancelling => env::panic_str("this link is being cancelled"),
+        }
+        self.claims.insert(key, ClaimLink { state: ClaimState::Claiming, ..rec.clone() });
         (pk, rec)
     }
+
+    /// Pay `amount` to `to`; if the transfer fails (deleted account), credit the claimable
+    /// ledger instead of stranding the NEAR with no record of who it belongs to (audit L3).
 
     fn pay_or_claim(&mut self, to: AccountId, amount: u128) {
         if amount == 0 {

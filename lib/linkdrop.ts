@@ -54,31 +54,50 @@ async function viewKey(account: string, publicKey: string): Promise<bigint | nul
     method_name: "get_key_balance",
     args_base64: btoa(JSON.stringify({ key: publicKey })),
   });
-  if (r.error || !r.result) return /MethodNotFound|MethodResolveError|no such method|not found/i.test(r.error ?? "") ? "missing" : null;
+  if (r.error || !r.result) {
+    if (/MethodNotFound|MethodResolveError|no such method|not found/i.test(r.error ?? "")) return "missing";
+    // Any other error is not evidence either way; throw so callers fail safe instead of
+    // treating an RPC failure as "supported" (or as "no link").
+    throw new Error(r.error ?? "RPC returned no result");
+  }
   const v = JSON.parse(new TextDecoder().decode(new Uint8Array(r.result)));
   const n = BigInt(String(v));
   return n > BigInt(0) ? n : null;
 }
 
-/** True when the deployed Bridle contract holds its own claim links (it has `get_key_balance`). */
+/**
+ * True when the deployed Bridle contract holds its own claim links (it has `get_key_balance`).
+ * An RPC failure answers false: the sender then attaches the legacy 1 NEAR overhead, which a
+ * contract with its own links simply adds to the payout (recoverable by cancelling), instead
+ * of underfunding the legacy path during the deploy window.
+ */
 export async function ownClaimsSupported(): Promise<boolean> {
   if (!CONFIG.contractId) return false;
   const dummy = KeyPair.fromRandom("ed25519").getPublicKey().toString();
-  return (await viewKey(CONFIG.contractId, dummy)) !== "missing";
+  try {
+    return (await viewKey(CONFIG.contractId, dummy)) !== "missing";
+  } catch {
+    return false;
+  }
 }
 
 /**
  * Where this key's money is, and how much. Null when neither the Bridle contract nor the legacy
  * linkdrop account knows the key (claimed, cancelled, or not a real link). A network failure throws,
  * so callers can say "could not check" instead of wrongly reporting a live link as claimed.
+ * Both accounts are checked and the larger amount wins: anyone can register a minimum link
+ * under a known public key on the other account, and that shadow must not hide the real link.
  */
 export async function locate(publicKey: string): Promise<{ account: string; amount: bigint } | null> {
+  const found: { account: string; amount: bigint }[] = [];
   if (CONFIG.contractId) {
     const own = await viewKey(CONFIG.contractId, publicKey);
-    if (typeof own === "bigint") return { account: CONFIG.contractId, amount: own };
+    if (typeof own === "bigint") found.push({ account: CONFIG.contractId, amount: own });
   }
   const old = await viewKey(LEGACY_LINKDROP_ACCOUNT, publicKey);
-  return typeof old === "bigint" ? { account: LEGACY_LINKDROP_ACCOUNT, amount: old } : null;
+  if (typeof old === "bigint") found.push({ account: LEGACY_LINKDROP_ACCOUNT, amount: old });
+  found.sort((a, b) => (b.amount > a.amount ? 1 : b.amount < a.amount ? -1 : 0));
+  return found[0] ?? null;
 }
 
 export async function keyBalance(publicKey: string): Promise<bigint | null> {
@@ -160,6 +179,13 @@ export function loadDrops(): SavedDrop[] {
 export function saveDrop(d: SavedDrop) {
   try {
     localStorage.setItem(STORE, JSON.stringify([d, ...loadDrops().filter((x) => x.publicKey !== d.publicKey)].slice(0, 50)));
+  } catch {}
+}
+
+/** Forget a saved link (a failed attempt, or one that is already claimed). */
+export function removeDrop(publicKey: string) {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(loadDrops().filter((x) => x.publicKey !== publicKey)));
   } catch {}
 }
 

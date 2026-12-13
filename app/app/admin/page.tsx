@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AreaChart, ChartNote, Funnel, StackedBars } from "@/components/app/charts";
-import { Card, Empty, Label, PageHeader, Skeleton, StatusPill } from "@/components/app/ui";
+import { Card, Empty, Label, PageHeader, Skeleton, STATUS, StatusPill } from "@/components/app/ui";
 import { AdminUnlock } from "@/components/app/AdminUnlock";
 import { watchPass } from "@/lib/adminPass";
 import { PeopleInsight } from "@/components/app/PeopleInsight";
@@ -32,6 +32,14 @@ import type { Mandate, Proposal, ProposalStatus } from "@/lib/types";
 
 const MAX_PROPOSALS = 1000;
 const MAX_MANDATES = 300;
+
+/** Outcome bars follow each status's own tone, so Blocked/Flagged do not look like Sent. */
+const TONE_BAR: Record<(typeof STATUS)[ProposalStatus]["tone"], string> = {
+  ok: "bg-accent dark:bg-accent-dark",
+  warn: "bg-warn",
+  bad: "bg-bad",
+  neutral: "bg-dim dark:bg-dark-dim",
+};
 
 async function loadAll() {
   const counts = await api.counts();
@@ -121,6 +129,90 @@ function Body() {
         <p className="text-xs text-mute dark:text-dark-mute">Showing the newest {MAX_PROPOSALS} of {d.counts.proposals} payments.</p>
       )}
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="flex items-center gap-2 text-xs text-mute dark:text-dark-mute">
+          <span
+            className={`h-1.5 w-1.5 flex-none rounded-full ${live.error ? "bg-bad" : "bg-accent dark:bg-accent-dark"}`}
+            aria-hidden
+          />
+          {live.error
+            ? "Showing the last good data. Refresh failed."
+            : live.updatedAt
+              ? `Live from the contract · updated ${timeAgo(live.updatedAt, now)}`
+              : "Loading contract data…"}
+        </span>
+        <button
+          type="button"
+          onClick={live.refresh}
+          disabled={live.loading}
+          className="h-9 rounded-xl border border-line px-3.5 text-[13px] font-semibold text-ink hover:bg-paper disabled:opacity-50 dark:border-dark-border dark:text-white dark:hover:bg-dark-card-hover"
+        >
+          {live.loading ? "Refreshing…" : "Refresh"}
+        </button>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-5">
+        <Card className="lg:col-span-3 p-5 sm:p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <Label>Needs attention</Label>
+            {stuck.length + waiting + flagged > 0 ? (
+              <span className="font-mono text-[12px] font-semibold text-warn">
+                {stuck.length + waiting + flagged} open
+              </span>
+            ) : (
+              <span className="font-mono text-[12px] text-accent dark:text-[#46D9A4]">All clear</span>
+            )}
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-3">
+            <Tile label="Stuck signing" value={stuck.length} bad={stuck.length > 0} />
+            <Tile label="Held for review" value={waiting} />
+            <Tile label="Flagged" value={flagged} bad={flagged > 0} />
+          </div>
+          {stuck.length > 0 ? (
+            <ul className="mt-4 divide-y divide-line dark:divide-dark-border">
+              {stuck.slice(0, 6).map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-3 py-2.5 text-[14px]">
+                  <Link href={`/app/proposals/${p.id}`} className="font-medium text-ink hover:underline dark:text-white">
+                    Payment #{p.id} · {amountOf(p)}
+                  </Link>
+                  <span className="text-mute dark:text-dark-mute">waiting {timeAgo(executableMs(p), now).replace(" ago", "")} · run the executor</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-4 text-[14px] text-mute dark:text-dark-mute">Nothing is stuck. Every payment past its review window has been signed.</p>
+          )}
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-4 text-[13.5px] font-semibold dark:border-dark-border">
+            {(waiting > 0 || flagged > 0) && (
+              <Link href="/app/watch" className="text-accent hover:underline dark:text-[#46D9A4]">
+                Review paused payments →
+              </Link>
+            )}
+            <Link href="/app/mandates" className="text-accent hover:underline dark:text-[#46D9A4]">
+              Browse rules →
+            </Link>
+          </div>
+        </Card>
+
+        <Card className="lg:col-span-2 p-5 sm:p-6">
+          <Label>Contract</Label>
+          <dl className="mt-4 space-y-3 text-[14px]">
+            <Row k="Account">{CONFIG.contractId}</Row>
+            <Row k="Balance">{d.balance ? formatNear(d.balance) : "unavailable"}</Row>
+            <Row k="Executor">{d.config ? shortAddr(d.config.executor, 10, 6) : "unavailable"}</Row>
+            <Row k="Flag bond">{d.config ? `1/${d.config.flag_bond_divisor} of the cap` : "unavailable"}</Row>
+          </dl>
+          <a
+            href={`${CONFIG.explorer}/address/${CONFIG.contractId}`}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-4 inline-flex items-center gap-1 text-[13.5px] font-semibold text-accent hover:underline dark:text-[#46D9A4]"
+          >
+            View account on explorer ↗
+          </a>
+        </Card>
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-3">
         <StatCard
           title="Payments"
@@ -190,41 +282,6 @@ function Body() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-5">
-        <Card className="lg:col-span-3 p-5 sm:p-6">
-          <Label>Needs attention</Label>
-          <div className="mt-4 grid grid-cols-3 gap-3">
-            <Tile label="Stuck signing" value={stuck.length} bad={stuck.length > 0} />
-            <Tile label="Held for review" value={waiting} />
-            <Tile label="Flagged" value={flagged} bad={flagged > 0} />
-          </div>
-          {stuck.length > 0 ? (
-            <ul className="mt-4 divide-y divide-line dark:divide-dark-border">
-              {stuck.slice(0, 6).map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-3 py-2.5 text-[14px]">
-                  <Link href={`/app/proposals/${p.id}`} className="font-medium text-ink hover:underline dark:text-white">
-                    Payment #{p.id} · {amountOf(p)}
-                  </Link>
-                  <span className="text-mute dark:text-dark-mute">waiting {timeAgo(executableMs(p), now).replace(" ago", "")} · run the executor</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-4 text-[14px] text-mute dark:text-dark-mute">Nothing is stuck. Every payment past its review window has been signed.</p>
-          )}
-        </Card>
-
-        <Card className="lg:col-span-2 p-5 sm:p-6">
-          <Label>Contract</Label>
-          <dl className="mt-4 space-y-3 text-[14px]">
-            <Row k="Account">{CONFIG.contractId}</Row>
-            <Row k="Balance">{d.balance ? formatNear(d.balance) : "unavailable"}</Row>
-            <Row k="Executor">{d.config ? shortAddr(d.config.executor, 10, 6) : "unavailable"}</Row>
-            <Row k="Flag bond">{d.config ? `1/${d.config.flag_bond_divisor} of the cap` : "unavailable"}</Row>
-          </dl>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-2 p-5 sm:p-6">
           <Label>Payments by outcome</Label>
           <ul className="mt-4 space-y-4">
@@ -237,7 +294,7 @@ function Body() {
                   </span>
                 </div>
                 <div className="mt-2 h-1.5 rounded-full bg-line/70 dark:bg-dark-border">
-                  <div className="h-full rounded-full bg-accent dark:bg-accent-dark" style={{ width: `${(v.n / biggest) * 100}%` }} />
+                  <div className={`h-full rounded-full ${TONE_BAR[STATUS[status].tone]}`} style={{ width: `${(v.n / biggest) * 100}%` }} />
                 </div>
               </li>
             ))}

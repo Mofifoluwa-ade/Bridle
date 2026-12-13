@@ -15,7 +15,7 @@ const INSTRUCTIONS =
   "Call get_supported_networks to discover live rails, get_agent_status to inspect your permissions, and get_payment_receipt to verify an executed payment. " +
   "Call list_mandates to find your rules, get_mandate to read the limits, and check_payment before propose_payment. " +
   "If a payment is blocked, do not retry it with a different amount or address to get around the rule; tell your owner instead. " +
-  "You cannot change a rule, and there is deliberately no tool for it. Amounts are decimals in the rule's asset: USDC for Base, for example 18.50, or NEAR for the Near chain, for example 1.5. " +
+  "You cannot change a rule, and there is deliberately no tool for it. Amounts are decimals in the rule's asset: USDC for Base or USDG for Robinhood, for example 18.50, or NEAR for the Near chain, for example 1.5. " +
   "Report a cleared payment as cleared: this is testnet. " +
   "Be brief. Never paste a long account id on its own line; shorten it (first 8 and last 6 characters) unless asked. " +
   "If you have no rules yet, say so in one sentence and give the owner the create_rule_url from list_mandates as a link, then stop. Do not offer a menu of options.";
@@ -25,8 +25,8 @@ const payment = {
   type: "object",
   properties: {
     mandate_id: mandateId,
-    chain: { type: "string", enum: ["Base", "Near"], description: "Destination chain. Near pays native NEAR to a NEAR account" },
-    asset: { type: "string", description: "Asset symbol: USDC on Base, NEAR on Near. Defaults to the chain's asset" },
+    chain: { type: "string", enum: ["Base", "Robinhood", "Near"], description: "Destination chain. Base is Base Sepolia (USDC), Robinhood is Robinhood Chain testnet (USDG), Near pays native NEAR to a NEAR account" },
+    asset: { type: "string", description: "Asset symbol: USDC on Base, USDG on Robinhood, NEAR on Near. Defaults to the chain's asset" },
     amount: { type: "string", description: "Decimal amount in the asset, for example 18.50 USDC or 1.5 NEAR. Not smallest units" },
     recipient: { type: "string", description: "Destination address. Must match an approved recipient" },
   },
@@ -38,7 +38,7 @@ const TOOLS = [
   { name: "list_mandates", title: "List my rules", description: "Find the spending rules (mandates) that name you as the agent. Start here to get the rule id.", inputSchema: { type: "object", properties: { account_id: { type: "string", description: "A NEAR account. Defaults to your own agent account" } } }, annotations: READ },
   { name: "get_mandate", title: "Read a rule", description: "Read the limits that govern you: per-payment cap, daily cap and what is left today, the review threshold, and the approved recipients.", inputSchema: { type: "object", properties: { mandate_id: mandateId }, required: ["mandate_id"] }, annotations: READ },
   { name: "check_payment", title: "Check a payment (dry run)", description: "Ask whether a payment would be allowed, held for the owner's review, or blocked, and which rule decides. Sends nothing and leaves no record. Prefer this before propose_payment.", inputSchema: payment, annotations: READ },
-  { name: "propose_payment", title: "Propose a payment", description: "Create an on-chain payment proposal (USDC on Base, or native NEAR on the Near chain). The contract may block it, hold it for owner review, or clear it. This call does not itself broadcast a destination transfer, but a cleared proposal may later be executed by the configured executor under the mandate. This is a state-changing action: call it only when the user explicitly asks to propose the payment. Never resend a blocked or waiting payment.", inputSchema: payment, annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } },
+  { name: "propose_payment", title: "Propose a payment", description: "Create an on-chain payment proposal (USDC on Base, USDG on Robinhood Chain, or native NEAR on the Near chain). The contract may block it, hold it for owner review, or clear it. This call does not itself broadcast a destination transfer, but a cleared proposal may later be executed by the configured executor under the mandate. This is a state-changing action: call it only when the user explicitly asks to propose the payment. Never resend a blocked or waiting payment.", inputSchema: payment, annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } },
   { name: "get_proposal", title: "Read a proposal", description: "Check where a proposal stands: blocked, waiting for the owner, flagged, vetoed, cleared or executed.", inputSchema: { type: "object", properties: { proposal_id: { type: "integer", minimum: 0, description: "The proposal id returned by propose_payment" } }, required: ["proposal_id"] }, annotations: READ },
   { name: "get_supported_networks", title: "List supported networks", description: "Live testnet networks/assets and planned chains.", inputSchema: { type: "object", properties: {} }, annotations: READ },
   { name: "get_agent_status", title: "Read agent status", description: "Agent identity, whether an agent key is configured, mandate counts and permission boundaries.", inputSchema: { type: "object", properties: {} }, annotations: READ },

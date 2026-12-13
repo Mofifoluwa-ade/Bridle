@@ -158,5 +158,7 @@ test("payment receipt appears only after execution and links destination transac
   const rh = json(await c.callTool({ name: "get_payment_receipt", arguments: { proposal_id: 10 } }));
   assert.equal(rh.network, "Robinhood Chain testnet");
   assert.equal(rh.explorer_url, "https://explorer.testnet.chain.robinhood.com/tx/0xdef456");
+  // The contract does not verify an EVM transaction hash, and the text must say so.
+  assert.match(String(rh.summary), /contract does not verify the hash/);
   await c.close();
 });
