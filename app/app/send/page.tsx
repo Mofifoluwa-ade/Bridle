@@ -8,7 +8,8 @@ import { Btn, Card, Field, Label, Notice, PageHeader, monoInputCls } from "@/com
 import { useWallet } from "@/components/app/WalletProvider";
 import { formatNear, parseNear, validNearAccount } from "@/lib/format";
 import { CONFIG } from "@/lib/config";
-import { LINKDROP_ACCOUNT, LINKDROP_FEE, claimLink, newDrop, saveDrop } from "@/lib/linkdrop";
+import { LINKDROP_ACCOUNT, LINKDROP_FEE, claimLink, newDrop, removeDrop, saveDrop } from "@/lib/linkdrop";
+import { explainLinkError, failedWithoutFunding } from "@/lib/linkdropErrors";
 import { accountExists, feeConfig } from "@/lib/near";
 import { buildRequestLink, cleanMemo } from "@/lib/request";
 
@@ -51,8 +52,8 @@ export default function SendPage() {
     setCreating(true);
     setErr(null);
     setMade(null);
+    const drop = newDrop();
     try {
-      const drop = newDrop();
       const m = cleanMemo(memo);
       // Save the key before the wallet opens: a wallet that redirects would otherwise lose it.
       saveDrop({ ...drop, amount: amt.toString(), memo: m, createdAt: Date.now(), from: accountId ?? "" });
@@ -67,7 +68,13 @@ export default function SendPage() {
       setMade(claimLink(window.location.origin, drop.secret, m));
       setRefresh((n) => n + 1);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Could not create the link.");
+      const raw = e instanceof Error ? e.message : "";
+      // A link that was never funded must not stay in the list, where it would read as "Claimed".
+      if (failedWithoutFunding(raw)) {
+        removeDrop(drop.publicKey);
+        setRefresh((n) => n + 1);
+      }
+      setErr(explainLinkError(raw));
     } finally {
       setCreating(false);
     }
