@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { handleUpdate, type BotDeps } from "../lib/telegram/bot.ts";
 import { createGroupState } from "../lib/telegram/group.ts";
+import { GROUP_COMMANDS, PRIVATE_COMMANDS, SCOPED_COMMAND_MENUS } from "../lib/telegram/commands.ts";
+import { registerTelegramSetup } from "../lib/telegram/setup.ts";
 
 function setup(opts: { ownerChatId?: number | null } = {}) {
   const sent: { chatId: number; text: string }[] = [];
@@ -145,5 +147,67 @@ function setup(opts: { ownerChatId?: number | null } = {}) {
   const t = setup();
   await t.say("how do caps work?", { from: { id: 5, is_bot: true } });
   assert.equal(t.sent.length, 0);
+}
+
+// Scoped command menus: account commands only in private chats, help only in groups.
+{
+  assert.deepEqual(PRIVATE_COMMANDS.map((c) => c.command), ["start", "status", "stop", "help"]);
+  assert.deepEqual(GROUP_COMMANDS.map((c) => c.command), ["help", "faq", "links", "mcp", "collab"]);
+  assert.ok(!GROUP_COMMANDS.some((c) => ["start", "status", "stop"].includes(c.command)));
+  assert.deepEqual(SCOPED_COMMAND_MENUS.map((m) => m.scope.type), ["all_private_chats", "all_group_chats"]);
+  for (const menu of SCOPED_COMMAND_MENUS) {
+    for (const c of menu.commands) {
+      assert.match(c.command, /^[a-z0-9_]{1,32}$/);
+      assert.ok(c.description.length >= 3 && c.description.length <= 256);
+    }
+  }
+}
+// Setup registration: webhook + both scoped menus, each reported; partial failure stays visible.
+{
+  const calls: { url: string; body: Record<string, unknown> }[] = [];
+  const okFetch = async (url: string, init: { body: string }) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return { json: async () => ({ ok: true, description: "done" }) };
+  };
+  const result = await registerTelegramSetup({ token: "T", webhookSecret: "S", appUrl: "https://usebridle.xyz", fetchFn: okFetch as never });
+  assert.equal(result.ok, true);
+  assert.equal(calls.length, 4);
+  assert.match(calls[0].url, /\/setWebhook$/);
+  assert.equal(calls[0].body.url, "https://usebridle.xyz/api/telegram/webhook");
+  assert.match(calls[1].url, /\/setMyCommands$/);
+  assert.deepEqual(calls[1].body.scope, { type: "all_private_chats" });
+  assert.deepEqual((calls[1].body.commands as { command: string }[]).map((c) => c.command), ["start", "status", "stop", "help"]);
+  assert.deepEqual(calls[2].body.scope, { type: "all_group_chats" });
+  assert.deepEqual((calls[2].body.commands as { command: string }[]).map((c) => c.command), ["help", "faq", "links", "mcp", "collab"]);
+  // Stale BotFather default menu is cleared last, only after both scoped menus succeed.
+  assert.match(calls[3].url, /\/deleteMyCommands$/);
+  assert.deepEqual(calls[3].body.scope, { type: "default" });
+  assert.equal(result.defaultCommands.ok, true);
+
+  let n = 0;
+  const flakyFetch = async () => {
+    n += 1;
+    // Webhook fails; menus still attempted and reported separately.
+    return { json: async () => (n === 1 ? { ok: false, description: "bad webhook" } : { ok: true }) };
+  };
+  const partial = await registerTelegramSetup({ token: "T", webhookSecret: "S", appUrl: "https://usebridle.xyz", fetchFn: flakyFetch as never });
+  assert.equal(partial.ok, false);
+  assert.deepEqual(partial.webhook, { ok: false, description: "bad webhook" });
+  assert.equal(partial.commands.all_private_chats.ok, true);
+  assert.equal(partial.commands.all_group_chats.ok, true);
+  assert.equal(partial.defaultCommands.ok, true, "default cleared once scoped menus are set, even if webhook failed");
+  assert.equal(n, 4);
+
+  let m = 0;
+  const scopedFailFetch = async () => {
+    m += 1;
+    // Group menu fails: default must NOT be deleted.
+    return { json: async () => (m === 3 ? { ok: false, description: "bad scope" } : { ok: true }) };
+  };
+  const kept = await registerTelegramSetup({ token: "T", webhookSecret: "S", appUrl: "https://usebridle.xyz", fetchFn: scopedFailFetch as never });
+  assert.equal(kept.ok, false);
+  assert.equal(kept.commands.all_group_chats.ok, false);
+  assert.equal(kept.defaultCommands.skipped, true);
+  assert.equal(m, 3, "deleteMyCommands not called when a scoped menu failed");
 }
 console.log("group bot tests passed");
