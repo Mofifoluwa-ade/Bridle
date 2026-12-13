@@ -26,10 +26,10 @@ Once a proposal is cleared (`execute`), it is `Signing`. Then:
 
 ## Upgrading a deployed contract
 
-Deploy the new wasm without init, then call the migration for your current layout once as the contract account, immediately after deploying:
+Deploy the new wasm with the migration for your current layout as the init call, once, as the contract account — one transaction, so a failed migration rolls the deploy back with it instead of leaving new code sitting on unmigrated state:
 
-- Current layout (EVM owners + per-owner index, the one live before the 2026-12 audit fixes): call `migrate_v7` once — adds the claimable-payout ledger, indexes and claim-link table. Do not run `migrate_v8` afterwards; every migrator builds the full current layout and refuses to re-run.
-- Claimable-ledger/index layout without claim links: call `migrate_v8` once.
+- Claimable-ledger/index layout without claim links (what `bridle.testnet` runs, verified on-chain 2026-12-13): call `migrate_v8` once — adds the claim-link table, keeps everything else. Do not run `migrate_v7` on it.
+- Pre-L3/L6 layout (EVM owners + per-owner index, no claimable ledger or indexes): call `migrate_v7` once — adds the claimable-payout ledger, indexes and claim-link table. Do not run `migrate_v8` afterwards; every migrator builds the full current layout and refuses to re-run.
 - Older layouts: `migrate_v6` (EVM owners, no index), `migrate_v5` (fees layout), `migrate_v4` (audit-fix layout), `migrate` (native-NEAR layout with `near_balances`). Each installs the newer maps/indexes; none reads the pre-NEAR layout.
 
 Migrations make one pass over mandates/proposals, so run while there are few. Mandates created before storage reserves existed have none and are not charged; every new mandate must attach NEAR at `create_mandate` (the app attaches 0.2 NEAR, the pay flow 0.1 NEAR). The frontend and executor must move with the contract: the signed `create_mandate_v2` action format and the executor-funded MPC fee (`request_signature` is payable) both break against old counterparts. Check the exact `near` commands against your installed version.
@@ -37,7 +37,7 @@ Migrations make one pass over mandates/proposals, so run while there are few. Ma
 ## Test it
 
 ```bash
-cargo test            # 156 tests: policy rules, EVM transaction bytes (checked against viem), signing guards, audit regressions
+cargo test            # 158 tests: policy rules, EVM transaction bytes (checked against viem), signing guards, audit regressions
 ```
 
 (`rust-toolchain.toml` adds the wasm target. If you run plain `cargo check`, use `cargo check --tests`.)

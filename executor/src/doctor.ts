@@ -43,7 +43,7 @@ export async function doctor(cfg: Config, mandateId: number, io: DoctorIO): Prom
     add("ok", "Contract has signing support", `derivation path ${path}`);
   } catch (e) {
     add("fail", "Contract has signing support", /not exist|not found|MethodNotFound|no such method/i.test(msg(e))
-      ? "the deployed contract is the old version. Deploy the new wasm, then call the migrator for its layout once (migrate_v7 from the pre-audit-fix layout; see contract/README.md)"
+      ? "the deployed contract is the old version. Deploy the new wasm, then call the migrator for its layout once (migrate_v8 on live testnet; see contract/README.md)"
       : `could not read the contract: ${msg(e)}`);
     return out; // nothing else is meaningful until this passes
   }
