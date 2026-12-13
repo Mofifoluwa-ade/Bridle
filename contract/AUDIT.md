@@ -258,8 +258,8 @@ refuses new links ("Linkdrop creation and top-ups are disabled").
 - `cancel_claim` (sender only, `Open` links only) deletes the key, then refunds the amount through
   the claimable ledger whether or not the deletion landed. The fee stays; the overhead is released
   to accrued fees when a link closes, claimed or cancelled.
-- Links never expire: the only exits are claim and sender cancel, exactly like NEAR's linkdrop.
-  That is deliberate for now, pending an owner decision on expiry (see M4 below).
+- Links expire 2 days after creation (`expires_at`). After that the key cannot claim, and anyone may call
+  `cancel_claim`, which refunds the sender (never the caller). The sender can cancel any time before.
 - The app checks both the contract and the legacy `testnet` account for a key and takes the larger
   amount, so a minimum shadow link registered under a known public key cannot hide the real one.
   Old links still claim. An RPC failure while probing for own-claim support answers "not supported",
@@ -273,7 +273,7 @@ refuses new links ("Linkdrop creation and top-ups are disabled").
 | M1 | Medium | `cancel_claim` removed the record then transferred with no failure callback; a deleted sender account stranded the amount with no ledger entry | Fixed: refund runs in `on_cancelled` through `pay_or_claim` |
 | M2 | Medium | Callbacks overwrote/removed records blindly; between claim and callback anyone could re-register the (public) key and have the callback corrupt the new record | Fixed: state machine keeps the record in place; callbacks compare-and-swap |
 | M3 | Medium | Migration footgun: every migrator builds the full current layout, so following the old note ("run `migrate_v8` after deploying") on the currently deployed pre-L3/L6 layout, or running two migrators, rebuilds tables over live data | Fixed: exact sequence below, and every migrator refuses to run on current-layout state |
-| M4 | Medium | No expiry: sender gone or recipient never claims locks the funds and a permanent access key | **Open, owner decision.** Bearer-forever documented as deliberate for now, matching NEAR's linkdrop; add expiry (sender reclaim after N days) or confirm as intended before mainnet |
+| M4 | Medium | No expiry: sender gone or recipient never claims locks the funds and a permanent access key | **Fixed.** 2-day expiry; after it anyone can trigger the refund to the sender. Tested (claim at expiry panics, stranger cancel before expiry panics, refund goes to the sender) |
 | L1 | Low | Cancel during creation could brick the key (dangling key, fee lost) | Fixed: only `Open` links cancel; `Pending` refuses |
 | L2 | Low | Registrar derived from the name suffix: `x.evil` sent the amount to an arbitrary `create_account` | Fixed: registrar pinned to `linkdrop_account`, direct subaccounts only |
 | L3 | Low | Legacy-link shadowing in the app's `locate()` hid real funds behind a minimum shadow link | Fixed: both accounts checked, larger amount wins |
@@ -303,3 +303,11 @@ full current layout (claim links included). Running a second is refused by the g
 
 Not deployed or run on testnet; unit tests call the callbacks directly with the results the network
 would give, including regression tests for H1, M1, M2, L1, L2 and L6.
+
+
+### Per-wallet link list
+
+`claims_by_sender` indexes open links by sender (capped at 200 per sender) and is updated by `drop_claim` at every removal, so
+`list_claims_by(sender)` returns amounts, state and deadline for a wallet on any device. Secrets are never on chain, so the
+list cannot rebuild a link; the sender can still cancel any listed link with the wallet alone. The field is part of the
+same new layout, so the migration sequence above is unchanged.

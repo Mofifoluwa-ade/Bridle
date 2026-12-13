@@ -30,6 +30,9 @@ use near_sdk::{
 use near_sdk::Allowance;
 
 const DAY_NS: u64 = 86_400 * 1_000_000_000;
+/// How long a claim link stays claimable.
+const CLAIM_TTL_NS: u64 = 2 * DAY_NS;
+const MAX_LINKS_PER_SENDER: usize = 200;
 const SEC_NS: u64 = 1_000_000_000;
 const MIN_WINDOW_S: u64 = 60;
 const MAX_WINDOW_S: u64 = 86_400;
@@ -287,6 +290,7 @@ enum Key {
     MandatesByAccount,
     ProposalsByMandate,
     Claims,
+    ClaimsBySender,
 }
 
 #[near(contract_state)]
@@ -332,6 +336,9 @@ pub struct Bridle {
     /// including while a promise about it is in flight, so its key can never be re-registered
     /// underneath a pending callback (audit M2).
     claims: LookupMap<String, ClaimLink>,
+    /// Link keys per sender, so a wallet can list (and cancel) its own links without the
+    /// secrets. Kept in step with `claims` at every insert and remove.
+    claims_by_sender: LookupMap<AccountId, Vec<String>>,
 }
 
 /// Where a claim link is in its life. Only `Open` links can be claimed or cancelled; the other
@@ -349,15 +356,26 @@ pub enum ClaimState {
     Cancelling,
 }
 
-/// One claim link: who funded it, how much the claimer receives, and its state. Links never
-/// expire (audit M4, deliberate for now): the only exits are claim and sender cancel, exactly
-/// like NEAR's linkdrop. Whether to add an expiry is an owner decision, not yet taken.
+/// One claim link: who funded it, how much the claimer receives, its state, and when it stops
+/// being claimable. After `expires_at` the key can no longer claim and anyone may cancel the
+/// link, which refunds the sender (never the caller).
 #[near(serializers = [borsh, json])]
 #[derive(Clone)]
 pub struct ClaimLink {
     pub sender: AccountId,
     pub amount: U128,
     pub state: ClaimState,
+    pub expires_at: U64,
+}
+
+/// A link as listed for its sender: the key plus the record.
+#[near(serializers = [json])]
+pub struct ClaimEntry {
+    pub key: String,
+    pub sender: AccountId,
+    pub amount: U128,
+    pub state: ClaimState,
+    pub expires_at: U64,
 }
 
 /// State layout before claim links (everything except `claims`). `migrate_v8`.
@@ -572,6 +590,7 @@ impl Bridle {
             mandates_by_account: LookupMap::new(Key::MandatesByAccount),
             proposals_by_mandate: LookupMap::new(Key::ProposalsByMandate),
             claims: LookupMap::new(Key::Claims),
+            claims_by_sender: LookupMap::new(Key::ClaimsBySender),
         }
     }
 
@@ -605,6 +624,7 @@ impl Bridle {
             mandates_by_account: old.mandates_by_account,
             proposals_by_mandate: old.proposals_by_mandate,
             claims: LookupMap::new(Key::Claims),
+            claims_by_sender: LookupMap::new(Key::ClaimsBySender),
         }
     }
 
@@ -639,6 +659,7 @@ impl Bridle {
             mandates_by_account: by_account,
             proposals_by_mandate: by_mandate,
             claims: LookupMap::new(Key::Claims),
+            claims_by_sender: LookupMap::new(Key::ClaimsBySender),
         }
     }
 
@@ -698,6 +719,7 @@ impl Bridle {
             mandates_by_account: by_account,
             proposals_by_mandate: by_mandate,
             claims: LookupMap::new(Key::Claims),
+            claims_by_sender: LookupMap::new(Key::ClaimsBySender),
         }
     }
 
@@ -730,6 +752,7 @@ impl Bridle {
             mandates_by_account: by_account,
             proposals_by_mandate: by_mandate,
             claims: LookupMap::new(Key::Claims),
+            claims_by_sender: LookupMap::new(Key::ClaimsBySender),
         }
     }
 
@@ -763,6 +786,7 @@ impl Bridle {
             mandates_by_account: by_account,
             proposals_by_mandate: by_mandate,
             claims: LookupMap::new(Key::Claims),
+            claims_by_sender: LookupMap::new(Key::ClaimsBySender),
         }
     }
 
@@ -804,6 +828,7 @@ impl Bridle {
             mandates_by_account: by_account,
             proposals_by_mandate: by_mandate,
             claims: LookupMap::new(Key::Claims),
+            claims_by_sender: LookupMap::new(Key::ClaimsBySender),
         }
     }
 
@@ -1649,9 +1674,12 @@ impl Bridle {
         let key = String::from(&public_key);
         require!(self.claims.get(&key).is_none(), "this link key is already in use");
         let amount = attached - fee - CLAIM_OVERHEAD;
+        let held = self.claims_by_sender.get(&sender).map(|v| v.len()).unwrap_or(0);
+        require!(held < MAX_LINKS_PER_SENDER, "too many open links; cancel or claim some first");
+        self.index_claim(&sender, &key);
         self.claims.insert(
             key,
-            ClaimLink { sender: sender.clone(), amount: U128(amount), state: ClaimState::Pending },
+            ClaimLink { sender: sender.clone(), amount: U128(amount), state: ClaimState::Pending, expires_at: U64(env::block_timestamp() + CLAIM_TTL_NS) },
         );
         Promise::new(env::current_account_id())
             .add_access_key_allowance(
@@ -1676,7 +1704,8 @@ impl Bridle {
             .unwrap_or(false);
         if result.is_ok() {
             if ours {
-                self.claims.insert(key, ClaimLink { sender: sender.clone(), amount: U128(amount), state: ClaimState::Open });
+                let rec = self.claims.get(&key).cloned().unwrap();
+                self.claims.insert(key, ClaimLink { state: ClaimState::Open, ..rec });
                 self.fees_accrued += fee.0;
                 event("claim_link_created", format!("{{\"sender\":\"{}\",\"fee\":\"{}\"}}", sender, fee.0));
             } else if self.claims.get(&key).is_none() {
@@ -1685,7 +1714,7 @@ impl Bridle {
                 event("claim_link_orphan_key_deleted", "{}".to_string());
             }
         } else if ours {
-            self.claims.remove(&key);
+            self.drop_claim(&key);
             event("claim_link_failed", format!("{{\"sender\":\"{}\",\"refunded\":\"{}\"}}", sender, attached.0));
             self.pay_or_claim(sender, attached.0);
         }
@@ -1699,6 +1728,19 @@ impl Bridle {
             Some(c) if matches!(c.state, ClaimState::Pending | ClaimState::Open) => c.amount,
             _ => U128(0),
         }
+    }
+
+    /// Every link this account has funded and that is still open, newest last. Secrets are
+    /// never on chain, so this shows amounts and deadlines, not the links themselves.
+    pub fn list_claims_by(&self, sender: AccountId) -> Vec<ClaimEntry> {
+        self.claims_by_sender
+            .get(&sender)
+            .map(|keys| {
+                keys.iter()
+                    .filter_map(|k| self.claims.get(k).map(|c| ClaimEntry { key: k.clone(), sender: c.sender.clone(), amount: c.amount, state: c.state, expires_at: c.expires_at }))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     pub fn get_claim(&self, key: PublicKey) -> Option<ClaimLink> {
@@ -1745,7 +1787,10 @@ impl Bridle {
     pub fn cancel_claim(&mut self, public_key: PublicKey) -> Promise {
         let key = String::from(&public_key);
         let rec = self.claims.get(&key).cloned().unwrap_or_else(|| env::panic_str("no open link for this key"));
-        require!(env::predecessor_account_id() == rec.sender, "only the sender can cancel this link");
+        require!(
+            env::predecessor_account_id() == rec.sender || env::block_timestamp() >= rec.expires_at.0,
+            "only the sender can cancel this link until it expires"
+        );
         match rec.state {
             ClaimState::Open => {}
             ClaimState::Pending => env::panic_str("this link is still being created; try again in a moment"),
@@ -1775,7 +1820,7 @@ impl Bridle {
         if !ours {
             return;
         }
-        self.claims.remove(&key);
+        self.drop_claim(&key);
         self.fees_accrued += CLAIM_OVERHEAD;
         event("claim_link_cancelled", format!("{{\"sender\":\"{}\",\"amount\":\"{}\"}}", rec.sender, rec.amount.0));
         self.pay_or_claim(rec.sender, rec.amount.0);
@@ -1795,7 +1840,7 @@ impl Bridle {
             return;
         }
         if result.is_ok() {
-            self.claims.remove(&key);
+            self.drop_claim(&key);
             // The overhead backed this link while it was open; now it is surplus (audit L5).
             self.fees_accrued += CLAIM_OVERHEAD;
             event("claim_link_claimed", format!("{{\"amount\":\"{}\"}}", rec.amount.0));
@@ -2369,6 +2414,26 @@ impl Bridle {
     /// link to Claiming before any promise is made, so a second claim (or a cancel, or a new
     /// link under the same key) cannot touch it until the payout callback resolves it. The
     /// record stays in place throughout, which is what blocks key reuse (audit M2).
+    fn index_claim(&mut self, sender: &AccountId, key: &str) {
+        let mut keys = self.claims_by_sender.get(sender).cloned().unwrap_or_default();
+        keys.push(key.to_string());
+        self.claims_by_sender.insert(sender.clone(), keys);
+    }
+
+    /// Remove a link record and its entry in the sender index together.
+    fn drop_claim(&mut self, key: &str) {
+        if let Some(rec) = self.claims.remove(key) {
+            if let Some(keys) = self.claims_by_sender.get(&rec.sender).cloned() {
+                let kept: Vec<String> = keys.into_iter().filter(|k| k != key).collect();
+                if kept.is_empty() {
+                    self.claims_by_sender.remove(&rec.sender);
+                } else {
+                    self.claims_by_sender.insert(rec.sender, kept);
+                }
+            }
+        }
+    }
+
     fn begin_claim(&mut self) -> (PublicKey, ClaimLink) {
         require!(env::predecessor_account_id() == env::current_account_id(), "only a link key can claim");
         let pk = env::signer_account_pk();
@@ -2380,6 +2445,7 @@ impl Bridle {
             ClaimState::Claiming => env::panic_str("a claim is already in progress"),
             ClaimState::Cancelling => env::panic_str("this link is being cancelled"),
         }
+        require!(env::block_timestamp() < rec.expires_at.0, "this link has expired; the sender can take the money back");
         self.claims.insert(key, ClaimLink { state: ClaimState::Claiming, ..rec.clone() });
         (pk, rec)
     }

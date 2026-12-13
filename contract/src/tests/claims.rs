@@ -345,3 +345,93 @@ fn a_migrator_refuses_to_run_on_current_state() {
     ctx("bridle.testnet", 0, T0);
     let _ = Bridle::migrate_v8();
 }
+
+const TTL: u64 = 2 * DAY_NS;
+
+fn at(who: &str, ts: u64) {
+    ctx(who, 0, ts);
+}
+
+#[test]
+fn a_link_expires_two_days_after_it_is_made() {
+    let mut c = fresh();
+    live_link(&mut c, 2 * NEAR);
+    assert_eq!(c.get_claim(pk(KEY)).unwrap().expires_at.0, T0 + TTL);
+}
+
+#[test]
+fn a_link_can_still_be_claimed_just_before_expiry() {
+    let mut c = fresh();
+    live_link(&mut c, 2 * NEAR);
+    testing_env!(VMContextBuilder::new()
+        .current_account_id(acct("bridle.testnet"))
+        .predecessor_account_id(acct("bridle.testnet"))
+        .signer_account_pk(pk(KEY))
+        .block_timestamp(T0 + TTL - 1)
+        .build());
+    let _ = c.claim(acct("alice.testnet"));
+}
+
+#[test]
+#[should_panic(expected = "expired")]
+fn an_expired_link_cannot_be_claimed() {
+    let mut c = fresh();
+    live_link(&mut c, 2 * NEAR);
+    testing_env!(VMContextBuilder::new()
+        .current_account_id(acct("bridle.testnet"))
+        .predecessor_account_id(acct("bridle.testnet"))
+        .signer_account_pk(pk(KEY))
+        .block_timestamp(T0 + TTL)
+        .build());
+    let _ = c.claim(acct("alice.testnet"));
+}
+
+#[test]
+#[should_panic(expected = "until it expires")]
+fn a_stranger_cannot_cancel_before_expiry() {
+    let mut c = fresh();
+    live_link(&mut c, 2 * NEAR);
+    at("mallory.testnet", T0 + TTL - 1);
+    let _ = c.cancel_claim(pk(KEY));
+}
+
+#[test]
+fn after_expiry_anyone_can_cancel_and_the_refund_goes_to_the_sender() {
+    let mut c = fresh();
+    live_link(&mut c, 2 * NEAR);
+    let amount = c.get_claim(pk(KEY)).unwrap().amount;
+    at("mallory.testnet", T0 + TTL);
+    let _ = c.cancel_claim(pk(KEY));
+    ctx("bridle.testnet", 0, T0 + TTL);
+    let rec = ClaimLink { sender: acct("sender.testnet"), amount, state: ClaimState::Cancelling, expires_at: U64(T0 + TTL) };
+    c.on_cancelled(pk(KEY), rec, Ok(()));
+    // The refund transfer to the sender (plus its ledger callback) is queued; nothing goes to mallory.
+    let rs = near_sdk::test_utils::get_created_receipts();
+    assert!(rs.iter().any(|r| r.receiver_id == acct("sender.testnet")));
+    assert!(!rs.iter().any(|r| r.receiver_id == acct("mallory.testnet")));
+}
+
+#[test]
+fn a_wallet_can_list_its_own_links_and_they_leave_the_list_when_closed() {
+    let mut c = fresh();
+    live_link(&mut c, 2 * NEAR);
+    let mine = c.list_claims_by(acct("sender.testnet"));
+    assert_eq!(mine.len(), 1);
+    assert_eq!(mine[0].key, KEY);
+    assert!(c.list_claims_by(acct("someone.testnet")).is_empty());
+    at("sender.testnet", T0);
+    let _ = c.cancel_claim(pk(KEY));
+    let rec = c.get_claim(pk(KEY)).unwrap();
+    ctx("bridle.testnet", 0, T0);
+    c.on_cancelled(pk(KEY), rec, Ok(()));
+    assert!(c.list_claims_by(acct("sender.testnet")).is_empty());
+}
+
+#[test]
+fn a_failed_creation_leaves_no_entry_in_the_list() {
+    let mut c = fresh();
+    open_link(&mut c, 2 * NEAR);
+    ctx("bridle.testnet", 0, T0);
+    c.on_link_created(acct("sender.testnet"), U128(2 * NEAR), U128(FEE), pk(KEY), Err(PromiseError::Failed));
+    assert!(c.list_claims_by(acct("sender.testnet")).is_empty());
+}
