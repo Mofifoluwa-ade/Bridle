@@ -780,6 +780,7 @@ function Form() {
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <input
                     className={`${monoInputCls} !mt-0 !h-12 !py-0 min-w-0 flex-1`}
+                    aria-label="Describe a payment"
                     value={payText}
                     onChange={(e) => { setPayText(e.target.value); setPayNote(null); }}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyPayment(); } }}
