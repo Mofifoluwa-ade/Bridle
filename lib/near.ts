@@ -46,6 +46,9 @@ export const api = {
   proposalsPage: (from: number, limit = 100) =>
     view<Proposal[]>("list_proposals", { mandate_id: null, from, limit }),
   counts: async () => ({ mandates: await view<number>("count_mandates"), proposals: await view<number>("count_proposals") }),
+  /** Open claim links this account funded (needs a contract with its own claim links). */
+  claimsBy: (account: string) =>
+    view<{ key: string; amount: string; state: "Pending" | "Open" | "Claiming" | "Cancelling"; expires_at: string }[]>("list_claims_by", { sender: account }),
   nearBalance: (id: number) => view<string>("get_near_balance", { mandate_id: id }),
   config: () => view<{ executor: string; flag_bond_divisor: number }>("get_config"),
 };

@@ -2,10 +2,29 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { formatNear } from "@/lib/format";
+import { CONFIG } from "@/lib/config";
+import { api } from "@/lib/near";
+import { useWallet } from "./WalletProvider";
 import { claimLink, claimToAccount, keyBalance, loadDrops, removeDrop, type SavedDrop } from "@/lib/linkdrop";
 import { Btn, Label } from "./ui";
 
-type Row = SavedDrop & { waiting: boolean | null };
+type Row = {
+  publicKey: string;
+  amount: string;
+  memo: string;
+  createdAt: number | null;
+  secret: string | null;
+  /** When the contract stops letting the link be claimed (ms), if it holds the link. */
+  expiresAt: number | null;
+  waiting: boolean | null;
+};
+
+function leftLabel(ms: number, now: number): string {
+  const left = ms - now;
+  if (left <= 0) return "Expired";
+  const h = Math.floor(left / 3_600_000);
+  return h >= 24 ? `Expires in ${Math.floor(h / 24)}d ${h % 24}h` : h >= 1 ? `Expires in ${h}h` : "Expires in under 1h";
+}
 
 /** Claim links this browser has made, and whether each is still waiting to be claimed. */
 export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null; refreshKey: number }) {
@@ -14,20 +33,51 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
   const [note, setNote] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
+  const { call } = useWallet();
+
   const load = useCallback(async () => {
-    const drops = loadDrops();
+    // The contract is the source of truth for this wallet's links: it survives a cleared
+    // browser or another device. This browser adds the secret, so the link can be copied again.
+    const local = loadDrops();
+    let onChain: Awaited<ReturnType<typeof api.claimsBy>> | null = null;
+    if (accountId) {
+      try {
+        onChain = await api.claimsBy(accountId);
+      } catch {
+        onChain = null; // an older contract has no list; fall back to this browser's links
+      }
+    }
+    const chainRows: Row[] = (onChain ?? [])
+      .filter((e) => e.state === "Pending" || e.state === "Open")
+      .map((e) => {
+        const d = local.find((x) => x.publicKey === e.key);
+        return {
+          publicKey: e.key,
+          amount: d?.amount ?? e.amount,
+          memo: d?.memo ?? "",
+          createdAt: d?.createdAt ?? null,
+          secret: d?.secret ?? null,
+          expiresAt: Math.floor(Number(BigInt(e.expires_at) / BigInt(1_000_000))),
+          waiting: true,
+        };
+      });
+    const seen = new Set(chainRows.map((r) => r.publicKey));
+    // Links this browser made that the contract does not list: older links on the legacy
+    // linkdrop, or ones already claimed. Only this wallet's (or unattributed) ones show.
+    const rest = local.filter((d) => !seen.has(d.publicKey) && (!accountId || !d.from || d.from === accountId));
     // A failed check must not read as "Claimed": keep the last known answer, or show "Checking".
     const checked = await Promise.all(
-      drops.map(async (d) => {
+      rest.map(async (d) => {
+        const base = { publicKey: d.publicKey, amount: d.amount, memo: d.memo, createdAt: d.createdAt, secret: d.secret, expiresAt: null };
         try {
-          return { ...d, waiting: (await keyBalance(d.publicKey)) !== null } as Row;
+          return { ...base, waiting: (await keyBalance(d.publicKey)) !== null } as Row;
         } catch {
-          return { ...d, waiting: undefined as unknown as boolean | null } as Row;
+          return { ...base, waiting: undefined as unknown as boolean | null } as Row;
         }
       }),
     );
-    setRows((prev) => checked.map((c) => (c.waiting === undefined ? { ...c, waiting: prev.find((r) => r.publicKey === c.publicKey)?.waiting ?? null } : c)));
-  }, []);
+    setRows((prev) => [...chainRows, ...checked.map((c) => (c.waiting === undefined ? { ...c, waiting: prev.find((r) => r.publicKey === c.publicKey)?.waiting ?? null } : c))]);
+  }, [accountId]);
 
   useEffect(() => {
     load();
@@ -37,7 +87,8 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
 
   if (rows.length === 0) return null;
 
-  const copy = async (d: SavedDrop) => {
+  const copy = async (d: Row) => {
+    if (!d.secret) return;
     try {
       await navigator.clipboard.writeText(claimLink(window.location.origin, d.secret, d.memo));
       setCopied(d.publicKey);
@@ -45,12 +96,19 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
     } catch {}
   };
 
-  const reclaim = async (d: SavedDrop) => {
+  const reclaim = async (d: Row) => {
     if (!accountId) return;
     setBusy(d.publicKey);
     setNote(null);
     try {
-      await claimToAccount(d.secret, accountId);
+      if (d.expiresAt !== null) {
+        // The contract holds this link: the sender cancels it with the wallet, no secret needed.
+        await call({ to: CONFIG.contractId, method: "cancel_claim", args: { public_key: d.publicKey }, deposit: "0", gas: "80000000000000" });
+      } else if (d.secret) {
+        await claimToAccount(d.secret, accountId);
+      } else {
+        throw new Error("This link's key is not saved in this browser.");
+      }
       setNote("Taken back to your account.");
     } catch (e) {
       setNote(e instanceof Error ? e.message : "Could not take it back.");
@@ -69,8 +127,9 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
             <div>
               <p className="font-mono text-[15px]">{formatNear(d.amount)}</p>
               <p className="text-[12.5px] text-mute dark:text-dark-mute">
-                {new Date(d.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+                {d.createdAt ? new Date(d.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Made with this wallet"}
                 {d.memo ? ` · ${d.memo}` : ""}
+                {d.expiresAt ? ` · ${leftLabel(d.expiresAt, Date.now())}` : ""}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -82,8 +141,8 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
               )}
               {d.waiting && (
                 <>
-                  <Btn size="sm" variant="outline" onClick={() => copy(d)}>{copied === d.publicKey ? "Copied" : "Copy link"}</Btn>
-                  <Btn size="sm" variant="outline" busy={busy === d.publicKey} disabled={!accountId} onClick={() => reclaim(d)}>Take it back</Btn>
+                  {d.secret && <Btn size="sm" variant="outline" onClick={() => copy(d)}>{copied === d.publicKey ? "Copied" : "Copy link"}</Btn>}
+                  <Btn size="sm" variant="outline" busy={busy === d.publicKey} disabled={!accountId} onClick={() => reclaim(d)}>Cancel and take it back</Btn>
                 </>
               )}
             </div>
@@ -92,7 +151,7 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
       </ul>
       {note && <p className="mt-3 text-[13.5px] text-mute dark:text-dark-mute">{note}</p>}
       <p className="mt-3 text-[12.5px] leading-relaxed text-mute dark:text-dark-mute">
-        These links are kept in this browser only. If you clear it, copy any link you still need first. Anyone with a link can claim the money.
+        Links last 2 days. After that the money goes back to the wallet that made them. Your wallet's links are listed here on any device, but the link itself can only be copied from the browser that made it, so copy it before you leave. Anyone with a link can claim the money.
       </p>
     </section>
   );

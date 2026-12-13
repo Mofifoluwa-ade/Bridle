@@ -149,7 +149,7 @@ Fees are off until the contract account calls `set_fees`. Design choices, each f
 - **Claim links refund on failure.** `create_linkdrop` forwards the deposit minus the claim fee to the
   linkdrop account, and `on_linkdrop_sent` returns everything (fee included) to the sender if that call
   fails. The fee is counted only after the call succeeds.
-- **The linkdrop account is configurable** (`testnet` by default), not hardcoded.
+- **The linkdrop account is configurable** (`testnet` by default). Superseded by the contract's own claim links (below); the field is kept so the state layout does not change.
 - **No fee on payments.** A percentage taken from an approved payment would pay the recipient less than the
   owner's rule allowed, so there is only a flat fee when a rule is created and a flat fee per claim link.
 - **A rule's fee is fixed at creation.** Changing the schedule never touches existing rules. Each fee is
@@ -231,3 +231,83 @@ Upgrade: the state gains two maps. From a contract running the fees layout (#101
   addresses depend on the signer and the contract account, so testnet-funded addresses and
   mandates do not carry over — owners create new rules and fund the new derived addresses.
   No state layout changed for M5, so existing migrate paths are untouched.
+
+
+## Own claim links (migrate_v8)
+
+Bridle now holds claim links itself instead of forwarding to the `testnet` linkdrop, which currently
+refuses new links ("Linkdrop creation and top-ups are disabled").
+
+- `create_linkdrop(public_key, max_claim_fee)` stores `{sender, amount, state}` under the key and adds
+  that key to the contract account as a function-call key limited to `claim` /
+  `create_account_and_claim` (0.005 NEAR gas allowance). Payout = attached - claim fee -
+  `CLAIM_OVERHEAD` (0.01 NEAR, kept for storage and key gas), so no other user's funds pay for a link.
+  If adding the key fails the record is dropped and everything is refunded through the claimable
+  ledger. `max_claim_fee` caps the fee the sender agreed to, so a fee change between the app's read
+  and the call refuses instead of shrinking the payout.
+- A link has a state: `Pending` (add-key promise in flight), `Open`, `Claiming`, `Cancelling`. Only
+  `Open` links can be claimed or cancelled, and the record exists for the link's whole life, so its
+  key can never be re-registered underneath a pending callback. Every callback is compare-and-swap on
+  sender, amount and state; a stale callback touches nothing.
+- `claim` / `create_account_and_claim` require predecessor == the contract and look the record up by
+  the signing key. The payout runs first and the key is deleted only after it succeeds; a failed
+  payout reopens the link with the key (and its remaining allowance) untouched.
+- `create_account_and_claim` calls `create_account` on the configured registrar (`linkdrop_account`,
+  `testnet` on testnet) and only for names directly under it. Whether the testnet registrar still
+  allows that is not verified.
+- `cancel_claim` (sender only, `Open` links only) deletes the key, then refunds the amount through
+  the claimable ledger whether or not the deletion landed. The fee stays; the overhead is released
+  to accrued fees when a link closes, claimed or cancelled.
+- Links expire 2 days after creation (`expires_at`). After that the key cannot claim, and anyone may call
+  `cancel_claim`, which refunds the sender (never the caller). The sender can cancel any time before.
+- The app checks both the contract and the legacy `testnet` account for a key and takes the larger
+  amount, so a minimum shadow link registered under a known public key cannot hide the real one.
+  Old links still claim. An RPC failure while probing for own-claim support answers "not supported",
+  so the sender attaches the legacy overhead rather than underfunding the legacy path.
+
+### Review of the first version (branch `feat/own-claim-links`) and fixes
+
+| # | Severity | Title | Status |
+|---|---|---|---|
+| H1 | High | Failed claims refilled the link key's gas allowance: claim deleted the key, the failure callback re-added it with a fresh 0.005 NEAR allowance, so looping claims to a nonexistent account drained the pooled balance at no cost to the holder | Fixed: key deleted only after a successful payout; failure reopens the link and the allowance depletes |
+| M1 | Medium | `cancel_claim` removed the record then transferred with no failure callback; a deleted sender account stranded the amount with no ledger entry | Fixed: refund runs in `on_cancelled` through `pay_or_claim` |
+| M2 | Medium | Callbacks overwrote/removed records blindly; between claim and callback anyone could re-register the (public) key and have the callback corrupt the new record | Fixed: state machine keeps the record in place; callbacks compare-and-swap |
+| M3 | Medium | Migration footgun: every migrator builds the full current layout, so following the old note ("run `migrate_v8` after deploying") on the currently deployed pre-L3/L6 layout, or running two migrators, rebuilds tables over live data | Fixed: exact sequence below, and every migrator refuses to run on current-layout state |
+| M4 | Medium | No expiry: sender gone or recipient never claims locks the funds and a permanent access key | **Fixed.** 2-day expiry; after it anyone can trigger the refund to the sender. Tested (claim at expiry panics, stranger cancel before expiry panics, refund goes to the sender) |
+| L1 | Low | Cancel during creation could brick the key (dangling key, fee lost) | Fixed: only `Open` links cancel; `Pending` refuses |
+| L2 | Low | Registrar derived from the name suffix: `x.evil` sent the amount to an arbitrary `create_account` | Fixed: registrar pinned to `linkdrop_account`, direct subaccounts only |
+| L3 | Low | Legacy-link shadowing in the app's `locate()` hid real funds behind a minimum shadow link | Fixed: both accounts checked, larger amount wins |
+| L4 | Low | RPC errors counted as "own claims supported", underfunding the legacy path in the deploy window | Fixed: probe fails safe to the legacy overhead |
+| L5 | Low | Per-link overhead sat in the pooled balance with no ledger | Fixed: overhead backs the open link and is released to accrued fees when it closes |
+| L6 | Low | Fee-change race silently shrank the payout | Fixed: `max_claim_fee` argument |
+
+Inherent, unchanged: a claim link is a bearer instrument (anyone with the link claims; the sender
+can race-cancel after sending, so recipients should claim promptly); no mempool front-running theft,
+since the claim transaction is signed by the link key with the recipient bound in its arguments;
+name-squatting a chosen new account just fails the payout and reopens the link; `get_claim` publicly
+exposes sender and amount per key; saved link secrets sit in browser `localStorage` in plaintext
+(pre-existing).
+
+### Upgrade sequence for claim links
+
+Exactly one migrator runs, the one matching the layout actually deployed, because each builds the
+full current layout (claim links included). Running a second is refused by the guard.
+
+- **Currently deployed layout (pre-L3/L6, no claimable ledger or indexes): deploy, then run
+  `migrate_v7` once. Do not run `migrate_v8` afterwards** — `migrate_v7` already built the
+  claim-link table.
+- A deployment already on the claimable-ledger/index layout (post-`migrate_v7`, pre-claim-links):
+  run `migrate_v8` once.
+- Older layouts: `migrate_v6` / `migrate_v5` / `migrate_v4` / `migrate` as their sections describe;
+  each now also installs the empty claim-link table.
+
+Not deployed or run on testnet; unit tests call the callbacks directly with the results the network
+would give, including regression tests for H1, M1, M2, L1, L2 and L6.
+
+
+### Per-wallet link list
+
+`claims_by_sender` indexes open links by sender (capped at 200 per sender) and is updated by `drop_claim` at every removal, so
+`list_claims_by(sender)` returns amounts, state and deadline for a wallet on any device. Secrets are never on chain, so the
+list cannot rebuild a link; the sender can still cancel any listed link with the wallet alone. The field is part of the
+same new layout, so the migration sequence above is unchanged.
