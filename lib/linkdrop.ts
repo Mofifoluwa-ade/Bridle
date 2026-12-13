@@ -136,7 +136,7 @@ export function saveDrop(d: SavedDrop) {
   } catch {}
 }
 
-/** Forget a link whose funding transaction failed, so it never looks claimable. */
+/** Forget a saved link (a failed attempt, or one that is already claimed). */
 export function removeDrop(publicKey: string) {
   try {
     localStorage.setItem(STORE, JSON.stringify(loadDrops().filter((x) => x.publicKey !== publicKey)));
