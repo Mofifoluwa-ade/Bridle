@@ -5,6 +5,7 @@ import { accountsForChat, claimCode, telegramConfigured, unlinkChat } from "@/li
 
 export const dynamic = "force-dynamic";
 const BOT = process.env.TELEGRAM_BOT_USERNAME ?? "Bridlecontrolbot";
+const OWNER_CHAT_ID = Number(process.env.TELEGRAM_OWNER_CHAT_ID) || null;
 
 /** Telegram calls this for every message to the bot. Only requests carrying our secret are accepted. */
 export async function POST(req: Request) {
@@ -15,7 +16,7 @@ export async function POST(req: Request) {
   const update = (await req.json().catch(() => null)) as TgUpdate | null;
   if (update) {
     try {
-      await handleUpdate(update, { botUsername: BOT, claimCode, accountsForChat, unlinkChat, reply: async (id, text) => void (await sendText(id, text)) });
+      await handleUpdate(update, { botUsername: BOT, ownerChatId: OWNER_CHAT_ID, claimCode, accountsForChat, unlinkChat, reply: async (id, text) => void (await sendText(id, text)) });
     } catch (e) {
       console.error("[telegram webhook]", e instanceof Error ? e.message : e);
     }
