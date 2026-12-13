@@ -16,6 +16,7 @@ export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; pr
   const [data, setData] = useState<Summary | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [token, setToken] = useState("");
   const [shown, setShown] = useState(10);
 
   const load = useCallback(async (t: string) => {
@@ -37,6 +38,7 @@ export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; pr
   useEffect(
     () =>
       watchPass((t) => {
+        setToken(t);
         if (t) void load(t);
         else {
           setData(null);
@@ -49,11 +51,46 @@ export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; pr
   if (!data) {
     return (
       <Card className="p-5 sm:p-6">
-        <Label>People</Label>
-        <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">
-          Who connects, where they came from and how far they get. Only visitors who tapped Allow are included. Unlock with your owner passphrase above to view it.
-        </p>
-        {err && <p className="mt-2 text-[13px] text-bad">{err}</p>}
+        <div className="flex items-center justify-between gap-3">
+          <Label>People</Label>
+          {busy && <span className="font-mono text-[11px] uppercase tracking-label text-mute dark:text-dark-mute">Loading…</span>}
+        </div>
+        {busy ? (
+          <div className="mt-4 grid gap-4 lg:grid-cols-3" aria-busy="true">
+            <div className="space-y-3 lg:col-span-2">
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="space-y-2">
+                    <div className="h-7 w-14 animate-pulse rounded-md bg-line/60 dark:bg-dark-border" />
+                    <div className="h-3 w-20 animate-pulse rounded bg-line/60 dark:bg-dark-border" />
+                  </div>
+                ))}
+              </div>
+              <div className="h-[170px] animate-pulse rounded-2xl bg-line/60 dark:bg-dark-border" />
+            </div>
+            <div className="h-[240px] animate-pulse rounded-2xl bg-line/60 dark:bg-dark-border" />
+          </div>
+        ) : (
+          <>
+            <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">
+              Who connects, where they came from and how far they get. Only visitors who tapped Allow are included. Unlock with your owner passphrase above to view it.
+            </p>
+            {err && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-bad/30 bg-bad-tint/60 px-4 py-3 dark:bg-bad-tint/15">
+                <p className="text-[13px] text-bad">{err}</p>
+                {token && (
+                  <button
+                    type="button"
+                    onClick={() => void load(token)}
+                    className="h-9 rounded-lg border border-bad/30 px-3 text-[13px] font-semibold text-bad hover:bg-bad hover:text-white"
+                  >
+                    Try again
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        )}
       </Card>
     );
   }
@@ -110,24 +147,26 @@ export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; pr
           {data.sources.length === 0 ? (
             <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">Nothing yet. Tag links like <span className="font-mono">?ref=rh-flyer</span>.</p>
           ) : (
-            <table className="mt-3 w-full text-[14px]">
-              <thead>
-                <tr className="text-left text-[12px] text-mute dark:text-dark-mute">
-                  <th className="py-1.5 font-medium">Source</th>
-                  <th className="py-1.5 text-right font-medium">Visitors</th>
-                  <th className="py-1.5 text-right font-medium">Wallets</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.sources.map((s) => (
-                  <tr key={s.source} className="border-t border-line dark:border-dark-border">
-                    <td className="py-2 font-mono text-[13px] text-ink dark:text-white">{s.source}</td>
-                    <td className="py-2 text-right tabular-nums">{s.visitors}</td>
-                    <td className="py-2 text-right tabular-nums">{s.people}</td>
+            <div className="-mx-1 mt-3 overflow-x-auto">
+              <table className="w-full min-w-[320px] text-[14px]">
+                <thead>
+                  <tr className="text-left text-[12px] text-mute dark:text-dark-mute">
+                    <th className="py-1.5 font-medium">Source</th>
+                    <th className="py-1.5 text-right font-medium">Visitors</th>
+                    <th className="py-1.5 text-right font-medium">Wallets</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.sources.map((s) => (
+                    <tr key={s.source} className="border-t border-line dark:border-dark-border">
+                      <td className="py-2 font-mono text-[13px] text-ink dark:text-white">{s.source}</td>
+                      <td className="py-2 text-right tabular-nums">{s.visitors}</td>
+                      <td className="py-2 text-right tabular-nums">{s.people}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </Card>
         <Card className="p-5 sm:p-6">
