@@ -1,13 +1,12 @@
 import { CONFIG } from "./config";
+import { rpcFetch } from "./rpcFetch";
 import type { Mandate, Proposal } from "./types";
 
 /** Read-only call over JSON-RPC. No wallet needed. */
 export async function view<T>(method: string, args: Record<string, unknown> = {}): Promise<T> {
   if (!CONFIG.contractId) throw new Error("NEXT_PUBLIC_BRIDLE_CONTRACT is not set");
-  const res = await fetch(CONFIG.rpc, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
+  const res = await rpcFetch(
+    JSON.stringify({
       jsonrpc: "2.0",
       id: "bridle",
       method: "query",
@@ -19,7 +18,8 @@ export async function view<T>(method: string, args: Record<string, unknown> = {}
         args_base64: btoa(JSON.stringify(args)),
       },
     }),
-  });
+    { endpoints: [CONFIG.rpc, ...CONFIG.rpcFallbacks] },
+  );
   if (!res.ok) throw new Error(`RPC returned ${res.status}`);
   const body = await res.json();
   if (body.error) {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CONFIG } from "@/lib/config";
 import { explainError } from "@/lib/near";
+import { pollDelay } from "@/lib/rpcFetch";
 
 export type Live<T> = {
   data: T | null;
@@ -20,6 +21,7 @@ export function usePoll<T>(key: string | null, load: () => Promise<T>, ms: numbe
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const loader = useRef(load);
   const requestId = useRef(0);
+  const failures = useRef(0);
   loader.current = load;
 
   const run = useCallback(async () => {
@@ -27,11 +29,14 @@ export function usePoll<T>(key: string | null, load: () => Promise<T>, ms: numbe
     try {
       const d = await loader.current();
       if (id !== requestId.current) return;
+      failures.current = 0;
       setData(d);
       setError(null);
       setUpdatedAt(Date.now());
     } catch (e) {
       if (id !== requestId.current) return;
+      failures.current += 1;
+      // The last good data stays on screen; only the error banner changes.
       setError(explainError(e));
     } finally {
       if (id === requestId.current) setLoading(false);
@@ -49,15 +54,24 @@ export function usePoll<T>(key: string | null, load: () => Promise<T>, ms: numbe
 
     if (!key) return;
 
-    void run();
-    const t = setInterval(() => {
-      if (document.visibilityState === "visible") void run();
-    }, ms);
+    failures.current = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    // Wait longer after each failure (up to 60s) so a rate-limited RPC gets room to recover.
+    const loop = async () => {
+      if (document.visibilityState === "visible") await run();
+      if (stopped) return;
+      timer = setTimeout(loop, pollDelay(ms, failures.current));
+    };
+    void run().then(() => {
+      if (!stopped) timer = setTimeout(loop, pollDelay(ms, failures.current));
+    });
 
     return () => {
+      stopped = true;
       // Ignore any request from this key that resolves after it is replaced.
       requestId.current += 1;
-      clearInterval(t);
+      clearTimeout(timer);
     };
   }, [key, ms, run]);
 

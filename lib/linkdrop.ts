@@ -2,6 +2,7 @@ import { KeyPair, KeyType, type KeyPairString } from "@near-js/crypto";
 import { Signature, SignedTransaction, actionCreators, createTransaction, encodeTransaction } from "@near-js/transactions";
 import { baseDecode } from "@near-js/utils";
 import { CONFIG } from "./config";
+import { rpcFetch } from "./rpcFetch";
 
 /**
  * Claim links, built on NEAR's standard linkdrop contract (the root `testnet` account).
@@ -31,11 +32,7 @@ export function publicKeyOf(secret: string): string | null {
 }
 
 async function rpc<T = any>(method: string, params: unknown): Promise<T> {
-  const res = await fetch(CONFIG.rpc, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: "bridle", method, params }),
-  });
+  const res = await rpcFetch(JSON.stringify({ jsonrpc: "2.0", id: "bridle", method, params }), { endpoints: [CONFIG.rpc, ...CONFIG.rpcFallbacks] });
   if (!res.ok) throw new Error(`RPC returned ${res.status}`);
   const body = await res.json();
   if (body.error) throw new Error(typeof body.error.data === "string" ? body.error.data : body.error.message ?? "RPC error");

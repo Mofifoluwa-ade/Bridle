@@ -20,7 +20,11 @@ export function useProposalsFor(mandates: Mandate[] | null) {
   const key = mandates ? `p:${ids.join(",")}` : null;
   return usePoll<Proposal[]>(key, async () => {
     if (ids.length === 0) return [];
-    const lists = await Promise.all(ids.map((id) => api.proposals(id, 50)));
+    // A few at a time: one burst per rule is what trips public-RPC rate limits.
+    const lists: Proposal[][] = [];
+    for (let i = 0; i < ids.length; i += 3) {
+      lists.push(...(await Promise.all(ids.slice(i, i + 3).map((id) => api.proposals(id, 50)))));
+    }
     return lists.flat().sort((a, b) => b.id - a.id);
   });
 }
