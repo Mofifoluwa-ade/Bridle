@@ -136,6 +136,13 @@ export function saveDrop(d: SavedDrop) {
   } catch {}
 }
 
+/** Forget a link whose funding transaction failed, so it never looks claimable. */
+export function removeDrop(publicKey: string) {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(loadDrops().filter((x) => x.publicKey !== publicKey)));
+  } catch {}
+}
+
 export function claimLink(origin: string, secret: string, memo: string): string {
   const q = memo ? `?m=${encodeURIComponent(memo)}` : "";
   return `${origin}/claim${q}#${secret}`;

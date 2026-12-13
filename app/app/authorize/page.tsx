@@ -3,7 +3,7 @@
 import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { NeedsWallet } from "@/components/app/Gate";
-import { Btn, Card, Label, Notice } from "@/components/app/ui";
+import { Btn, Card, Label, LinkBtn, Notice } from "@/components/app/ui";
 import { useWallet } from "@/components/app/WalletProvider";
 import { FUND, useWalletAgent } from "@/components/app/useWalletAgent";
 import { redirectAllowed } from "@/lib/oauthRedirect";
@@ -134,7 +134,7 @@ function Approve({ req }: { req: Req }) {
           </button>
           {pasteOpen && (
             <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-              <input value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="Paste your agent link" className="min-w-0 flex-1 rounded-xl border border-line bg-paper px-3.5 py-3 font-mono text-[12.5px] dark:border-dark-border dark:bg-white/5" />
+              <input value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="Paste your agent link" aria-label="Agent link" className="min-w-0 flex-1 rounded-xl border border-line bg-paper px-3.5 py-3 font-mono text-[12.5px] dark:border-dark-border dark:bg-white/5" />
               <Btn variant="outline" onClick={importIt} disabled={!paste.trim()}>Use this agent</Btn>
             </div>
           )}
@@ -144,7 +144,7 @@ function Approve({ req }: { req: Req }) {
 
       <div className="flex flex-wrap items-center gap-3">
         <Btn onClick={approve} busy={working} disabled={!w.agent || done}>{done ? "Returning…" : `Approve ${req.name}`}</Btn>
-        <Btn variant="outline" onClick={deny} disabled={working || done}>Cancel</Btn>
+        <Btn variant="outline" onClick={deny} disabled={working || done}>Deny</Btn>
       </div>
       <p className="text-[13px] leading-relaxed text-mute dark:text-dark-mute">
         Approving lets {req.name} use your agent{w.scoped ? " through a scoped key that can only propose payments" : ""}. OAuth access tokens last one hour and refresh tokens can be renewed for up to 90 days at a time. Bridle has no per-app revoke control or sign-in list yet, and making a new agent does not cut off this one. Revoking every rule that names this agent stops new payment proposals. A personal agent link does not expire. Only approve apps you trust, and never share your agent link. Testnet, unaudited.
@@ -182,6 +182,12 @@ function Inner() {
       <>
         <Head title="Connect an app" lead="Approve one app to use your agent. It can only work inside the rules you sign." />
         <Notice tone="bad">{req.error}</Notice>
+        <p className="mt-4 text-[13.5px] text-mute dark:text-dark-mute">
+          Nothing was approved. Close this tab and start the connection again from your AI app.
+        </p>
+        <div className="mt-5">
+          <LinkBtn href="/app" variant="outline">Go to Bridle</LinkBtn>
+        </div>
       </>
     );
   }

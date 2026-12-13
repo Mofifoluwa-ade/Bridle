@@ -85,16 +85,11 @@ function Body() {
 
       {/* Disconnected Preview Notice */}
       {!accountId && (
-        <div className="mb-6 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div>
-            <p className="font-semibold text-ink dark:text-white">Preview mode</p>
-            <p className="text-mute dark:text-dark-mute mt-0.5">
-              Inspect how AI agents propose payments to the Bridle smart contract. Connect your agent account to execute live test payments on NEAR testnet.
-            </p>
-          </div>
-          <Btn size="sm" onClick={signIn} disabled={!ready} className="shrink-0">
-            {ready ? "Connect agent wallet" : "Loading wallet…"}
-          </Btn>
+        <div className="mb-6 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card p-4 sm:p-5 shadow-xs text-xs">
+          <p className="font-semibold text-ink dark:text-white">Preview mode</p>
+          <p className="text-mute dark:text-dark-mute mt-0.5">
+            Inspect how AI agents propose payments to the Bridle smart contract. Connect your agent account below to execute live test payments on NEAR testnet.
+          </p>
         </div>
       )}
 
@@ -177,7 +172,7 @@ function Body() {
             <Label>Tool for AI models</Label>
             <p className="mt-2 text-xs sm:text-[14px] leading-relaxed text-mute">Give your AI agent this simple tool. Bridle handles the security and limits automatically, so your agent never has access to private keys or direct funds.</p>
             <pre className="mt-3 overflow-x-auto font-mono text-[11.5px] sm:text-[12px] leading-relaxed text-ink dark:text-white p-3.5 rounded-xl bg-paper dark:bg-dark-bg border border-line dark:border-dark-border max-w-full">{`propose_payment(
-  chain: "Base" | "Robinhood" | "Solana" | "Near",
+  chain: "Base" | "Robinhood" | "Near",
   asset: "USDC" | "USDG" | "NEAR",
   amount: string,   // testnet amount
   recipient: string

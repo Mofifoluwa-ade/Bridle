@@ -57,6 +57,7 @@ function Connect() {
 
   return (
     <div className="space-y-5">
+      {err && <Notice tone="bad" title="That did not work">{err}</Notice>}
       <Step n={1} title="Create your agent" done={!!agent}>
         {agent ? (
           <>
@@ -81,7 +82,6 @@ function Connect() {
             <p className="text-[13px]">Your wallet will ask twice, to confirm it signs the same way each time.</p>
           </>
         )}
-        {err && <Notice tone="bad">{err}</Notice>}
       </Step>
 
       <Step n={2} title="Give it a little gas" done={funded === true}>
@@ -95,10 +95,9 @@ function Connect() {
             <Btn onClick={fund} busy={busy}>Send {FUND} NEAR</Btn>
           </>
         )}
-        {err && <Notice tone="bad">{err}</Notice>}
       </Step>
 
-      <Step n={3} title="Connect your AI app" done={false}>
+      <Step n={3} title="Connect your AI app" done={!!sharedAgent}>
         {!agent ? (
           <p>Create your agent first.</p>
         ) : (
@@ -153,7 +152,7 @@ function Connect() {
         )}
       </Step>
 
-      <Step n={4} title="Try it" done={false}>
+      <Step n={4} title="Try it">
         {!agent ? (
           <p>Create your agent first.</p>
         ) : rules === 0 ? (

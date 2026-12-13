@@ -833,7 +833,7 @@ function Form() {
         )}
         {err && <Notice tone="bad" title="The rule was not created">{err}</Notice>}
 
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 lg:hidden">
           <Btn variant="outline" disabled={step === 0 || busy} onClick={() => setStep((s) => (s - 1) as Step)}>Back</Btn>
           {step < 2 ? (
             <Btn
@@ -853,17 +853,17 @@ function Form() {
           )}
         </div>
         {step === 0 && !step0Done && touched && (
-          <p className="text-right text-xs text-bad">
+          <p className="text-right text-xs text-bad lg:hidden">
             Please enter a valid agent NEAR account and at least one approved recipient before continuing.
           </p>
         )}
         {step === 1 && !step1Done && touched && (
-          <p className="text-right text-xs text-bad">
+          <p className="text-right text-xs text-bad lg:hidden">
             Please resolve the highlighted limits above before continuing to review.
           </p>
         )}
         {step === 2 && !accountId && CONFIG.contractId && (
-          <p className="text-right text-xs text-mute dark:text-dark-mute">
+          <p className="text-right text-xs text-mute dark:text-dark-mute lg:hidden">
             Your draft stays local. Connect a NEAR testnet wallet only when you are ready to submit it.
           </p>
         )}
@@ -889,52 +889,58 @@ function Form() {
             <p className="mt-1">Values here are a draft. Nothing is submitted until you connect a wallet and sign a transaction.</p>
           </div>
 
-          {step < 2 ? (
-            <div className="mt-6 space-y-2">
+          <div className="mt-6 hidden space-y-3 lg:block">
+            {step > 0 && (
+              <Btn variant="outline" size="sm" className="w-full" disabled={busy} onClick={() => setStep((s) => (s - 1) as Step)}>
+                Back
+              </Btn>
+            )}
+            {step < 2 ? (
+              <>
+                <Btn
+                  variant="accent"
+                  size="lg"
+                  className="w-full"
+                  onClick={() => {
+                    setTouched(true);
+                    if (canContinue) setStep((s) => (s + 1) as Step);
+                  }}
+                >
+                  Continue to {step === 0 ? "spending limits" : "review"} →
+                </Btn>
+                {!canContinue && touched && (
+                  <p className="text-center text-xs text-amber-300">
+                    {step === 0
+                      ? "Complete agent & recipient address to continue."
+                      : "Fill in spending limits to continue."}
+                  </p>
+                )}
+              </>
+            ) : accountId && CONFIG.contractId ? (
+              <Btn variant="accent" size="lg" className="w-full" busy={busy} onClick={submit} disabled={!ok}>
+                Save and activate rule
+              </Btn>
+            ) : (
               <Btn
                 variant="accent"
                 size="lg"
                 className="w-full"
                 onClick={() => {
-                  setTouched(true);
-                  if (canContinue) setStep((s) => (s + 1) as Step);
+                  if (!CONFIG.contractId) return;
+                  signIn();
                 }}
+                disabled={!CONFIG.contractId || !ready || !ok}
               >
-                Continue to {step === 0 ? "spending limits" : "review"} →
+                {!CONFIG.contractId ? "Contract not configured" : !ready ? "Loading wallet…" : "Connect wallet to create rule"}
               </Btn>
-              {!canContinue && touched && (
-                <p className="text-center text-xs text-amber-300">
-                  {step === 0
-                    ? "Complete agent & recipient address to unlock step 2."
-                    : "Fill in spending limits to unlock step 3."}
-                </p>
-              )}
-            </div>
-          ) : accountId && CONFIG.contractId ? (
-            <Btn variant="accent" size="lg" className="mt-6 w-full" busy={busy} onClick={submit} disabled={touched && !ok}>
-              Save and activate rule
-            </Btn>
-          ) : (
-            <Btn
-              variant="accent"
-              size="lg"
-              className="mt-6 w-full"
-              onClick={() => {
-                if (!CONFIG.contractId) return;
-                signIn();
-              }}
-              disabled={!CONFIG.contractId || !ready || !ok}
-            >
-              {!CONFIG.contractId ? "Contract not configured" : !ready ? "Loading wallet…" : "Connect wallet to create rule"}
-            </Btn>
-          )}
-
-          {touched && !ok && <p className="mt-3 text-xs text-dim text-center">Please fix the highlighted fields first.</p>}
-          <p className="mt-3 text-xs text-dim text-center">
-            {accountId
-              ? `Signed with ${accountId} on NEAR testnet. No real money is spent.`
-              : "Connect your NEAR testnet wallet to sign and submit this rule on-chain."}
-          </p>
+            )}
+            {touched && !ok && <p className="text-xs text-dim text-center">Please fix the highlighted fields first.</p>}
+            <p className="text-xs text-dim text-center">
+              {accountId
+                ? `Signed with ${accountId} on NEAR testnet. No real money is spent.`
+                : "Connect your NEAR testnet wallet to sign and submit this rule on-chain."}
+            </p>
+          </div>
         </Card>
       </aside>
     </div>
