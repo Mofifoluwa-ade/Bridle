@@ -3,6 +3,7 @@ use super::*;
 
 const TREASURY: &str = "treasury.testnet";
 const FEE: u128 = NEAR / 10;
+const KEY: &str = "ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp";
 
 fn with_fees() -> Bridle {
     ctx("owner.testnet", 0, T0);
@@ -104,16 +105,20 @@ fn withdraw_zeroes_accrued_and_a_failed_payout_restores_it() {
 #[test]
 fn claim_fee_counts_only_after_the_linkdrop_succeeds() {
     let mut c = with_fees();
+    ctx("owner.testnet", NEAR, T0);
+    let _ = c.create_linkdrop(KEY.parse().unwrap(), None);
     ctx("bridle.testnet", 0, T0);
-    c.on_linkdrop_sent(acct("owner.testnet"), U128(NEAR), U128(FEE), Ok(()));
+    c.on_link_created(acct("owner.testnet"), U128(NEAR), U128(FEE), KEY.parse().unwrap(), Ok(()));
     assert_eq!(c.get_fees_accrued().0, FEE);
 }
 
 #[test]
 fn failed_linkdrop_keeps_no_fee_and_refunds_the_sender() {
     let mut c = with_fees();
+    ctx("owner.testnet", NEAR, T0);
+    let _ = c.create_linkdrop(KEY.parse().unwrap(), None);
     ctx("bridle.testnet", 0, T0);
-    c.on_linkdrop_sent(acct("owner.testnet"), U128(NEAR), U128(FEE), Err(PromiseError::Failed));
+    c.on_link_created(acct("owner.testnet"), U128(NEAR), U128(FEE), KEY.parse().unwrap(), Err(PromiseError::Failed));
     assert_eq!(c.get_fees_accrued().0, 0);
     // The refund transfer plus its L3 claimable-ledger callback are queued.
     let receipts = near_sdk::test_utils::get_created_receipts();
@@ -125,7 +130,7 @@ fn failed_linkdrop_keeps_no_fee_and_refunds_the_sender() {
 fn linkdrop_needs_more_than_the_fee() {
     let mut c = with_fees();
     ctx("owner.testnet", FEE, T0);
-    let _ = c.create_linkdrop("ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp".parse().unwrap());
+    let _ = c.create_linkdrop("ed25519:6E8sCci9badyRkXb3JoRpBj5p8C6Tw41ELDZoiihKEtp".parse().unwrap(), None);
 }
 
 #[test]

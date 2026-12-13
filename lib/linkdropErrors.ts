@@ -15,5 +15,6 @@ export function explainLinkError(message: string): string {
     return "NEAR's testnet linkdrop service has switched off link creation, so claim links cannot be made right now. Nothing was kept: the contract returns the NEAR to your account.";
   }
   if (/attach the claim fee/i.test(message)) return "The amount is too small once the claim fee is added.";
+  if (/claim fee changed/i.test(message)) return "The claim fee changed just now. Check the amount and try again; nothing was kept.";
   return message || "Could not create the link.";
 }

@@ -8,7 +8,7 @@ import { Btn, Card, Field, Label, Notice, PageHeader, monoInputCls } from "@/com
 import { useWallet } from "@/components/app/WalletProvider";
 import { formatNear, parseNear, validNearAccount } from "@/lib/format";
 import { CONFIG } from "@/lib/config";
-import { LINKDROP_ACCOUNT, LINKDROP_FEE, claimLink, newDrop, removeDrop, saveDrop } from "@/lib/linkdrop";
+import { CLAIM_OVERHEAD, LEGACY_LINKDROP_ACCOUNT, LEGACY_LINKDROP_FEE, claimLink, newDrop, ownClaimsSupported, removeDrop, saveDrop } from "@/lib/linkdrop";
 import { explainLinkError, failedWithoutFunding } from "@/lib/linkdropErrors";
 import { accountExists, feeConfig } from "@/lib/near";
 import { buildRequestLink, cleanMemo } from "@/lib/request";
@@ -66,9 +66,12 @@ export default function SendPage() {
       // predates fees has no such method, so use the linkdrop account directly there.
       const fees = await feeConfig();
       if (fees.legacy) {
-        await call({ to: LINKDROP_ACCOUNT, method: "send", args: { public_key: drop.publicKey }, deposit: (amt + LINKDROP_FEE).toString(), gas: "30000000000000" });
+        await call({ to: LEGACY_LINKDROP_ACCOUNT, method: "send", args: { public_key: drop.publicKey, max_claim_fee: fees.claimFee.toString() }, deposit: (amt + LEGACY_LINKDROP_FEE).toString(), gas: "30000000000000" });
       } else {
-        await call({ to: CONFIG.contractId, method: "create_linkdrop", args: { public_key: drop.publicKey }, deposit: (amt + LINKDROP_FEE + fees.claimFee).toString(), gas: "80000000000000" });
+        // A contract that has its own claim links keeps a small fixed overhead; an older one
+        // still forwards to the legacy linkdrop and needs its 1 NEAR.
+        const own = await ownClaimsSupported();
+        await call({ to: CONFIG.contractId, method: "create_linkdrop", args: { public_key: drop.publicKey, max_claim_fee: fees.claimFee.toString() }, deposit: (amt + (own ? CLAIM_OVERHEAD : LEGACY_LINKDROP_FEE) + fees.claimFee).toString(), gas: "80000000000000" });
       }
       setMade(claimLink(window.location.origin, drop.secret, m));
       setRefresh((n) => n + 1);
@@ -152,7 +155,7 @@ export default function SendPage() {
               <Btn size="lg" busy={creating} disabled={!amtOk} onClick={makeLink}>Create claim link</Btn>
               {amtOk && amt !== null && (
                 <p className="mt-3 text-[13px] leading-relaxed text-mute dark:text-dark-mute">
-                  Your wallet will send {formatNear(amt + LINKDROP_FEE)}: {formatNear(amt)} for the recipient plus a {formatNear(LINKDROP_FEE)} fee kept by the linkdrop contract to cover creating their account.
+                  Your wallet will send {formatNear(amt + CLAIM_OVERHEAD)}: {formatNear(amt)} for the recipient plus {formatNear(CLAIM_OVERHEAD)} Bridle keeps for storage and claim gas. Cancel any time before it is claimed to get the {formatNear(amt)} back.
                 </p>
               )}
             </div>

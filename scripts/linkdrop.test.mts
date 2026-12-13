@@ -8,6 +8,8 @@ assert.match(explainLinkError(disabled), /switched off link creation/);
 assert.equal(failedWithoutFunding(disabled), true);
 
 assert.match(explainLinkError("Smart contract panicked: attach the claim fee plus at least 0.01 NEAR"), /too small/);
+assert.match(explainLinkError("Smart contract panicked: the claim fee changed; check the amount and try again"), /fee changed/);
+assert.equal(failedWithoutFunding("Smart contract panicked: the claim fee changed"), true);
 
 // Anything else is ambiguous: show it as is and keep the saved key.
 assert.equal(failedWithoutFunding("User closed the window"), false);
