@@ -4,7 +4,7 @@
  * Bridle's policy core stays on NEAR; Stellar is an execution rail where
  * the `bridle_policy` Soroban contract enforces the same mandate rules
  * on-chain (caps, payee allowlist, expiry, review threshold, revoke).
- * Stellar is offered in the app as a testnet rail; set NEXT_PUBLIC_STELLAR_ENABLED=false to hide it. Signing/submission from the app is not wired yet — the UI validates and previews the invocation, the owner signs via wallet/CLI.
+ * Stellar is offered in the app as a testnet rail; set NEXT_PUBLIC_STELLAR_ENABLED=false to hide it. Signing/submission from the app uses Freighter + Soroban RPC when a wallet is present (lib/stellar/wallet.ts, sdk.ts); otherwise the UI validates/previews and the owner signs via CLI.
  *
  * Testnet only. The paid-endpoint leg is a plain Stellar Asset Contract
  * (SAC) transfer through the policy contract — not a live x402

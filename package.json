@@ -23,7 +23,9 @@
     "sync:mcp": "node scripts/sync-mcp.mjs",
     "test:agentlink": "node --experimental-strip-types scripts/agentLink.test.mts",
     "test:linkdrop": "node --experimental-strip-types scripts/linkdrop.test.mts",
-    "test:stellar": "node --experimental-strip-types scripts/stellar.test.mts"
+    "test:stellar": "node --experimental-strip-types scripts/stellar.test.mts && node --experimental-strip-types scripts/stellar-transport.test.mts",
+    "watcher:stellar": "node --experimental-strip-types scripts/stellar-watcher.mts",
+    "watcher:stellar:once": "node --experimental-strip-types scripts/stellar-watcher.mts --once"
   },
   "dependencies": {
     "@hot-labs/near-connect": "^0.11.4",
@@ -32,6 +34,8 @@
     "@near-js/utils": "^2.5.1",
     "@noble/curves": "1.8.1",
     "@noble/hashes": "^1.7.1",
+    "@stellar/freighter-api": "^6.0.1",
+    "@stellar/stellar-sdk": "^17.5.0",
     "@vercel/analytics": "^2.0.1",
     "near-api-js": "^7.5.3",
     "next": "^16.4.6",

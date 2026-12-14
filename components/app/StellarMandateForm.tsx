@@ -1,15 +1,22 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Btn, Card, Field, Label, Notice, Pill, monoInputCls } from "@/components/app/ui";
 import { ChainLogo } from "@/components/ChainLogo";
 import { STELLAR } from "@/lib/stellar/config";
 import {
+  approvePaymentInvocation,
   createMandateInvocation,
   evaluatePayment,
+  proposePaymentInvocation,
+  revokeInvocation,
   validateMandate,
+  type StellarInvocation,
   type StellarMandateInput,
 } from "@/lib/stellar/mandate";
+import { createSdkTransport } from "@/lib/stellar/sdk";
+import { submitInvocation, type TxState } from "@/lib/stellar/transport";
+import { createFreighterWallet, type WalletState } from "@/lib/stellar/wallet";
 
 /** Stellar account ids are 56 chars, G + base32. Contract ids start with C. */
 export const isStellarAccount = (s: string) => /^G[A-Z2-7]{55}$/.test(s.trim());
@@ -30,11 +37,25 @@ const short = (s: string) => (s.length > 14 ? `${s.slice(0, 8)}…${s.slice(-6)}
  * Stellar is a separate rail from the NEAR policy core: the mandate lives
  * in the `bridle_policy` Soroban contract on Stellar testnet, not in the
  * NEAR contract (whose Chain enum has no Stellar). This form validates
- * against the same rules the contract enforces and previews the exact
- * `create_mandate` invocation. Signing/submission from the app is not
- * wired yet — the owner submits the invocation with their Stellar wallet
- * or the CLI runbook in docs/stellar.md. Nothing here fakes a success.
+ * against the same rules the contract enforces, previews the exact
+ * invocation, and — when Freighter is installed and on testnet — builds,
+ * simulates, signs and submits it via Soroban RPC, reporting each phase
+ * honestly (unsigned/simulated/submitted/confirmed/failed). Without a
+ * wallet it stays preview-only with the CLI runbook in docs/stellar.md.
+ * Nothing here fakes a success.
  */
+
+const PHASE_LABEL: Record<TxState["phase"], string> = {
+  idle: "Not started",
+  building: "Building transaction (unsigned)…",
+  simulating: "Simulating on testnet RPC (unsigned)…",
+  simulated: "Simulation passed — still unsigned",
+  "awaiting-signature": "Waiting for wallet signature…",
+  submitting: "Submitting signed transaction…",
+  submitted: "Submitted — waiting for final status (not confirmed yet)",
+  confirmed: "Confirmed on Stellar testnet",
+  failed: "Failed — nothing was confirmed",
+};
 export function StellarMandateForm() {
   const [owner, setOwner] = useState("");
   const [agent, setAgent] = useState("");
@@ -45,6 +66,59 @@ export function StellarMandateForm() {
   const [days, setDays] = useState("30");
   const [testAmount, setTestAmount] = useState("5");
   const [copied, setCopied] = useState(false);
+  const [mandateId, setMandateId] = useState("");
+  const [walletState, setWalletState] = useState<WalletState>({ status: "unknown" });
+  const [tx, setTx] = useState<TxState>({ phase: "idle" });
+  const wallet = useMemo(() => createFreighterWallet(STELLAR.networkPassphrase), []);
+  const transport = useMemo(
+    () => createSdkTransport({ rpcUrl: STELLAR.rpc, networkPassphrase: STELLAR.networkPassphrase }),
+    [],
+  );
+
+  useEffect(() => {
+    let live = true;
+    void wallet.detect().then((w) => {
+      if (live) setWalletState(w);
+    });
+    return () => {
+      live = false;
+    };
+  }, [wallet]);
+
+  const connectedAddress =
+    walletState.status === "connected" ? walletState.address : null;
+  const busy = !["idle", "confirmed", "failed", "submitted"].includes(tx.phase);
+
+  async function connectWallet() {
+    const w = await wallet.connect();
+    setWalletState(w);
+    if (w.status === "connected" && !owner) setOwner(w.address);
+  }
+
+  async function runInvocation(inv: StellarInvocation, expectedSigner: string, role: string) {
+    if (!connectedAddress) return;
+    if (connectedAddress !== expectedSigner) {
+      setTx({
+        phase: "failed",
+        method: inv.method,
+        failedAt: "idle",
+        error: `Connected wallet ${short(connectedAddress)} is not the ${role} (${short(expectedSigner)}). Connect the ${role} wallet to sign ${inv.method}. Nothing was submitted.`,
+      });
+      return;
+    }
+    setTx({ phase: "idle", method: inv.method });
+    const end = await submitInvocation({
+      transport,
+      signer: wallet,
+      invocation: inv,
+      source: connectedAddress,
+      networkPassphrase: STELLAR.networkPassphrase,
+      onState: setTx,
+    });
+    if (end.phase === "confirmed" && inv.method === "create_mandate" && end.returnValue) {
+      setMandateId(end.returnValue);
+    }
+  }
 
   const input: StellarMandateInput | null = useMemo(() => {
     const per = parseXlm(perTx);
@@ -126,13 +200,16 @@ export function StellarMandateForm() {
           </div>
           <div>
             <dt className="text-mute dark:text-dark-mute">Signing in app</dt>
-            <dd className="text-ink dark:text-white">Not wired yet — preview only, submit via wallet/CLI</dd>
+            <dd className="text-ink dark:text-white">
+              Freighter on testnet, when installed — otherwise preview + CLI
+            </dd>
           </div>
         </dl>
-        <Notice tone="warn" title="Preview, not a fake activation">
+        <Notice tone="warn" title="Testnet only, no fake activation">
           This validates your mandate against the contract rules and builds the exact
-          invocation. It does not sign or submit anything. Deploy/config state above is
-          testnet; the contract owner deploys and signs.
+          invocation. With Freighter connected on testnet it simulates, asks the wallet
+          to sign, submits, and only reports confirmed when the RPC does. Without a
+          wallet it is preview-only. The contract owner deploys and signs.
         </Notice>
       </Card>
 
@@ -192,6 +269,133 @@ export function StellarMandateForm() {
         )}
       </Card>
 
+
+      <Card className="space-y-4 p-5 sm:p-7">
+        <Label>Wallet &amp; submission</Label>
+        {walletState.status === "unknown" && (
+          <p className="text-sm text-mute dark:text-dark-mute" role="status">Checking for Freighter…</p>
+        )}
+        {walletState.status === "not-installed" && (
+          <Notice tone="warn" title="Freighter not detected">
+            No Stellar wallet was detected in this browser, so nothing can be signed here.
+            Install Freighter, switch it to Testnet, and reload — or use the invocation
+            preview below with the CLI runbook in <span className="font-mono">docs/stellar.md</span>.
+          </Notice>
+        )}
+        {walletState.status === "not-connected" && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-mute dark:text-dark-mute">
+              Freighter is installed but not connected to Bridle yet.
+            </p>
+            <Btn size="sm" onClick={() => void connectWallet()}>Connect Freighter</Btn>
+          </div>
+        )}
+        {walletState.status === "wrong-network" && (
+          <Notice tone="bad" title="Wallet is not on Stellar testnet">
+            Connected as <span className="font-mono">{short(walletState.address)}</span>, but the
+            wallet network passphrase is not testnet. Switch Freighter to Testnet — signing is
+            refused until then.
+          </Notice>
+        )}
+        {walletState.status === "error" && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-bad" role="status">Wallet error: {walletState.error}</p>
+            <Btn size="sm" variant="outline" onClick={() => void connectWallet()}>Retry connect</Btn>
+          </div>
+        )}
+        {walletState.status === "connected" && (
+          <p className="text-sm text-ink dark:text-white" role="status">
+            Connected <span className="font-mono">{short(walletState.address)}</span> on Stellar
+            testnet. The connected account must be the owner to create/approve/revoke, and the
+            agent to propose a payment.
+          </p>
+        )}
+        <div className="flex flex-wrap gap-3">
+          <Btn
+            disabled={!invocation || !connectedAddress || busy}
+            busy={busy && tx.method === "create_mandate"}
+            onClick={() => invocation && void runInvocation(invocation, owner.trim(), "owner")}
+          >
+            Sign &amp; submit create_mandate
+          </Btn>
+          {!connectedAddress && (
+            <p className="self-center text-sm text-mute dark:text-dark-mute">
+              Connect Freighter to enable signing; preview/CLI below always works.
+            </p>
+          )}
+        </div>
+        {tx.phase !== "idle" && (
+          <div className="space-y-1 text-sm" role="status">
+            <p className={tx.phase === "failed" ? "font-medium text-bad" : "font-medium text-ink dark:text-white"}>
+              {tx.method ? <span className="font-mono">{tx.method}</span> : null} {PHASE_LABEL[tx.phase]}
+              {tx.phase === "failed" && tx.failedAt ? ` (stopped at: ${tx.failedAt})` : ""}
+            </p>
+            {tx.hash && (
+              <p className="text-mute dark:text-dark-mute">
+                Tx{" "}
+                <a className="font-mono underline" href={STELLAR.explorerTx(tx.hash)} target="_blank" rel="noreferrer">
+                  {short(tx.hash)}
+                </a>
+              </p>
+            )}
+            {tx.phase === "confirmed" && tx.returnValue && (
+              <p className="text-mute dark:text-dark-mute">
+                Contract returned: <span className="font-mono">{tx.returnValue}</span>
+                {tx.method === "create_mandate" ? " (your mandate id)" : ""}
+              </p>
+            )}
+            {tx.error && <p className="text-bad">{tx.error}</p>}
+          </div>
+        )}
+      </Card>
+
+      <Card className="space-y-4 p-5 sm:p-7">
+        <Label>Existing mandate actions</Label>
+        <Field label="Mandate id" help="From create_mandate's return value. Propose signs as the agent; approve and revoke sign as the owner. Amount/payee come from the form above (test amount).">
+          <input className={monoInputCls} inputMode="numeric" value={mandateId} onChange={(e) => setMandateId(e.target.value.trim())} placeholder="0" />
+        </Field>
+        <div className="flex flex-wrap gap-3">
+          <Btn
+            size="sm"
+            variant="outline"
+            disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId) || parseXlm(testAmount) === null || !isStellarAccount(payee)}
+            onClick={() =>
+              void runInvocation(
+                proposePaymentInvocation(STELLAR.policyContract, Number(mandateId), payee.trim(), parseXlm(testAmount) ?? 0n),
+                agent.trim(),
+                "agent",
+              )
+            }
+          >
+            Propose payment (agent)
+          </Btn>
+          <Btn
+            size="sm"
+            variant="outline"
+            disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId) || parseXlm(testAmount) === null || !isStellarAccount(payee)}
+            onClick={() =>
+              void runInvocation(
+                approvePaymentInvocation(STELLAR.policyContract, Number(mandateId), payee.trim(), parseXlm(testAmount) ?? 0n),
+                owner.trim(),
+                "owner",
+              )
+            }
+          >
+            Approve payment (owner)
+          </Btn>
+          <Btn
+            size="sm"
+            variant="outline"
+            disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId)}
+            onClick={() =>
+              void runInvocation(revokeInvocation(STELLAR.policyContract, Number(mandateId)), owner.trim(), "owner")
+            }
+          >
+            Revoke mandate (owner)
+          </Btn>
+        </div>
+      </Card>
+
       <Card className="space-y-3 p-5 sm:p-7">
         <div className="flex items-center justify-between gap-3">
           <Label>create_mandate invocation preview</Label>
@@ -214,9 +418,9 @@ export function StellarMandateForm() {
             : "Fill owner, agent and payee with valid Stellar accounts and valid caps to preview the exact invocation."}
         </pre>
         <p className="text-sm text-mute dark:text-dark-mute">
-          Signer: owner. Submit with a Stellar wallet or the CLI runbook in{" "}
-          <span className="font-mono">docs/stellar.md</span>. Plain SAC transfer through the
-          policy contract — not a live x402 facilitator.
+          Signer: owner. Submit with Freighter above, or copy this JSON and use the CLI
+          runbook in <span className="font-mono">docs/stellar.md</span>. Plain SAC transfer
+          through the policy contract — not a live x402 facilitator.
         </p>
       </Card>
     </div>

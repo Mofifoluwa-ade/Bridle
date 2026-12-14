@@ -18,6 +18,25 @@ Testnet deployment: `CDEG2CHCISCL4VL3DO4ANBV6PWOTN3WNGA3EVYWBKXBYPPJZKUCHJELN`
 ## What is wired in this repo
 
 - `lib/stellar/config.ts` — flag, testnet RPC/Horizon, policy contract id.
+- `lib/stellar/transport.ts` — typed argument encoding (Address/i128/u64/
+  Vec<Address> in contract order) and the submit state machine
+  (building → simulating → simulated → awaiting-signature → submitting →
+  submitted → confirmed/failed; unsigned, submitted and confirmed are
+  distinct, a poll timeout stays submitted).
+- `lib/stellar/sdk.ts` — Soroban RPC transport on `@stellar/stellar-sdk`
+  (dynamically imported, so it stays out of the initial bundle): build,
+  simulate + assemble, submit, poll `getTransaction` to finality.
+- `lib/stellar/wallet.ts` — signer interface + Freighter implementation
+  (`@stellar/freighter-api`, dynamically imported, browser-only) with
+  honest not-installed / not-connected / connected / wrong-network states;
+  signing is refused off testnet or with the wrong account.
+- `lib/stellar/events.ts` + `scripts/stellar-watcher.mts`
+  (`npm run watcher:stellar`, `--once` variant) — executor/watcher polling
+  of RPC `getEvents` for the policy contract: mandate_created /
+  payment_made / payment_approved / mandate_revoked, dedupe by event id,
+  cursor persisted in `.stellar-watcher-state.json`, alerts shaped as the
+  existing `WatcherAlert` (`stellar_event` kind) for the same
+  Telegram/Discord/webhook dispatcher as the NEAR watcher. Read-only.
 - `lib/stellar/mandate.ts` — TypeScript mirror of the contract checks
   (same error names/codes, same check order) plus invocation builders
   (`create_mandate`, `propose_payment`, `approve_payment`, `revoke`,
@@ -27,15 +46,15 @@ Testnet deployment: `CDEG2CHCISCL4VL3DO4ANBV6PWOTN3WNGA3EVYWBKXBYPPJZKUCHJELN`
   vs Stellar · testnet, also `?chain=stellar`), Stellar pill in Enabled
   networks, sidebar "Stellar testnet", and `/app/stellar`.
   `components/app/StellarMandateForm.tsx` validates owner/agent/payee and
-  caps against the contract rules, tests a payment locally, and previews
-  the exact `create_mandate` invocation JSON.
+  caps against the contract rules, tests a payment locally, previews the
+  exact `create_mandate` invocation JSON, and — with Freighter connected
+  on testnet — signs & submits create_mandate (owner), propose_payment
+  (agent), approve_payment and revoke (owner), showing each tx phase and
+  the explorer link. Without a wallet it stays preview + CLI, and says so.
 
-Not wired yet: a transport/signer (stellar-sdk or wallet) that submits
-invocations from the app, and executor polling of Stellar events. The UI
-is honest about this: preview only, owner signs via wallet/CLI. Stellar
-is deliberately not in the NEAR contract's Chain enum — its mandate
-lives in the Soroban contract. The contract re-checks every rule on-chain regardless of what
-this client code previews.
+Stellar is deliberately not in the NEAR contract's Chain enum — its
+mandate lives in the Soroban contract. The contract re-checks every rule
+on-chain regardless of what this client code previews or simulates.
 
 ## Deploy runbook (owner deploys; testnet only)
 
@@ -63,4 +82,7 @@ revert as expected before enabling the flag anywhere public.
 
 Known MVP limits: escrow is pooled per asset (`withdraw_unspent` is
 bounded by the mandate's unspent cap, not segregated accounting), one
-asset per mandate, signing from the app not wired yet.
+asset per mandate. Freighter is the only wired wallet; other Stellar
+wallets use the CLI runbook. Escrow funding (transferring the SAC asset
+to the contract) is still a manual wallet/CLI step — create_mandate does
+not fund the mandate.
