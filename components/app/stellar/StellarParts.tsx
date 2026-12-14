@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Btn, Card, LinkBtn, Notice, Pill, monoInputCls } from "@/components/app/ui";
 import { useRail } from "@/components/app/ChainRail";
 import { formatStroops, stellarEventAlert, type StellarPolicyEvent } from "@/lib/stellar/events";
-import { STELLAR } from "@/lib/stellar/config";
+import { STELLAR, usingSupersededContract } from "@/lib/stellar/config";
 import { mandateStatus, roleOf, type MandateStatus, type StellarMandateView } from "@/lib/stellar/read";
 import { forgetMandateId, saveMandateId } from "@/lib/stellar/saved";
 import { shortAddr } from "@/lib/format";
@@ -206,5 +206,22 @@ export function StellarScopeNote() {
       , paid in native XLM. Each mandate has its own escrow: the agent can only spend what its owner deposited
       into that mandate.
     </Notice>
+  );
+}
+
+/**
+ * Shown on every Stellar page while the app still points at the first
+ * bridle_policy deployment, whose pooled escrow any caller could drain.
+ */
+export function SupersededContractNotice() {
+  if (!usingSupersededContract()) return null;
+  return (
+    <div className="mb-6">
+      <Notice tone="bad" title="Old, unsafe Stellar contract configured">
+        This app points at the first <span className="font-mono">bridle_policy</span> deployment, which pooled every
+        rule&apos;s escrow so any caller could pay it out. Do not deposit into it. Deploy the current contract and set{" "}
+        <span className="font-mono">NEXT_PUBLIC_STELLAR_POLICY_CONTRACT</span> to its id.
+      </Notice>
+    </div>
   );
 }

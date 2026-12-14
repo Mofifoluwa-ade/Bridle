@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { railSupportsPath } from "../lib/rail.ts";
+import { NEAR_TOUR_STEPS, STELLAR_TOUR_STEPS, tourStepsFor } from "../lib/tour.ts";
+import { STELLAR, SUPERSEDED_POLICY_CONTRACT, usingSupersededContract } from "../lib/stellar/config.ts";
 import {
   NULL_ACCOUNT,
   mandateFromNative,
@@ -19,6 +21,23 @@ for (const p of ["/app", "/app/mandates", "/app/mandates/new", "/app/watch", "/a
 for (const p of ["/app/send", "/app/request", "/app/agent", "/app/connect", "/app/admin", "/app/mandates/7", "/app/proposals/3"]) {
   assert.equal(railSupportsPath("stellar", p), false, p);
 }
+
+// --- getting-started guide and tour follow the chain ---
+assert.equal(tourStepsFor("near"), NEAR_TOUR_STEPS);
+assert.equal(tourStepsFor("stellar"), STELLAR_TOUR_STEPS);
+for (const [rail, steps] of [["near", NEAR_TOUR_STEPS], ["stellar", STELLAR_TOUR_STEPS]] as const) {
+  assert.deepEqual(steps.map((s) => s.id), [1, 2, 3, 4], rail);
+  for (const s of steps) {
+    assert.equal(railSupportsPath(rail, s.route), true, `${rail} step ${s.id} route ${s.route}`);
+    if (s.go) assert.equal(railSupportsPath(rail, s.go), true, `${rail} step ${s.id} opens ${s.go}`);
+  }
+}
+for (const s of STELLAR_TOUR_STEPS) {
+  assert.doesNotMatch(`${s.title} ${s.description} ${s.actionText}`, /NEAR|daily/i, `stellar step ${s.id} copy`);
+}
+
+// --- the unsafe first deployment is flagged while it is still configured ---
+assert.equal(usingSupersededContract(), STELLAR.policyContract === SUPERSEDED_POLICY_CONTRACT);
 
 // --- get_mandate struct mapping ---
 assert.match(NULL_ACCOUNT, /^G[A-Z2-7]{55}$/);

@@ -73,6 +73,23 @@ owners' funds; it is superseded and must not be used.
     wallet, recent events. `lib/stellar/saved.ts`: mandate ids tracked in
     this browser (the contract has no by-owner index).
   - `/app/stellar` now just switches to Stellar and opens the rule form.
+  - The rest of the app follows the chain too:
+    - `/app/settings`: Stellar testnet banner; Stellar alerts (the watcher,
+      since in-app Telegram linking is NEAR-signed); connection (policy
+      contract, Soroban RPC, Freighter account, explorer links); status
+      (RPC reachable, latest ledger, escrow model, rules tracked here).
+    - Getting-started guide and spotlight tour: Stellar steps (connect
+      Freighter, create a rule, fund its escrow, watch payments) from
+      `lib/tour.ts`, with checklist progress kept per chain.
+    - Stellar dashboard: a "Your first run" checklist like the NEAR one.
+    - Sidebar Docs and `/app/docs` open `/docs#stellar`, a Stellar page in
+      the public docs (escrow, methods, error codes, alerts, limits). The
+      Status page lists the Stellar rail.
+    - Every Stellar page warns while the configured contract is still the
+      superseded first deployment (`usingSupersededContract()`).
+  - Any new page or copy must handle both chains: add it to
+    `lib/rail.ts` if it has a Stellar version, or it gets the
+    "switch to NEAR" notice.
 
 Stellar is deliberately not in the NEAR contract's Chain enum — its
 mandate lives in the Soroban contract. The contract re-checks every rule

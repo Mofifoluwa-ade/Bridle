@@ -1,15 +1,17 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useRail } from "./ChainRail";
+import { tourStepsFor } from "./SpotlightTour";
 
 type GettingStartedModalProps = {
+  /** The connected account on the selected chain (NEAR account or Stellar address). */
   accountId?: string | null;
   isOpen: boolean;
   onClose: () => void;
   onStartTour?: (stepId?: number) => void;
-  onOpenMandateBuilder: () => void;
-  onOpenManualProposal: () => void;
-  onRunStressTest: () => void;
+  /** Open the page a step points to. */
+  onNavigate: (href: string) => void;
 };
 
 type Step = {
@@ -17,17 +19,22 @@ type Step = {
   title: string;
   description: string;
   actionText: string;
+  go?: string;
 };
+
+/** Checklist progress is kept per chain: finishing NEAR setup says nothing about Stellar. */
+const progressKey = (rail: string) =>
+  rail === "stellar" ? "bridle_getting_started_progress.stellar" : "bridle_getting_started_progress";
 
 export function GettingStartedModal({
   accountId = null,
   isOpen,
   onClose,
   onStartTour,
-  onOpenMandateBuilder,
-  onOpenManualProposal,
-  onRunStressTest,
+  onNavigate,
 }: GettingStartedModalProps) {
+  const { rail } = useRail();
+  const PROGRESS_KEY = progressKey(rail);
   const [completedSteps, setCompletedSteps] = useState<number[]>([]);
   const [activeStepId, setActiveStepId] = useState<number>(1);
   const [progressLoaded, setProgressLoaded] = useState(false);
@@ -43,7 +50,7 @@ export function GettingStartedModal({
   // Keep checklist progress between visits; do not imply completion by default
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("bridle_getting_started_progress");
+      const saved = localStorage.getItem(PROGRESS_KEY);
       if (saved) {
         const parsed: unknown = JSON.parse(saved);
         if (Array.isArray(parsed)) {
@@ -56,16 +63,21 @@ export function GettingStartedModal({
       } else if (accountId) {
         setCompletedSteps([1]);
         setActiveStepId(2);
+      } else {
+        setCompletedSteps([]);
+        setActiveStepId(1);
       }
     } catch {}
     setProgressLoaded(true);
-  }, [accountId]);
+  }, [accountId, PROGRESS_KEY]);
 
   useEffect(() => {
     if (!progressLoaded) return;
     try {
-      localStorage.setItem("bridle_getting_started_progress", JSON.stringify(completedSteps));
+      localStorage.setItem(PROGRESS_KEY, JSON.stringify(completedSteps));
     } catch {}
+    // PROGRESS_KEY is left out on purpose: on a chain switch the load above runs first.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [completedSteps, progressLoaded]);
 
   // Lock background scrolling completely on body and documentElement when modal is open
@@ -91,37 +103,15 @@ export function GettingStartedModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [isOpen, handleDismiss]);
 
-  const steps: Step[] = [
-    {
-      id: 1,
-      title: "Connect your wallet",
-      description: accountId
-        ? `Your wallet is connected: ${accountId}.`
-        : "Connect your NEAR wallet so you can create and manage spending rules.",
-      actionText: accountId ? "Connected" : "Connect wallet",
-    },
-    {
-      id: 2,
-      title: "Create spending rules",
-      description:
-        "Set daily limits, max payment amounts, and who your agent can pay. Your agent can never spend more than this.",
-      actionText: "New rule",
-    },
-    {
-      id: 3,
-      title: "Check agent addresses",
-      description:
-        "See the multi-chain addresses your agent uses to send payments on Base without touching private keys.",
-      actionText: "View agent",
-    },
-    {
-      id: 4,
-      title: "Send a test payment",
-      description:
-        "Try sending a test payment to see how your rules automatically approve or block requests in real time.",
-      actionText: "Test now",
-    },
-  ];
+  const steps: Step[] = tourStepsFor(rail).map((t) =>
+    t.id === 1
+      ? {
+          ...t,
+          description: accountId ? `Your wallet is connected: ${accountId}.` : t.description,
+          actionText: accountId ? "Connected" : t.actionText,
+        }
+      : t,
+  );
 
   // A step is unlocked if it's step 1 OR if all preceding steps are completed
   const isStepUnlocked = (id: number) => {
@@ -152,7 +142,7 @@ export function GettingStartedModal({
     setCompletedSteps([]);
     setActiveStepId(1);
     try {
-      localStorage.setItem("bridle_getting_started_progress", JSON.stringify([]));
+      localStorage.setItem(PROGRESS_KEY, JSON.stringify([]));
       localStorage.removeItem("bridle_hide_getting_started");
     } catch {}
   };
@@ -187,12 +177,9 @@ export function GettingStartedModal({
           (clickable as HTMLElement).click();
         }
       }
-    } else if (stepId === 2) {
-      onOpenMandateBuilder();
-    } else if (stepId === 3) {
-      onOpenManualProposal();
-    } else if (stepId === 4) {
-      onRunStressTest();
+    } else {
+      const go = steps.find((s) => s.id === stepId)?.go;
+      if (go) onNavigate(go);
     }
   };
 
@@ -253,7 +240,8 @@ export function GettingStartedModal({
             Getting started
           </h2>
           <p className="text-xs text-mute dark:text-dark-mute mt-1">
-            Follow these 4 simple steps to set up and protect your AI agent&apos;s spending.
+            Follow these 4 simple steps to set up and protect your AI agent&apos;s spending on{" "}
+            {rail === "stellar" ? "Stellar" : "NEAR"} testnet.
           </p>
         </div>
 

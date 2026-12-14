@@ -10,6 +10,13 @@
  * (SAC) transfer through the policy contract — not a live x402
  * facilitator integration. Do not claim otherwise in UI copy.
  */
+/**
+ * The first bridle_policy deployment: pooled escrow, no `deposit`. Any
+ * caller could withdraw or pay out the pool, so it must not hold funds.
+ * The app warns when it is still the configured contract.
+ */
+export const SUPERSEDED_POLICY_CONTRACT = "CDEG2CHCISCL4VL3DO4ANBV6PWOTN3WNGA3EVYWBKXBYPPJZKUCHJELN";
+
 export const STELLAR = {
   enabled: process.env.NEXT_PUBLIC_STELLAR_ENABLED !== "false",
   network: "testnet" as const,
@@ -29,13 +36,22 @@ export const STELLAR = {
    */
   policyContract:
     process.env.NEXT_PUBLIC_STELLAR_POLICY_CONTRACT ||
-    "CDEG2CHCISCL4VL3DO4ANBV6PWOTN3WNGA3EVYWBKXBYPPJZKUCHJELN",
+    SUPERSEDED_POLICY_CONTRACT,
   /** Native XLM SAC on testnet. */
   nativeAsset:
     "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   explorerTx: (hash: string) =>
     `https://stellar.expert/explorer/testnet/tx/${hash}`,
+  explorerContract: (id: string) =>
+    `https://stellar.expert/explorer/testnet/contract/${id}`,
+  explorerAccount: (id: string) =>
+    `https://stellar.expert/explorer/testnet/account/${id}`,
 } as const;
+
+/** True while the app still points at the unsafe first deployment. */
+export function usingSupersededContract(): boolean {
+  return STELLAR.policyContract === SUPERSEDED_POLICY_CONTRACT;
+}
 
 export function stellarEnabled(): boolean {
   return STELLAR.enabled;

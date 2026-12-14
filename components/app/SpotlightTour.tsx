@@ -10,65 +10,14 @@ import {
   type ReactNode,
 } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import { useRail } from "./ChainRail";
+import { tourStepsFor, type TourStep } from "@/lib/tour";
 
-export type TourStep = {
-  id: number;
-  questNumber: string;
-  targetId: string;
-  fallbackTargetId?: string;
-  title: string;
-  description: string;
-  actionText: string;
-  route: string;
-};
-
-export const TOUR_STEPS: TourStep[] = [
-  {
-    id: 1,
-    questNumber: "STEP 1",
-    targetId: "tour-wallet-btn",
-    title: "Connect your wallet",
-    description:
-      "Connect your NEAR wallet to manage your spending rules and approve payments for your AI agent.",
-    actionText: "Connect wallet",
-    route: "/app",
-  },
-  {
-    id: 2,
-    questNumber: "STEP 2",
-    targetId: "tour-new-mandate-btn",
-    fallbackTargetId: "tour-nav-new-mandate",
-    title: "Create spending rules",
-    description:
-      "Set daily limits, max payment amounts, and who your agent can pay. Your agent can never spend more than this.",
-    actionText: "New rule",
-    route: "/app",
-  },
-  {
-    id: 3,
-    questNumber: "STEP 3",
-    targetId: "tour-nav-agent",
-    fallbackTargetId: "tour-nav-agent",
-    title: "Check agent addresses",
-    description:
-      "See the multi-chain addresses your agent uses to send payments on Base without touching private keys.",
-    actionText: "View agent",
-    route: "/app",
-  },
-  {
-    id: 4,
-    questNumber: "STEP 4",
-    targetId: "tour-stress-test-btn",
-    fallbackTargetId: "tour-nav-dashboard",
-    title: "Send a test payment",
-    description:
-      "Try sending a test payment to see how your rules automatically approve or block requests in real time.",
-    actionText: "Test payment",
-    route: "/app",
-  },
-];
+export { tourStepsFor, NEAR_TOUR_STEPS, STELLAR_TOUR_STEPS, type TourStep } from "@/lib/tour";
 
 type TourContextType = {
+  /** Steps for the selected chain. */
+  steps: TourStep[];
   isTourActive: boolean;
   currentStepIndex: number;
   startTour: (stepId?: number) => void;
@@ -96,10 +45,18 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const [isGuideModalOpen, setIsGuideModalOpen] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
+  const { rail } = useRail();
+  const TOUR_STEPS = tourStepsFor(rail);
 
   const endTour = useCallback(() => {
     setIsTourActive(false);
   }, []);
+
+  // A tour for one chain makes no sense after switching to the other.
+  useEffect(() => {
+    setIsTourActive(false);
+    setCurrentStepIndex(0);
+  }, [rail]);
 
   const openGuideModal = useCallback(() => {
     setIsTourActive(false);
@@ -125,7 +82,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
         router.push(step.route);
       }
     },
-    [pathname, router]
+    [pathname, router, TOUR_STEPS]
   );
 
   const nextStep = useCallback(() => {
@@ -142,7 +99,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
         return prevIdx;
       }
     });
-  }, [pathname, router]);
+  }, [pathname, router, TOUR_STEPS]);
 
   const prevStep = useCallback(() => {
     setCurrentStepIndex((prevIdx) => {
@@ -156,11 +113,12 @@ export function TourProvider({ children }: { children: ReactNode }) {
       }
       return prevIdx;
     });
-  }, [pathname, router]);
+  }, [pathname, router, TOUR_STEPS]);
 
   return (
     <TourContext.Provider
       value={{
+        steps: TOUR_STEPS,
         isTourActive,
         currentStepIndex,
         startTour,
@@ -180,6 +138,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
 
 function SpotlightOverlay() {
   const {
+    steps: TOUR_STEPS,
     currentStepIndex,
     startTour,
     nextStep,
@@ -372,18 +331,9 @@ function SpotlightOverlay() {
   if (!step) return null;
 
   const handleAction = () => {
-    if (step.id === 1) {
-      nextStep();
-    } else if (step.id === 2) {
-      router.push("/app/mandates/new");
-      nextStep();
-    } else if (step.id === 3) {
-      router.push("/app/agent");
-      nextStep();
-    } else if (step.id === 4) {
-      router.push("/app/agent");
-      endTour();
-    }
+    if (step.go) router.push(step.go);
+    if (currentStepIndex >= TOUR_STEPS.length - 1) endTour();
+    else nextStep();
   };
 
   const buildCutoutPath = () => {

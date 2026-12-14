@@ -1,8 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Card, Empty, Label, LinkBtn, Notice, PageHeader, Skeleton, Stat } from "@/components/app/ui";
+import { SetupStep } from "@/components/app/SetupStep";
+import { useRail } from "@/components/app/ChainRail";
 import { useNow } from "@/hooks/usePoll";
-import { mandateStatus } from "@/lib/stellar/read";
+import { mandateStatus, roleOf, type StellarMandateView } from "@/lib/stellar/read";
 import {
   StellarEventRow,
   StellarMandateCard,
@@ -99,6 +102,72 @@ function Activity({ limit, mandateIds }: { limit?: number; mandateIds?: number[]
   );
 }
 
+/** "Your first run" checklist, the Stellar counterpart of the NEAR dashboard's. */
+function FirstRun({ rows, address }: { rows: StellarMandateView[]; address: string | null }) {
+  const { stellarWalletState, connectStellarWallet } = useRail();
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    try {
+      setShow(localStorage.getItem("bridle_hide_getting_started") !== "true");
+    } catch {
+      setShow(true);
+    }
+  }, []);
+  const owned = address ? rows.filter((m) => roleOf(m, address) === "owner") : [];
+  const steps = [
+    Boolean(address),
+    owned.length > 0,
+    owned.some((m) => (m.escrow ?? 0n) > 0n),
+  ];
+  const done = steps.filter(Boolean).length;
+  if (!show || done === steps.length) return null;
+  return (
+    <section
+      className="rounded-2xl border border-line bg-white p-4 shadow-sm dark:border-dark-border dark:bg-dark-card sm:p-5"
+      aria-labelledby="stellar-setup-title"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-wider text-accent dark:text-[#46D9A4]">Your first run</p>
+          <h2 id="stellar-setup-title" className="mt-1 text-base font-semibold text-ink dark:text-white">
+            Get an agent ready to pay safely on Stellar
+          </h2>
+          <p className="mt-1 text-xs text-mute dark:text-dark-mute">
+            {done} of {steps.length} steps complete. Come back to this checklist any time.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setShow(false);
+            try {
+              localStorage.setItem("bridle_hide_getting_started", "true");
+            } catch {}
+          }}
+          className="text-xs text-mute hover:text-ink dark:hover:text-white"
+        >
+          Dismiss
+        </button>
+      </div>
+      <ol className="mt-4 grid gap-2 sm:grid-cols-3">
+        <SetupStep
+          done={steps[0]}
+          title="Connect Freighter"
+          href={stellarWalletState.status === "not-installed" ? "https://www.freighter.app/" : "#"}
+          action={stellarWalletState.status === "not-installed" ? "Install Freighter" : "Connect wallet"}
+          onAction={
+            stellarWalletState.status === "not-connected" || stellarWalletState.status === "error"
+              ? () => void connectStellarWallet()
+              : undefined
+          }
+        />
+        <SetupStep done={steps[1]} title="Create a spending rule" href="/app/mandates/new" action="Create rule" />
+        <SetupStep done={steps[2]} title="Fund its escrow" href="/app/mandates" action="Deposit XLM" />
+      </ol>
+    </section>
+  );
+}
+
 /** /app on the Stellar rail. */
 export function StellarDashboard() {
   const now = useNowSeconds();
@@ -113,12 +182,13 @@ export function StellarDashboard() {
         title="Stellar dashboard"
         lead="Your agents' spending rules on Stellar testnet, enforced by the bridle_policy Soroban contract."
         action={
-          <LinkBtn href="/app/mandates/new" variant="primary">
+          <LinkBtn id="tour-new-mandate-btn" href="/app/mandates/new" variant="primary">
             Create a rule
           </LinkBtn>
         }
       />
       <div className="space-y-6">
+        <FirstRun rows={rows} address={address} />
         <WalletLine address={address} />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Stat label="Mandates" value={rows.length} sub="tracked or yours" />
