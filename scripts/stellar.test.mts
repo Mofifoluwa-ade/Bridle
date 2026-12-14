@@ -11,8 +11,8 @@ import {
 } from "../lib/stellar/mandate.ts";
 import { STELLAR, stellarEnabled } from "../lib/stellar/config.ts";
 
-// feature-flagged off unless explicitly enabled; testnet contract pinned
-assert.equal(stellarEnabled(), process.env.NEXT_PUBLIC_STELLAR_ENABLED === "true");
+// visible testnet rail by default; NEXT_PUBLIC_STELLAR_ENABLED=false hides it
+assert.equal(stellarEnabled(), process.env.NEXT_PUBLIC_STELLAR_ENABLED !== "false");
 assert.equal(STELLAR.network, "testnet");
 assert.match(STELLAR.policyContract, /^C[A-Z2-7]{55}$/);
 

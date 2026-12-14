@@ -1,7 +1,7 @@
 # Stellar rail
 
-Stellar is a Bridle execution rail, feature-flagged **off** by default
-(`NEXT_PUBLIC_STELLAR_ENABLED=true` to enable). The policy core stays on
+Stellar is a Bridle execution rail, visible in the app by default on
+testnet (`NEXT_PUBLIC_STELLAR_ENABLED=false` to hide it). The policy core stays on
 NEAR; on Stellar the `bridle_policy` Soroban contract enforces the same
 mandate rules on-chain: per-transaction cap, total cap, payee allowlist,
 expiry, review threshold with one-time owner approval, and instant revoke.
@@ -23,10 +23,18 @@ Testnet deployment: `CDEG2CHCISCL4VL3DO4ANBV6PWOTN3WNGA3EVYWBKXBYPPJZKUCHJELN`
   (`create_mandate`, `propose_payment`, `approve_payment`, `revoke`,
   `withdraw_unspent`) with exact contract argument names and signer role.
 - `scripts/stellar.test.mts` — `npm run test:stellar`.
+- App UI: chain switch on `/app/mandates/new` (Base · Robinhood · NEAR
+  vs Stellar · testnet, also `?chain=stellar`), Stellar pill in Enabled
+  networks, sidebar "Stellar testnet", and `/app/stellar`.
+  `components/app/StellarMandateForm.tsx` validates owner/agent/payee and
+  caps against the contract rules, tests a payment locally, and previews
+  the exact `create_mandate` invocation JSON.
 
 Not wired yet: a transport/signer (stellar-sdk or wallet) that submits
-invocations, app UI offering Stellar, and executor polling of Stellar
-events. The contract re-checks every rule on-chain regardless of what
+invocations from the app, and executor polling of Stellar events. The UI
+is honest about this: preview only, owner signs via wallet/CLI. Stellar
+is deliberately not in the NEAR contract's Chain enum — its mandate
+lives in the Soroban contract. The contract re-checks every rule on-chain regardless of what
 this client code previews.
 
 ## Deploy runbook (owner deploys; testnet only)
@@ -44,7 +52,7 @@ stellar contract deploy \
   --source bridle-owner --network testnet
 # note the printed contract id, then set in this repo's env:
 # NEXT_PUBLIC_STELLAR_POLICY_CONTRACT=<contract id>
-# NEXT_PUBLIC_STELLAR_ENABLED=true   (only when ready to offer it)
+# NEXT_PUBLIC_STELLAR_ENABLED=true   (default; false hides the rail)
 ```
 
 Then fund escrow by transferring the asset (e.g. native XLM SAC
@@ -55,4 +63,4 @@ revert as expected before enabling the flag anywhere public.
 
 Known MVP limits: escrow is pooled per asset (`withdraw_unspent` is
 bounded by the mandate's unspent cap, not segregated accounting), one
-asset per mandate, no frontend yet.
+asset per mandate, signing from the app not wired yet.
