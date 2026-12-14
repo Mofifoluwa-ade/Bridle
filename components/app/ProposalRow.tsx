@@ -1,6 +1,7 @@
 "use client";
 
 import type { Chain } from "@/lib/types";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { ChainSelect, ChainTag } from "@/components/app/ChainSelect";
 import Link from "next/link";
 import { nsToMs, shortAddr, timeAgo, amountOf } from "@/lib/format";
@@ -38,6 +39,7 @@ export function ProposalRow({
   showMandate?: boolean;
   compact?: boolean;
 }) {
+  const isAdmin = useIsAdmin();
   const s = STATUS[p.status];
   const icon = ICON[s.tone];
   const detail = p.status === "Rejected" && p.reason ? p.reason : s.line;
@@ -139,7 +141,7 @@ export function ProposalRow({
             </span>
             <span className="font-mono text-[11.5px] text-mute dark:text-dark-mute">
               #{p.id}
-              {showMandate && ` • Rule #${p.mandate_id}`}
+              {showMandate && isAdmin && ` • Rule #${p.mandate_id}`}
             </span>
             <span className="rounded-full bg-paper dark:bg-dark-bg border border-line dark:border-dark-border px-2 py-0.5 font-mono text-[10.5px] text-mute dark:text-dark-mute sm:hidden">
               <ChainTag chain={p.chain as Chain} size={12} name={false} />
