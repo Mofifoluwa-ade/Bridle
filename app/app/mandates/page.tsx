@@ -23,15 +23,13 @@ import { CONFIG } from "@/lib/config";
 import { nsToMs, spentToday, unitOfMandate, usdc } from "@/lib/format";
 import type { Mandate } from "@/lib/types";
 
-/** After creating a rule the wallet returns here with ?transactionHashes=. Say which rule it is. */
-function NewRuleBanner({ newestId }: { newestId: number | null }) {
+/** After creating a rule the wallet returns here with ?transactionHashes=. Confirm it plainly. */
+function NewRuleBanner() {
   const created = useSearchParams()?.get("transactionHashes");
   if (!created) return null;
   return (
-    <Notice tone="ok" title={newestId === null ? "Rule created" : `Rule #${newestId} created`}>
-      {newestId === null
-        ? "It will appear below in a moment."
-        : `Your newest rule is #${newestId}. This is the number to use with the executor and the agent tools (for example "npm run doctor -- ${newestId}").`}
+    <Notice tone="ok" title="Rule created">
+      It appears below in a moment.
     </Notice>
   );
 }
@@ -111,12 +109,10 @@ export default function MandatesPage() {
     });
   }, [mandates, filter, search, now]);
 
-  const newestOwned = mandates.filter((m) => m.owner === accountId).reduce<number | null>((hi, m) => (hi === null || m.id > hi ? m.id : hi), null);
-
   return (
     <div className="space-y-5 animate-fade-in">
       <Suspense fallback={null}>
-        <NewRuleBanner newestId={newestOwned} />
+        <NewRuleBanner />
       </Suspense>
       {/* Header with New Rule Action */}
       <div className="flex items-start justify-between gap-3">

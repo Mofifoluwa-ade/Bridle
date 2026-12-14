@@ -157,8 +157,8 @@ function Body({ id }: { id: number }) {
     <>
       <TxBanner what="Transaction" />
       <PageHeader
-        title={name ? `Rule #${mandate.id} · ${name}` : `Rule #${mandate.id}`}
-        lead={`Created by ${mandate.owner} for AI agent ${mandate.agent}.`}
+        title={name || `Rule #${mandate.id}`}
+        lead={`${name ? `Rule #${mandate.id}. ` : ""}Created by ${mandate.owner} for AI agent ${mandate.agent}.`}
         action={<MandateStatePill m={mandate} now={now} />}
       />
       {err && <div className="mb-6"><Notice tone="bad" title="That did not go through">{err}</Notice></div>}
