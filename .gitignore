@@ -10,5 +10,6 @@ mcp/dist
 executor/dist
 public/brand/
 .watcher-state.json
+.stellar-watcher-state.json
 sdk/dist
 .env

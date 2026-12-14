@@ -14,15 +14,21 @@ export const STELLAR = {
   enabled: process.env.NEXT_PUBLIC_STELLAR_ENABLED !== "false",
   network: "testnet" as const,
   networkPassphrase: "Test SDF Network ; September 2015",
+  // `||`, not `??`: .env.example ships these keys blank, and a blank value
+  // must fall back to the default rather than become an empty URL/id.
   rpc:
-    process.env.NEXT_PUBLIC_STELLAR_RPC ??
+    process.env.NEXT_PUBLIC_STELLAR_RPC ||
     "https://soroban-testnet.stellar.org",
   horizon:
-    process.env.NEXT_PUBLIC_STELLAR_HORIZON ??
+    process.env.NEXT_PUBLIC_STELLAR_HORIZON ||
     "https://horizon-testnet.stellar.org",
-  /** bridle_policy deployment (Stellar Hacks testnet, 14 Dec 2026). */
+  /**
+   * bridle_policy deployment. This fallback is the FIRST deployment
+   * (pooled escrow, no `deposit`), which is superseded: replace it with the
+   * redeployed per-mandate-escrow contract id (or set the env var).
+   */
   policyContract:
-    process.env.NEXT_PUBLIC_STELLAR_POLICY_CONTRACT ??
+    process.env.NEXT_PUBLIC_STELLAR_POLICY_CONTRACT ||
     "CDEG2CHCISCL4VL3DO4ANBV6PWOTN3WNGA3EVYWBKXBYPPJZKUCHJELN",
   /** Native XLM SAC on testnet. */
   nativeAsset:

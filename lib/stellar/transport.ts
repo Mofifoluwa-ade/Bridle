@@ -77,7 +77,9 @@ export function encodeInvocationArgs(inv: StellarInvocation): StellarArg[] {
     case "revoke":
     case "get_mandate":
     case "remaining":
+    case "escrow":
       return [u64("mandate_id", need("mandate_id"))];
+    case "deposit":
     case "withdraw_unspent":
       return [u64("mandate_id", need("mandate_id")), i128("amount", need("amount"))];
   }

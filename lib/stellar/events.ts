@@ -1,9 +1,9 @@
 /**
  * Executor/watcher polling for `bridle_policy` contract events.
  *
- * Polls Soroban RPC `getEvents` for the policy contract, decodes the four
+ * Polls Soroban RPC `getEvents` for the policy contract, decodes the six
  * contract events (mandate_created, payment_made, payment_approved,
- * mandate_revoked), dedupes by event id, advances a cursor, and shapes
+ * mandate_revoked, deposited, withdrawn), dedupes by event id, advances a cursor, and shapes
  * alerts like the existing watcher (`lib/alerts/notifier.ts` WatcherAlert)
  * so the same Telegram/Discord/webhook dispatcher can deliver them.
  *
@@ -19,6 +19,8 @@ export type StellarEventKind =
   | "payment_made"
   | "payment_approved"
   | "mandate_revoked"
+  | "deposited"
+  | "withdrawn"
   | "unknown";
 
 export interface StellarPolicyEvent {
@@ -62,6 +64,10 @@ const KINDS: Record<string, StellarEventKind> = {
   PaymentApproved: "payment_approved",
   mandate_revoked: "mandate_revoked",
   MandateRevoked: "mandate_revoked",
+  deposited: "deposited",
+  Deposited: "deposited",
+  withdrawn: "withdrawn",
+  Withdrawn: "withdrawn",
 };
 
 function toDataRecord(v: unknown): Record<string, string> {
@@ -175,6 +181,22 @@ export function stellarEventAlert(
         title: `Stellar payment approved (mandate #${ev.mandateId})`,
         summary: `The owner pre-approved one ${formatStroops(ev.data.amount)} XLM payment above the review threshold on mandate #${ev.mandateId}.`,
         details: { Amount: `${formatStroops(ev.data.amount)} XLM`, Ledger: ev.ledger, Tx: ev.txHash },
+        actions: [{ label: "View transaction", url: opts.explorerTx(ev.txHash) }],
+      };
+    case "deposited":
+      return {
+        ...base,
+        title: `Stellar escrow funded (mandate #${ev.mandateId})`,
+        summary: `The owner deposited ${formatStroops(ev.data.amount)} XLM into mandate #${ev.mandateId}'s escrow (now ${formatStroops(ev.data.escrow)} XLM).`,
+        details: { Amount: `${formatStroops(ev.data.amount)} XLM`, Escrow: `${formatStroops(ev.data.escrow)} XLM`, Ledger: ev.ledger, Tx: ev.txHash },
+        actions: [{ label: "View transaction", url: opts.explorerTx(ev.txHash) }],
+      };
+    case "withdrawn":
+      return {
+        ...base,
+        title: `Stellar escrow withdrawn (mandate #${ev.mandateId})`,
+        summary: `The owner withdrew ${formatStroops(ev.data.amount)} XLM from mandate #${ev.mandateId}'s escrow (${formatStroops(ev.data.escrow)} XLM left).`,
+        details: { Amount: `${formatStroops(ev.data.amount)} XLM`, Escrow: `${formatStroops(ev.data.escrow)} XLM`, Ledger: ev.ledger, Tx: ev.txHash },
         actions: [{ label: "View transaction", url: opts.explorerTx(ev.txHash) }],
       };
     case "mandate_revoked":
