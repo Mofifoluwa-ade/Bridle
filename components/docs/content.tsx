@@ -921,12 +921,14 @@ function StatusPage() {
                     <li>Claim links held by the Bridle contract, expiring after 2 days with refund to the sender.</li>
                     <li>Payment-request links and one-click Pay for native NEAR.</li>
                     <li>bridle-mcp on npm: read-only without a key, proposals with a restricted one.</li>
+                    <li>A Stellar testnet rail: the bridle_policy Soroban contract with per-rule escrow, signed with any Stellar wallet. See <a href="#stellar" className="underline text-accent dark:text-[#46D9A4]">Stellar rail</a>.</li>
                   </ul>
                 </div>
                 <div className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-3">
                   <p className="font-mono text-[10px] uppercase tracking-wider text-mute dark:text-dark-mute font-semibold">Not yet, or not claimed</p>
                   <ul className="space-y-2.5 text-xs text-mute dark:text-dark-mute leading-relaxed">
                     <li>Solana signing. It is planned, not built.</li>
+                    <li>Sending, payment requests, claim links and MCP on Stellar. Those are NEAR-chain only today.</li>
                     <li>Mainnet. Everything runs on testnets with test assets.</li>
                     <li>An independent audit. The self-audit is done and published; no audit firm has reviewed the contract. See audit progress below.</li>
                     <li>Arbitrary contract calls. Every payment is a plain transfer.</li>
@@ -1105,6 +1107,135 @@ function FaqPage() {
   );
 }
 
+const STELLAR_METHODS: { name: string; who: string; what: string }[] = [
+  { name: "create_mandate", who: "Owner", what: "Agent, asset, payees, per-payment cap, total cap, expiry and review threshold. Returns the rule id. Holds no funds yet." },
+  { name: "deposit", who: "Owner", what: "Moves the asset from the owner into this rule's own escrow. The only way to fund a rule." },
+  { name: "propose_payment", who: "Agent", what: "Pays an allowed payee out of this rule's escrow if every check passes. Over the review threshold it needs approval first." },
+  { name: "approve_payment", who: "Owner", what: "One-time approval for a payment over the review threshold. Refused on a revoked rule." },
+  { name: "revoke", who: "Owner", what: "Stops the rule at once. No more payments, deposits or approvals." },
+  { name: "withdraw_unspent", who: "Owner", what: "Takes back what is left in this rule's escrow, also after revoke or expiry." },
+  { name: "get_mandate / escrow", who: "Anyone", what: "Read-only views of a rule and its escrow balance." },
+];
+
+const STELLAR_ERRORS: [number, string, string][] = [
+  [1, "MandateNotFound", "No rule with that id."],
+  [2, "InvalidCap", "A cap is zero or negative, the per-payment cap is above the total cap, or the review threshold is negative."],
+  [3, "InvalidExpiry", "The expiry is not in the future."],
+  [4, "NoPayees", "A rule needs at least one allowed payee."],
+  [5, "TooManyPayees", "More than 20 payees in one rule."],
+  [6, "Revoked", "The rule was revoked."],
+  [7, "Expired", "The rule has expired."],
+  [8, "InvalidAmount", "The amount is zero or negative."],
+  [9, "OverPerTxCap", "Above the per-payment cap."],
+  [10, "OverTotalCap", "Would take total spend above the total cap."],
+  [11, "PayeeNotAllowed", "The payee is not on the rule's list."],
+  [12, "NeedsReview", "Over the review threshold and not approved by the owner yet."],
+  [13, "NotOwner", "Only the rule's owner can do this."],
+  [14, "InsufficientEscrow", "This rule's escrow does not cover the amount. Deposit more."],
+];
+
+function StellarPage() {
+  return (
+    <div className="space-y-12 sm:space-y-16">
+      <section id="stellar" className="scroll-mt-24 space-y-6">
+        <div className="space-y-1">
+          <p className="font-mono text-xs uppercase tracking-wider text-accent dark:text-[#46D9A4] font-semibold">
+            Stellar testnet
+          </p>
+          <h2 className="text-2xl font-semibold text-ink dark:text-white">Stellar rail</h2>
+          <p className="text-sm text-mute dark:text-dark-mute leading-relaxed max-w-2xl">
+            Switch the chain to Stellar in the app sidebar (or open{" "}
+            <Link href="/app?chain=stellar" className="underline text-accent dark:text-[#46D9A4]">/app?chain=stellar</Link>)
+            and the whole app points at the <code className="font-mono">bridle_policy</code> Soroban contract on Stellar
+            testnet. The same rule ideas apply: who the agent can pay, how much per payment and in total, until when, and
+            what needs your approval. The contract checks every payment on-chain.
+          </p>
+        </div>
+
+        <div className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-3">
+          <h3 className="text-sm font-semibold text-ink dark:text-white">Quickstart</h3>
+          <ol className="space-y-2 text-xs text-mute dark:text-dark-mute leading-relaxed list-decimal pl-4">
+            <li>Connect a Stellar wallet (Varial, formerly Freighter, xBull, Lobstr, Albedo, Rabet, Hana and more are listed when you tap Connect wallet), switch it to testnet and fund the account with Friendbot test XLM.</li>
+            <li>
+              Open <Link href="/app/mandates/new?chain=stellar" className="underline text-accent dark:text-[#46D9A4]">Create new rule</Link>{" "}
+              on the Stellar chain: the agent&apos;s Stellar address, payees, per-payment cap, total cap, expiry and review
+              threshold. Tap Create rule and sign in your wallet.
+            </li>
+            <li>From Manage on the same page, deposit test XLM into the rule&apos;s escrow.</li>
+            <li>
+              Your agent pays from the rule, inside its limits. Follow every payment on{" "}
+              <Link href="/app/watch?chain=stellar" className="underline text-accent dark:text-[#46D9A4]">Watch</Link>.
+            </li>
+          </ol>
+        </div>
+
+        <div id="stellar-escrow" className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-3">
+          <h3 className="text-sm font-semibold text-ink dark:text-white">Per-rule escrow</h3>
+          <p className="text-xs text-mute dark:text-dark-mute leading-relaxed">
+            Each rule has its own escrow balance. Only <code className="font-mono">deposit</code> adds to it, only that
+            rule&apos;s agent can pay out of it, and only its owner can withdraw what is left. A payment inside every cap still
+            fails with <code className="font-mono">InsufficientEscrow</code> if the rule is not funded. Never send tokens to
+            the contract address directly: they are not credited to any rule and stay stuck.
+          </p>
+        </div>
+
+        <div id="stellar-methods" className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-3">
+          <h3 className="text-sm font-semibold text-ink dark:text-white">Contract methods</h3>
+          <ul className="divide-y divide-line dark:divide-dark-border">
+            {STELLAR_METHODS.map((m) => (
+              <li key={m.name} className="grid gap-1 py-2.5 text-xs sm:grid-cols-[180px_70px_1fr] sm:gap-3">
+                <code className="font-mono text-ink dark:text-white">{m.name}</code>
+                <span className="font-mono text-[10px] uppercase tracking-wider text-accent dark:text-[#46D9A4]">{m.who}</span>
+                <span className="text-mute dark:text-dark-mute leading-relaxed">{m.what}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div id="stellar-errors" className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-3">
+          <h3 className="text-sm font-semibold text-ink dark:text-white">Error codes</h3>
+          <ul className="divide-y divide-line dark:divide-dark-border">
+            {STELLAR_ERRORS.map(([code, name, what]) => (
+              <li key={code} className="grid gap-1 py-2 text-xs sm:grid-cols-[40px_170px_1fr] sm:gap-3">
+                <span className="font-mono text-mute dark:text-dark-mute">#{code}</span>
+                <code className="font-mono text-ink dark:text-white">{name}</code>
+                <span className="text-mute dark:text-dark-mute">{what}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div id="stellar-watcher" className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-3">
+          <h3 className="text-sm font-semibold text-ink dark:text-white">Telegram alerts</h3>
+          <p className="text-xs text-mute dark:text-dark-mute leading-relaxed">
+            In <Link href="/app/settings?chain=stellar#notifications" className="underline text-accent dark:text-[#46D9A4]">Settings</Link>,
+            tap Connect Telegram while on the Stellar chain. Your Stellar wallet signs a short message to prove the account is yours
+            (no funds move), then the Bridle bot messages you each time an agent pays from one of your Stellar rules. A
+            payment that breaks a rule never goes through, so there is nothing to approve after the fact. Alerts work the
+            same way for NEAR accounts and EVM wallets on the NEAR chain.
+          </p>
+        </div>
+
+        <div id="stellar-limits" className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-3">
+          <h3 className="text-sm font-semibold text-ink dark:text-white">Limits</h3>
+          <ul className="space-y-2 text-xs text-mute dark:text-dark-mute leading-relaxed list-disc pl-4">
+            <li>Testnet only, with test XLM. Not audited.</li>
+            <li>One asset per rule. Caps are in that asset&apos;s units.</li>
+            <li>The payment is a plain Stellar Asset Contract transfer, not a live x402 facilitator integration.</li>
+            <li>Any wallet in the Connect wallet list can sign rules. Linking Telegram also needs a wallet that can sign messages: Albedo cannot, so use another wallet, such as Varial (Freighter) or xBull, for that step.</li>
+            <li>The contract has no by-owner index: the app finds your rules by scanning, and you can track one by id.</li>
+            <li>Sending, payment requests, claim links, agent testing and agent connections (MCP) are on the NEAR chain only.</li>
+            <li>
+              The first Stellar contract pooled escrow and is unsafe. While the app still uses it, every Stellar page
+              warns you not to deposit.
+            </li>
+          </ul>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 const DOC_CONTENT: Record<string, () => ReactNode> = {
   "overview": OverviewPage,
   "quickstart": QuickstartPage,
@@ -1114,6 +1245,7 @@ const DOC_CONTENT: Record<string, () => ReactNode> = {
   "spending-rules": SpendingRulesPage,
   "review-delay": ReviewDelayPage,
   "contract-overview": ContractOverviewPage,
+  "stellar": StellarPage,
   "status": StatusPage,
   "error-codes": ErrorCodesPage,
   "faq": FaqPage,

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { ProposalActions } from "@/components/app/ProposalActions";
 import { Addr, Btn, Card, Empty, Label, Notice, PageHeader, Skeleton, StatusPill } from "@/components/app/ui";
 import { useWallet } from "@/components/app/WalletProvider";
+import { RailView } from "@/components/app/ChainRail";
+import { StellarWatch } from "@/components/app/stellar/StellarViews";
 import { useNow, usePoll } from "@/hooks/usePoll";
 import { CONFIG } from "@/lib/config";
 import { countdown, nsToMs, amountOf } from "@/lib/format";
@@ -12,6 +14,10 @@ import { api } from "@/lib/near";
 import type { Chain, Mandate, Proposal } from "@/lib/types";
 
 export default function Watch() {
+  return <RailView near={<NearWatch />} stellar={<StellarWatch />} />;
+}
+
+function NearWatch() {
   return (
     <>
       <PageHeader

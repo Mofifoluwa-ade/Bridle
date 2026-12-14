@@ -17,7 +17,7 @@ import {
   type TxState,
 } from "../lib/stellar/transport.ts";
 import { argToScVal } from "../lib/stellar/sdk.ts";
-import { createFreighterWallet } from "../lib/stellar/wallet.ts";
+import { createKitWallet, toBase64Signature, type KitApi } from "../lib/stellar/wallet.ts";
 import {
   parseDecodedEvent,
   stellarEventAlert,
@@ -195,77 +195,153 @@ const mockSigner = { sign: async (xdr: string) => `signed:${xdr}` };
   assert.equal(end.hash, "abc123");
 }
 
-// --- Freighter wallet states (mock extension API) ---
-function mockFreighter(over: Record<string, unknown> = {}) {
-  return async () =>
-    ({
-      isConnected: async () => ({ isConnected: true }),
-      isAllowed: async () => ({ isAllowed: false }),
-      getAddress: async () => ({ address: OWNER }),
-      requestAccess: async () => ({ address: OWNER }),
-      getNetworkDetails: async () => ({
-        network: "TESTNET",
-        networkUrl: "https://horizon-testnet.stellar.org",
-        networkPassphrase: STELLAR.networkPassphrase,
-      }),
-      signTransaction: async () => ({ signedTxXdr: "signed-xdr", signerAddress: OWNER }),
-      ...over,
-    }) as never;
+// --- Stellar Wallets Kit states (mock kit) ---
+const PUBLIC_PASSPHRASE = "Public Global Stellar Network ; September 2015";
+function mockKit(over: Partial<Record<keyof KitApi, unknown>> = {}, picked: string | null = null) {
+  let selected = picked;
+  let address: string | null = picked ? OWNER : null;
+  const inits: unknown[] = [];
+  const kit = {
+    init: (p: unknown) => void inits.push(p),
+    get selectedModule() {
+      if (!selected) throw { code: -3, message: "Please set the wallet first" };
+      return { productName: selected };
+    },
+    getAddress: async () => {
+      if (!address) throw { code: -1, message: "No wallet has been connected." };
+      return { address };
+    },
+    getNetwork: async () => ({ network: "TESTNET", networkPassphrase: STELLAR.networkPassphrase }),
+    authModal: async () => {
+      selected = "xBull";
+      address = OWNER;
+      return { address: OWNER };
+    },
+    disconnect: async () => {
+      selected = null;
+      address = null;
+    },
+    signTransaction: async () => ({ signedTxXdr: "signed-xdr", signerAddress: OWNER }),
+    signMessage: async () => ({ signedMessage: "c2ln", signerAddress: OWNER }),
+    ...over,
+  };
+  return { inits, load: async () => ({ kit: kit as unknown as KitApi, modules: () => ["m1", "m2"] }) };
 }
-// node has no window: detection must be honest, not crash
+// node has no window: detection must be honest, not crash or load the kit
 {
-  const w = createFreighterWallet(STELLAR.networkPassphrase, mockFreighter());
-  assert.deepEqual(await w.detect(), { status: "not-installed" });
+  const m = mockKit();
+  const w = createKitWallet(STELLAR.networkPassphrase, m.load);
+  assert.deepEqual(await w.detect(), { status: "not-connected" });
+  assert.equal(m.inits.length, 0);
 }
-// with a window stub, the mock extension drives each state
 (globalThis as Record<string, unknown>).window = {};
 {
-  const notInstalled = createFreighterWallet(
-    STELLAR.networkPassphrase,
-    mockFreighter({ isConnected: async () => ({ isConnected: false }) }),
-  );
-  assert.deepEqual(await notInstalled.detect(), { status: "not-installed" });
-  assert.deepEqual(await notInstalled.connect(), { status: "not-installed" });
-
-  const notConnected = createFreighterWallet(STELLAR.networkPassphrase, mockFreighter());
-  assert.deepEqual(await notConnected.detect(), { status: "not-connected" });
-  const connected = await notConnected.connect();
-  assert.equal(connected.status, "connected");
+  // no wallet picked yet: not connected; the kit is set up once, on testnet, listing every wallet
+  const m = mockKit();
+  const w = createKitWallet(STELLAR.networkPassphrase, m.load);
+  assert.deepEqual(await w.detect(), { status: "not-connected" });
+  const connected = await w.connect();
+  assert.deepEqual(connected, {
+    status: "connected",
+    address: OWNER,
+    networkPassphrase: STELLAR.networkPassphrase,
+    walletName: "xBull",
+  });
+  assert.equal(m.inits.length, 1);
+  const init = m.inits[0] as { network: string; authModal: { hideUnsupportedWallets: boolean } };
+  assert.equal(init.network, STELLAR.networkPassphrase);
+  assert.equal(init.authModal.hideUnsupportedWallets, false);
   assert.equal(
-    await notConnected.sign("xdr", { networkPassphrase: STELLAR.networkPassphrase, address: OWNER }),
+    await w.sign("xdr", { networkPassphrase: STELLAR.networkPassphrase, address: OWNER }),
     "signed-xdr",
   );
-
-  const wrongNet = createFreighterWallet(
-    STELLAR.networkPassphrase,
-    mockFreighter({
-      getNetworkDetails: async () => ({
-        network: "PUBLIC",
-        networkUrl: "https://horizon.stellar.org",
-        networkPassphrase: "Public Global Stellar Network ; September 2015",
-      }),
-    }),
-  );
-  assert.equal((await wrongNet.connect()).status, "wrong-network");
+  assert.equal(await w.signMessage("hi", OWNER), "c2ln");
+  // disconnect forgets the wallet
+  assert.deepEqual(await w.disconnect(), { status: "not-connected" });
+  assert.deepEqual(await w.detect(), { status: "not-connected" });
   await assert.rejects(
-    wrongNet.sign("xdr", { networkPassphrase: STELLAR.networkPassphrase, address: OWNER }),
+    w.sign("xdr", { networkPassphrase: PUBLIC_PASSPHRASE, address: OWNER }),
+    /testnet only/,
+  );
+}
+{
+  // a returning owner is restored without a prompt
+  const w = createKitWallet(STELLAR.networkPassphrase, mockKit({}, "Freighter").load);
+  const s = await w.detect();
+  assert.equal(s.status, "connected");
+  assert.equal(s.status === "connected" && s.walletName, "Freighter");
+}
+{
+  // closing the picker is not an error
+  const w = createKitWallet(
+    STELLAR.networkPassphrase,
+    mockKit({ authModal: async () => { throw { code: -1, message: "The user closed the modal." }; } }).load,
+  );
+  assert.deepEqual(await w.connect(), { status: "not-connected" });
+}
+{
+  // wallet on mainnet: wrong-network, and signing is refused before the wallet is asked
+  let asked = false;
+  const w = createKitWallet(
+    STELLAR.networkPassphrase,
+    mockKit({
+      getNetwork: async () => ({ network: "PUBLIC", networkPassphrase: PUBLIC_PASSPHRASE }),
+      signTransaction: async () => {
+        asked = true;
+        return { signedTxXdr: "x" };
+      },
+    }).load,
+  );
+  assert.equal((await w.connect()).status, "wrong-network");
+  await assert.rejects(
+    w.sign("xdr", { networkPassphrase: STELLAR.networkPassphrase, address: OWNER }),
     /not on Stellar testnet/,
   );
-
-  const rejected = createFreighterWallet(
+  assert.equal(asked, false);
+}
+{
+  // a wallet that cannot report its network is trusted to sign for the testnet passphrase we send
+  const w = createKitWallet(
     STELLAR.networkPassphrase,
-    mockFreighter({
-      signTransaction: async () => ({
-        signedTxXdr: "",
-        signerAddress: "",
-        error: { message: "User declined access" },
-      }),
-    }),
+    mockKit({ getNetwork: async () => { throw { code: -3, message: 'xBull does not support the "getNetwork" function' }; } }).load,
   );
+  assert.equal((await w.connect()).status, "connected");
+  assert.equal(await w.sign("xdr", { networkPassphrase: STELLAR.networkPassphrase, address: OWNER }), "signed-xdr");
+}
+{
+  // rejection, wrong signer and message-signing gaps surface as plain errors
+  const rejected = createKitWallet(
+    STELLAR.networkPassphrase,
+    mockKit({ signTransaction: async () => { throw { code: -4, message: "User declined access" }; } }).load,
+  );
+  await rejected.connect();
   await assert.rejects(
     rejected.sign("xdr", { networkPassphrase: STELLAR.networkPassphrase, address: OWNER }),
     /User declined/,
   );
+  const wrongSigner = createKitWallet(
+    STELLAR.networkPassphrase,
+    mockKit({ signTransaction: async () => ({ signedTxXdr: "x", signerAddress: AGENT }) }).load,
+  );
+  await wrongSigner.connect();
+  await assert.rejects(
+    wrongSigner.sign("xdr", { networkPassphrase: STELLAR.networkPassphrase, address: OWNER }),
+    /Nothing was submitted/,
+  );
+  const noMessages = createKitWallet(
+    STELLAR.networkPassphrase,
+    mockKit({ signMessage: async () => { throw { code: -3, message: 'Albedo does not support the "signMessage" function' }; } }).load,
+  );
+  await noMessages.connect();
+  await assert.rejects(noMessages.signMessage("hi", OWNER), /cannot sign messages/);
+}
+// hex signatures (Bitget) are converted to base64; base64 passes through
+{
+  const bytes = Array.from({ length: 64 }, (_, i) => i);
+  const hex = bytes.map((b) => b.toString(16).padStart(2, "0")).join("");
+  const b64 = btoa(String.fromCharCode(...bytes));
+  assert.equal(toBase64Signature(hex), b64);
+  assert.equal(toBase64Signature(b64), b64);
 }
 delete (globalThis as Record<string, unknown>).window;
 
@@ -374,7 +450,7 @@ assert.equal(
   assert.equal(dep.mandateId, 2);
   const a = stellarEventAlert(dep, { appUrl: "https://usebridle.xyz", explorerTx: STELLAR.explorerTx, nowMs: 0 });
   assert.ok(a);
-  assert.match(a.title, /escrow funded \(mandate #2\)/);
+  assert.match(a.title, /escrow funded \(rule #2\)/);
   assert.match(a.summary, /deposited 250 XLM/);
   const wd = parseDecodedEvent(
     { id: "w1", ledger: 11, txHash: "hw" },

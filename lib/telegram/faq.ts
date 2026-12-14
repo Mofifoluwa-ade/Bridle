@@ -66,7 +66,7 @@ export const FAQ: FaqEntry[] = [
     id: "telegram-alerts",
     phrases: ["telegram alert", "connect telegram", "alerts", "notify", "notification", "decision message"],
     answer:
-      "For decision alerts: open Bridle, go to Settings, and tap Connect Telegram. Linking and alerts happen in a private chat with me, never in the group.\n\nhttps://usebridle.xyz",
+      "For alerts: open Bridle, go to Settings, and tap Connect Telegram. It works with a NEAR wallet, an EVM wallet or any Stellar wallet: your wallet signs a short message, no funds move. Linking and alerts happen in a private chat with me, never in the group.\n\nhttps://usebridle.xyz",
   },
   {
     id: "chains",

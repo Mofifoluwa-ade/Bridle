@@ -3,7 +3,7 @@
  *
  * Pure and dependency-free so it can be unit-tested with a mock RPC and a
  * mock wallet. The real Soroban RPC implementation (stellar-sdk, loaded
- * lazily) lives in `./sdk.ts`; the Freighter signer lives in `./wallet.ts`.
+ * lazily) lives in `./sdk.ts`; the wallet signer (Stellar Wallets Kit) lives in `./wallet.ts`.
  *
  * Honesty rules enforced here: unsigned (building/simulating/simulated),
  * awaiting-signature, submitted (hash known, not final), confirmed (RPC

@@ -62,6 +62,8 @@ type WalletCtx = {
   signMessage: (message: string, recipient: string, nonce: Uint8Array) => Promise<string>;
   /** Like signMessage, but also returns the public key, so a server can check the signature. */
   signMessageFull: (message: string, recipient: string, nonce: Uint8Array) => Promise<{ signature: string; publicKey: string; accountId: string }>;
+  /** Ask the connected EVM wallet to sign a plain message (personal_sign). Returns the hex signature. Moves no funds. */
+  signEvmMessage: (message: string) => Promise<string>;
   /** A plain NEAR transfer from the connected wallet. */
   transfer: (to: string, yocto: string) => Promise<string | null>;
   /** Several calls to the Bridle contract in ONE transaction: one approval, and all of them succeed or none do. */
@@ -329,7 +331,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const call = useCallback(
     async ({ method, args, deposit = "0", gas = "100000000000000", to }: CallArgs) => {
       if (walletKind === "evm" && evmAddress) {
-        if (!CONFIG.contractId) throw new Error("NEXT_PUBLIC_BRIDLE_CONTRACT is not set.");
+        if (!CONFIG.contractId) throw new Error("Bridle is not connected to its contract on this version yet.");
         if (to && to !== CONFIG.contractId) {
           throw new Error("EVM background mode only relays calls to the Bridle contract.");
         }
@@ -392,7 +394,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
       if (!nearAccountId) throw new Error("Connect your wallet before submitting this transaction.");
       const receiverId = to ?? CONFIG.contractId;
-      if (!receiverId) throw new Error("NEXT_PUBLIC_BRIDLE_CONTRACT is not set.");
+      if (!receiverId) throw new Error("Bridle is not connected to its contract on this version yet.");
       try {
         const wallet = await connector.current.wallet();
         const out = await wallet.signAndSendTransaction({
@@ -440,6 +442,20 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     [accountId, ready],
   );
 
+  const signEvmMessage = useCallback(
+    async (message: string) => {
+      if (!evmAddress) throw new Error("Connect your EVM wallet first.");
+      const provider = activeEvmProvider.current ?? (typeof window !== "undefined" ? window.ethereum : undefined);
+      if (!provider) throw new Error("EVM wallet provider is not available. Reconnect your wallet.");
+      try {
+        return String(await provider.request({ method: "personal_sign", params: [message, evmAddress] }));
+      } catch (error) {
+        throw new Error(explainError(error));
+      }
+    },
+    [evmAddress],
+  );
+
   const transfer = useCallback(
     async (to: string, yocto: string) => {
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
@@ -459,7 +475,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     async (calls: CallArgs[]) => {
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
       if (!nearAccountId) throw new Error("Connect a NEAR wallet before submitting a batch transaction.");
-      if (!CONFIG.contractId) throw new Error("NEXT_PUBLIC_BRIDLE_CONTRACT is not set.");
+      if (!CONFIG.contractId) throw new Error("Bridle is not connected to its contract on this version yet.");
       try {
         const wallet = await connector.current.wallet();
         const out = await wallet.signAndSendTransaction({
@@ -493,6 +509,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       call,
       signMessage,
       signMessageFull,
+      signEvmMessage,
       transfer,
       callBatch,
     }),
@@ -512,6 +529,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       call,
       signMessage,
       signMessageFull,
+      signEvmMessage,
       transfer,
       callBatch,
     ],

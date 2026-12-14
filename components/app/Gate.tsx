@@ -29,7 +29,7 @@ export function NeedsContract({ children }: { children: ReactNode }) {
   if (CONFIG.contractId) return <>{children}</>;
   return (
     <Card>
-      <Empty title="Contract not configured">Contract address not set. Configure your contract address to load live data.</Empty>
+      <Empty title="Live data not available">This version of Bridle is not connected to its contract yet.</Empty>
     </Card>
   );
 }
