@@ -127,7 +127,7 @@ function StellarNewMandate() {
       </div>
       <PageHeader
         title="New spending rule"
-        lead="Give your agent a limit on Stellar, enforced by the bridle_policy Soroban contract in native XLM."
+        lead="Give your agent a limit on Stellar, enforced on-chain and paid in XLM."
         action={
           <span className="inline-flex items-center gap-2 self-start rounded-full border border-accent/25 bg-accent-tint px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-accent dark:bg-accent-tint/15 dark:text-[#46D9A4] sm:self-end">
             <span className="h-1.5 w-1.5 rounded-full bg-accent dark:bg-[#46D9A4]" />
@@ -173,8 +173,8 @@ function NearNewMandate() {
       />
 
       {!CONFIG.contractId && (
-        <Notice tone="warn" title="Preview only · contract not configured">
-          You can configure and test a draft below. On-chain creation is unavailable until NEXT_PUBLIC_BRIDLE_CONTRACT is configured.
+        <Notice tone="warn" title="Preview only">
+          You can set up and test a draft below. Creating rules on-chain is not available on this version of Bridle yet.
         </Notice>
       )}
       <Suspense fallback={null}>
@@ -655,7 +655,7 @@ function Form() {
                 </div>
                 {STELLAR.enabled && (
                   <p className="mt-2 text-xs text-mute dark:text-dark-mute">
-                    Need a Stellar rule? It lives in a separate Soroban contract:{" "}
+                    Need a Stellar rule? Switch chain:{" "}
                     <button
                       type="button"
                       onClick={() => setRail("stellar")}
@@ -909,7 +909,7 @@ function Form() {
             <Btn variant="accent" busy={busy} onClick={submit} disabled={!ok}>Save and activate rule</Btn>
           ) : (
             <Btn variant="accent" onClick={() => { if (!CONFIG.contractId) return; signIn(); }} disabled={!CONFIG.contractId || !ready || connecting || !ok}>
-              {!CONFIG.contractId ? "Contract not configured" : !ready ? "Loading wallet…" : connecting ? "Opening wallet…" : "Connect wallet to create rule"}
+              {!CONFIG.contractId ? "Not available yet" : !ready ? "Loading wallet…" : connecting ? "Opening wallet…" : "Connect wallet to create rule"}
             </Btn>
           )}
         </div>
@@ -992,7 +992,7 @@ function Form() {
                 }}
                 disabled={!CONFIG.contractId || !ready || !ok}
               >
-                {!CONFIG.contractId ? "Contract not configured" : !ready ? "Loading wallet…" : "Connect wallet to create rule"}
+                {!CONFIG.contractId ? "Not available yet" : !ready ? "Loading wallet…" : "Connect wallet to create rule"}
               </Btn>
             )}
             {touched && !ok && <p className="text-xs text-dim text-center">Please fix the highlighted fields first.</p>}

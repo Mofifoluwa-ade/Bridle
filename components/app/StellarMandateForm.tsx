@@ -2,8 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { Btn, Card, Field, Label, Notice, Pill, monoInputCls } from "@/components/app/ui";
+import { stellarErrorText } from "@/lib/stellar/errorText";
 import { ChainLogo } from "@/components/ChainLogo";
 import { STELLAR } from "@/lib/stellar/config";
+import { formatStroops } from "@/lib/stellar/events";
 import {
   approvePaymentInvocation,
   createMandateInvocation,
@@ -43,21 +45,31 @@ const short = (s: string) => (s.length > 14 ? `${s.slice(0, 8)}…${s.slice(-6)}
  * against the same rules the contract enforces, previews the exact
  * invocation, and — when Freighter is installed and on testnet — builds,
  * simulates, signs and submits it via Soroban RPC, reporting each phase
- * honestly (unsigned/simulated/submitted/confirmed/failed). Without a
- * wallet it stays preview-only with the CLI runbook in docs/stellar.md.
+ * honestly (unsigned/simulated/submitted/confirmed/failed). Copy is for
+ * owners, not developers: no method names, RPC or CLI on screen.
  * Nothing here fakes a success.
  */
 
 const PHASE_LABEL: Record<TxState["phase"], string> = {
   idle: "Not started",
-  building: "Building transaction (unsigned)…",
-  simulating: "Simulating on testnet RPC (unsigned)…",
-  simulated: "Simulation passed — still unsigned",
-  "awaiting-signature": "Waiting for wallet signature…",
-  submitting: "Submitting signed transaction…",
-  submitted: "Submitted — waiting for final status (not confirmed yet)",
-  confirmed: "Confirmed on Stellar testnet",
-  failed: "Failed — nothing was confirmed",
+  building: "preparing…",
+  simulating: "checking it with Stellar…",
+  simulated: "check passed, not signed yet",
+  "awaiting-signature": "waiting for you to sign in Freighter…",
+  submitting: "sending…",
+  submitted: "sent, waiting for Stellar to confirm",
+  confirmed: "done, confirmed on Stellar testnet",
+  failed: "did not go through, nothing changed",
+};
+
+/** What each step is called on screen. */
+const ACTION_LABEL: Record<string, string> = {
+  create_mandate: "Create rule",
+  deposit: "Deposit",
+  withdraw_unspent: "Withdraw",
+  propose_payment: "Test payment",
+  approve_payment: "Approval",
+  revoke: "Revoke",
 };
 export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId?: string } = {}) {
   const [owner, setOwner] = useState("");
@@ -69,7 +81,6 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
   const [days, setDays] = useState("30");
   const [testAmount, setTestAmount] = useState("5");
   const [escrowAmount, setEscrowAmount] = useState("100");
-  const [copied, setCopied] = useState(false);
   const [mandateId, setMandateId] = useState(initialMandateId);
   // One Freighter connection for the whole app (header, dashboard, this form).
   const { stellarWallet: wallet, stellarWalletState: walletState, connectStellarWallet } = useRail();
@@ -169,56 +180,27 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
           <div className="min-w-0">
             <p className="text-[17px] font-semibold text-ink dark:text-white">Stellar testnet</p>
             <p className="text-sm text-mute dark:text-dark-mute">
-              Mandate enforced by the <span className="font-mono">bridle_policy</span> Soroban
-              contract, in native XLM. Separate from the NEAR policy core.
+              Your agent&apos;s limits are enforced on-chain on Stellar, paid in XLM.
             </p>
           </div>
           <span className="ml-auto flex gap-2">
             <Pill tone="warn">Testnet only</Pill>
-            <Pill>{STELLAR.enabled ? "Rail visible" : "Rail hidden by flag"}</Pill>
           </span>
         </div>
-        <dl className="grid gap-2 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-mute dark:text-dark-mute">Policy contract</dt>
-            <dd className="font-mono text-[13px] text-ink dark:text-white" title={STELLAR.policyContract}>
-              {short(STELLAR.policyContract)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-mute dark:text-dark-mute">Asset</dt>
-            <dd className="font-mono text-[13px] text-ink dark:text-white" title={STELLAR.nativeAsset}>
-              XLM SAC · {short(STELLAR.nativeAsset)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-mute dark:text-dark-mute">RPC</dt>
-            <dd className="font-mono text-[13px] text-ink dark:text-white">{STELLAR.rpc}</dd>
-          </div>
-          <div>
-            <dt className="text-mute dark:text-dark-mute">Signing in app</dt>
-            <dd className="text-ink dark:text-white">
-              Freighter on testnet, when installed — otherwise preview + CLI
-            </dd>
-          </div>
-        </dl>
-        <Notice tone="warn" title="Testnet only, no fake activation">
-          This validates your mandate against the contract rules and builds the exact
-          invocation. With Freighter connected on testnet it simulates, asks the wallet
-          to sign, submits, and only reports confirmed when the RPC does. Without a
-          wallet it is preview-only. The contract owner deploys and signs.
+        <Notice tone="warn" title="Test tokens only">
+          You sign each step in Freighter. A step only shows as done once Stellar testnet confirms it.
         </Notice>
       </Card>
 
       <Card className="space-y-5 p-5 sm:p-7">
-        <Label>Stellar mandate</Label>
-        <Field label="Owner Stellar account" help="Signs create_mandate, approve_payment and revoke.">
+        <Label>Spending rule</Label>
+        <Field label="Your Stellar account (owner)" help="You sign to create, fund, approve and revoke this rule.">
           <input className={monoInputCls} value={owner} onChange={(e) => setOwner(e.target.value.trim())} placeholder="G…" spellCheck={false} autoCapitalize="none" />
         </Field>
-        <Field label="Agent Stellar account" help="Can only propose payments inside these rules.">
+        <Field label="Agent Stellar account" help="The account your agent pays from. It can only pay inside these limits.">
           <input className={monoInputCls} value={agent} onChange={(e) => setAgent(e.target.value.trim())} placeholder="G…" spellCheck={false} autoCapitalize="none" />
         </Field>
-        <Field label="Approved payee" help="The only destination the agent may pay under this mandate.">
+        <Field label="Approved payee" help="The only account the agent may pay under this rule.">
           <input className={monoInputCls} value={payee} onChange={(e) => setPayee(e.target.value.trim())} placeholder="G…" spellCheck={false} autoCapitalize="none" />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -228,7 +210,7 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
           <Field label="Total cap (XLM)">
             <input className={monoInputCls} inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} />
           </Field>
-          <Field label="Review threshold (XLM)" help="Above this, owner one-time approval is required. Blank = off.">
+          <Field label="Review threshold (XLM)" help="Payments above this need your one-time approval. Leave blank to turn it off.">
             <input className={monoInputCls} inputMode="decimal" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
           </Field>
           <Field label="Expires in (days)">
@@ -240,19 +222,19 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
         ))}
         {validation && !validation.ok && (
           <p className="text-sm text-bad" role="status">
-            Contract would reject this mandate: {validation.error}
+            {stellarErrorText(validation.error)}
           </p>
         )}
         {ready && (
           <p className="text-sm text-accent dark:text-[#46D9A4]" role="status">
-            Mandate passes the contract checks. Invocation preview below.
+            This rule passes every check.
           </p>
         )}
       </Card>
 
       <Card className="space-y-4 p-5 sm:p-7">
-        <Label>Test a payment against this mandate</Label>
-        <Field label="Test amount (XLM)" help="Evaluated locally with the contract check order: revoked, expired, amount, per-tx cap, total cap, payee, review, escrow. Assumes the escrow amount below is deposited.">
+        <Label>Try a payment against this rule</Label>
+        <Field label="Test amount (XLM)" help="Checked here, the same way Stellar would, as if the escrow amount below were deposited. Nothing is sent.">
           <input className={monoInputCls} inputMode="decimal" value={testAmount} onChange={(e) => setTestAmount(e.target.value)} />
         </Field>
         {test && (
@@ -262,23 +244,23 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
               : test.error === "NeedsReview"
                 ? "Needs owner approval first (above review threshold)."
                 : test.error === "InsufficientEscrow"
-                  ? "Blocked: this mandate's escrow does not cover it. Deposit more first."
-                  : `Blocked on-chain: ${test.error}`}
+                  ? "Blocked: this rule's escrow does not cover it. Deposit more first."
+                  : `Blocked. ${stellarErrorText(test.error)}`}
           </p>
         )}
       </Card>
 
 
       <Card className="space-y-4 p-5 sm:p-7">
-        <Label>Wallet &amp; submission</Label>
+        <Label>Create on Stellar</Label>
         {walletState.status === "unknown" && (
           <p className="text-sm text-mute dark:text-dark-mute" role="status">Checking for Freighter…</p>
         )}
         {walletState.status === "not-installed" && (
           <Notice tone="warn" title="Freighter not detected">
-            No Stellar wallet was detected in this browser, so nothing can be signed here.
-            Install Freighter, switch it to Testnet, and reload — or use the invocation
-            preview below with the CLI runbook in <span className="font-mono">docs/stellar.md</span>.
+            No Stellar wallet was found in this browser. Install{" "}
+            <a className="underline" href="https://www.freighter.app/" target="_blank" rel="noreferrer">Freighter</a>,
+            switch it to Testnet, and reload this page.
           </Notice>
         )}
         {walletState.status === "not-connected" && (
@@ -291,9 +273,8 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
         )}
         {walletState.status === "wrong-network" && (
           <Notice tone="bad" title="Wallet is not on Stellar testnet">
-            Connected as <span className="font-mono">{short(walletState.address)}</span>, but the
-            wallet network passphrase is not testnet. Switch Freighter to Testnet — signing is
-            refused until then.
+            Connected as <span className="font-mono">{short(walletState.address)}</span>, but
+            Freighter is on another network. Switch it to Testnet to sign.
           </Notice>
         )}
         {walletState.status === "error" && (
@@ -305,8 +286,8 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
         {walletState.status === "connected" && (
           <p className="text-sm text-ink dark:text-white" role="status">
             Connected <span className="font-mono">{short(walletState.address)}</span> on Stellar
-            testnet. The connected account must be the owner to create/approve/revoke, and the
-            agent to propose a payment.
+            testnet. Sign with the owner account to create, fund, approve or revoke, and with the
+            agent account to send a test payment.
           </p>
         )}
         <div className="flex flex-wrap gap-3">
@@ -315,23 +296,23 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
             busy={busy && tx.method === "create_mandate"}
             onClick={() => invocation && void runInvocation(invocation, owner.trim(), "owner")}
           >
-            Sign &amp; submit create_mandate
+            Create rule
           </Btn>
           {!connectedAddress && (
             <p className="self-center text-sm text-mute dark:text-dark-mute">
-              Connect Freighter to enable signing; preview/CLI below always works.
+              Connect Freighter to create this rule.
             </p>
           )}
         </div>
         {tx.phase !== "idle" && (
           <div className="space-y-1 text-sm" role="status">
             <p className={tx.phase === "failed" ? "font-medium text-bad" : "font-medium text-ink dark:text-white"}>
-              {tx.method ? <span className="font-mono">{tx.method}</span> : null} {PHASE_LABEL[tx.phase]}
-              {tx.phase === "failed" && tx.failedAt ? ` (stopped at: ${tx.failedAt})` : ""}
+              {tx.method ? `${ACTION_LABEL[tx.method] ?? "Transaction"}: ` : ""}
+              {PHASE_LABEL[tx.phase]}
             </p>
             {tx.hash && (
               <p className="text-mute dark:text-dark-mute">
-                Tx{" "}
+                Transaction{" "}
                 <a className="font-mono underline" href={STELLAR.explorerTx(tx.hash)} target="_blank" rel="noreferrer">
                   {short(tx.hash)}
                 </a>
@@ -339,12 +320,11 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
             )}
             {tx.phase === "confirmed" && tx.returnValue && (
               <p className="text-mute dark:text-dark-mute">
-                Contract returned: <span className="font-mono">{tx.returnValue}</span>
                 {tx.method === "create_mandate"
-                  ? " (your mandate id — deposit into its escrow below before the agent can pay)"
+                  ? `Rule #${tx.returnValue} created. Deposit into its escrow below before the agent can pay.`
                   : tx.method === "deposit" || tx.method === "withdraw_unspent"
-                    ? " (escrow left, in stroops)"
-                    : ""}
+                    ? `Escrow now: ${formatStroops(tx.returnValue)} XLM.`
+                    : null}
               </p>
             )}
             {tx.error && <p className="text-bad">{tx.error}</p>}
@@ -354,11 +334,11 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
 
       <Card className="space-y-4 p-5 sm:p-7">
         <span id="manage" className="block scroll-mt-24" aria-hidden />
-        <Label>Existing mandate actions</Label>
-        <Field label="Mandate id" help="From create_mandate's return value. Propose signs as the agent; deposit, withdraw, approve and revoke sign as the owner. Payment amount/payee come from the form above (test amount).">
+        <Label>Manage a rule</Label>
+        <Field label="Rule number" help="Shown when the rule was created, and on its card. Deposit, withdraw, approve and revoke are signed by the owner; a test payment is signed by the agent, using the test amount and payee above.">
           <input className={monoInputCls} inputMode="numeric" value={mandateId} onChange={(e) => setMandateId(e.target.value.trim())} placeholder="0" />
         </Field>
-        <Field label="Escrow amount (XLM)" help="A new mandate starts with an empty escrow: the agent can pay nothing until the owner deposits. Escrow belongs to this mandate only and can be withdrawn by its owner at any time.">
+        <Field label="Escrow amount (XLM)" help="A new rule starts with an empty escrow: the agent can pay nothing until you deposit. The escrow belongs to this rule only, and you can withdraw what is left at any time.">
           <input className={monoInputCls} inputMode="decimal" value={escrowAmount} onChange={(e) => setEscrowAmount(e.target.value)} />
         </Field>
         <div className="flex flex-wrap gap-3">
@@ -373,7 +353,7 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
               )
             }
           >
-            Deposit into escrow (owner)
+            Deposit into escrow
           </Btn>
           <Btn
             size="sm"
@@ -387,7 +367,7 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
               )
             }
           >
-            Withdraw from escrow (owner)
+            Withdraw from escrow
           </Btn>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -403,7 +383,7 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
               )
             }
           >
-            Propose payment (agent)
+            Send test payment (agent)
           </Btn>
           <Btn
             size="sm"
@@ -417,7 +397,7 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
               )
             }
           >
-            Approve payment (owner)
+            Approve this payment
           </Btn>
           <Btn
             size="sm"
@@ -427,38 +407,11 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
               void runInvocation(revokeInvocation(STELLAR.policyContract, Number(mandateId)), owner.trim(), "owner")
             }
           >
-            Revoke mandate (owner)
+            Revoke rule
           </Btn>
         </div>
       </Card>
 
-      <Card className="space-y-3 p-5 sm:p-7">
-        <div className="flex items-center justify-between gap-3">
-          <Label>create_mandate invocation preview</Label>
-          <Btn
-            size="sm"
-            variant="outline"
-            disabled={!invocation}
-            onClick={() => {
-              if (!invocation) return;
-              void navigator.clipboard?.writeText(JSON.stringify(invocation, null, 2));
-              setCopied(true);
-            }}
-          >
-            {copied ? "Copied" : "Copy JSON"}
-          </Btn>
-        </div>
-        <pre className="overflow-x-auto rounded-xl border border-line bg-paper p-4 font-mono text-[12.5px] leading-relaxed text-ink dark:border-dark-border dark:bg-dark-bg dark:text-white">
-          {invocation
-            ? JSON.stringify(invocation, null, 2)
-            : "Fill owner, agent and payee with valid Stellar accounts and valid caps to preview the exact invocation."}
-        </pre>
-        <p className="text-sm text-mute dark:text-dark-mute">
-          Signer: owner. Submit with Freighter above, or copy this JSON and use the CLI
-          runbook in <span className="font-mono">docs/stellar.md</span>. Plain SAC transfer
-          through the policy contract — not a live x402 facilitator.
-        </p>
-      </Card>
     </div>
   );
 }

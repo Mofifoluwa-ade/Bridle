@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Card, Empty, Label, LinkBtn, Notice, PageHeader, Skeleton, Stat } from "@/components/app/ui";
 import { SetupStep } from "@/components/app/SetupStep";
+import { TelegramPrompt } from "@/components/app/TelegramPrompt";
 import { useRail } from "@/components/app/ChainRail";
 import { useNow } from "@/hooks/usePoll";
 import { mandateStatus, roleOf, type StellarMandateView } from "@/lib/stellar/read";
@@ -27,8 +28,8 @@ function WalletLine({ address }: { address: string | null }) {
         <Label>Stellar wallet</Label>
         <p className="mt-1 text-[14px] text-mute dark:text-dark-mute">
           {address
-            ? "Connected on testnet. Mandates you own or act as agent for are found automatically."
-            : "Connect Freighter on testnet to find your mandates and sign. Reading works without a wallet."}
+            ? "Connected on testnet. Rules you own or act as agent for are found automatically."
+            : "Connect Freighter on testnet to find your rules and sign. You can look around without a wallet."}
         </p>
       </div>
       <StellarWalletButton />
@@ -58,14 +59,14 @@ function MandateList({ limit }: { limit?: number }) {
       {rows.length === 0 && !error ? (
         <Card>
           <Empty
-            title="No Stellar mandates yet"
+            title="No Stellar rules yet"
             action={
               <LinkBtn href="/app/mandates/new" variant="primary">
                 Create a Stellar rule
               </LinkBtn>
             }
           >
-            Create one, connect the owner or agent wallet, or track an existing mandate by its id.
+            Create one, connect the owner or agent wallet, or track an existing rule by its number.
           </Empty>
         </Card>
       ) : (
@@ -89,7 +90,7 @@ function Activity({ limit, mandateIds }: { limit?: number; mandateIds?: number[]
         <Skeleton className="h-24" />
       ) : rows.length === 0 ? (
         <p className="py-6 text-center text-[14px] text-mute dark:text-dark-mute">
-          No contract activity in the last 3 days{mandateIds ? " for your mandates" : ""}.
+          No contract activity in the last 3 days{mandateIds ? " for your rules" : ""}.
         </p>
       ) : (
         <ul className="divide-y divide-line dark:divide-dark-border">
@@ -180,7 +181,7 @@ export function StellarDashboard() {
     <>
       <PageHeader
         title="Stellar dashboard"
-        lead="Your agents' spending rules on Stellar testnet, enforced by the bridle_policy Soroban contract."
+        lead="Your agents' spending rules on Stellar testnet, enforced on-chain."
         action={
           <LinkBtn id="tour-new-mandate-btn" href="/app/mandates/new" variant="primary">
             Create a rule
@@ -189,11 +190,12 @@ export function StellarDashboard() {
       />
       <div className="space-y-6">
         <FirstRun rows={rows} address={address} />
+        <TelegramPrompt hasRule={Boolean(address) && rows.some((m) => roleOf(m, address) === "owner")} />
         <WalletLine address={address} />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Mandates" value={rows.length} sub="tracked or yours" />
+          <Stat label="Rules" value={rows.length} sub="tracked or yours" />
           <Stat label="Active" value={active} sub="funded and in date" />
-          <Stat label="In escrow" value={formatShort(escrow)} sub="XLM, across mandates" />
+          <Stat label="In escrow" value={formatShort(escrow)} sub="XLM, across rules" />
           <Stat label="Spent" value={formatShort(spent)} sub="XLM, by agents" />
         </div>
         <section className="space-y-3">
@@ -226,7 +228,7 @@ export function StellarRules() {
     <>
       <PageHeader
         title="Spending rules"
-        lead="Stellar mandates: per-payment and total caps, approved payees, expiry and review, enforced on-chain."
+        lead="Your Stellar rules: per-payment and total caps, approved payees, expiry and review, enforced on-chain."
         action={
           <LinkBtn href="/app/mandates/new" variant="primary">
             Create new rule
@@ -236,7 +238,7 @@ export function StellarRules() {
       <div className="space-y-5">
         <Card className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
           <p className="text-[14px] text-mute dark:text-dark-mute">
-            Have a mandate id from someone else or another browser? Track it here.
+            Have a rule number from someone else or another browser? Track it here.
           </p>
           <TrackMandate />
         </Card>
@@ -254,12 +256,12 @@ export function StellarWatch() {
     <>
       <PageHeader
         title="Stellar activity"
-        lead="Every mandate created, funded, paid, approved, withdrawn or revoked on the policy contract, live from Stellar testnet."
+        lead="Every Stellar rule created, funded, paid, approved, withdrawn or revoked, live from Stellar testnet."
       />
       <div className="space-y-6">
         {mine.length > 0 && (
           <section className="space-y-3">
-            <Label>Your mandates</Label>
+            <Label>Your rules</Label>
             <Activity mandateIds={mine} />
           </section>
         )}

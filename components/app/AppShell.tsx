@@ -822,7 +822,7 @@ function SetupNotice() {
       <div className="flex items-center gap-2 min-w-0">
         <span className="font-semibold flex-none">Notice:</span>
         <span className="truncate">
-          Contract address not set in configuration. Running in testnet mode.
+          Live data is not available on this version of Bridle yet.
         </span>
       </div>
       <button

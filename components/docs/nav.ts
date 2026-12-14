@@ -66,7 +66,7 @@ export const DOC_GROUPS: DocGroup[] = [
           { id: "stellar-escrow", label: "Per-rule escrow" },
           { id: "stellar-methods", label: "Contract methods" },
           { id: "stellar-errors", label: "Error codes" },
-          { id: "stellar-watcher", label: "Alerts" },
+          { id: "stellar-watcher", label: "Telegram alerts" },
           { id: "stellar-limits", label: "Limits" },
         ],
       },

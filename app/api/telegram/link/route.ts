@@ -11,10 +11,10 @@ export async function POST(req: Request) {
   if (!telegramConfigured()) return NextResponse.json({ error: "Telegram alerts are not switched on yet." }, { status: 503 });
   if (tooMany(clientIp(req))) return NextResponse.json({ error: "Too many tries. Wait a minute." }, { status: 429 });
   const body = await req.json().catch(() => null);
-  const bad = await checkProof("link", body ?? {});
-  if (bad) return NextResponse.json({ error: bad }, { status: 400 });
+  const proof = await checkProof("link", body ?? {});
+  if ("error" in proof) return NextResponse.json({ error: proof.error }, { status: 400 });
   try {
-    const code = await createCode(body.account);
+    const code = await createCode(proof.key);
     return NextResponse.json({ url: `https://t.me/${BOT}?start=${code}` });
   } catch {
     return NextResponse.json({ error: "Could not save that. Try again." }, { status: 502 });

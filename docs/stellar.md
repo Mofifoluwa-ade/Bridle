@@ -74,8 +74,9 @@ owners' funds; it is superseded and must not be used.
     this browser (the contract has no by-owner index).
   - `/app/stellar` now just switches to Stellar and opens the rule form.
   - The rest of the app follows the chain too:
-    - `/app/settings`: Stellar testnet banner; Stellar alerts (the watcher,
-      since in-app Telegram linking is NEAR-signed); connection (policy
+    - `/app/settings`: Stellar testnet banner; Telegram alerts linked with
+      Freighter (SEP-53 signed message; the bot then messages the owner on
+      each payment from their Stellar rules); connection (policy
       contract, Soroban RPC, Freighter account, explorer links); status
       (RPC reachable, latest ledger, escrow model, rules tracked here).
     - Getting-started guide and spotlight tour: Stellar steps (connect
@@ -87,6 +88,8 @@ owners' funds; it is superseded and must not be used.
       Status page lists the Stellar rail.
     - Every Stellar page warns while the configured contract is still the
       superseded first deployment (`usingSupersededContract()`).
+  - User-facing pages carry no developer instructions (env vars, CLI,
+    scripts); those belong in the MCP / SDK docs and this file.
   - Any new page or copy must handle both chains: add it to
     `lib/rail.ts` if it has a Stellar version, or it gets the
     "switch to NEAR" notice.

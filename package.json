@@ -12,7 +12,7 @@
     "test:evm": "node --experimental-strip-types scripts/evmAuth.test.mts && node --experimental-strip-types scripts/relayGuard.test.mts",
     "test:sentence": "node --experimental-strip-types scripts/sentence.test.mts",
     "test:prompt": "node --experimental-strip-types scripts/prompt-agent.test.mts",
-    "test:telegram": "node --experimental-strip-types scripts/telegram.test.mts && node --experimental-strip-types scripts/bot.test.mts && node --experimental-strip-types scripts/group-bot.test.mts && node --experimental-strip-types scripts/alert-build.test.mts",
+    "test:telegram": "node --experimental-strip-types scripts/telegram.test.mts && node --experimental-strip-types scripts/bot.test.mts && node --experimental-strip-types scripts/group-bot.test.mts && node --experimental-strip-types scripts/alert-build.test.mts && node --experimental-strip-types scripts/telegram-chains.test.mts",
     "test:jobs": "node --experimental-strip-types scripts/jobs.test.mts",
     "test:derive": "node --experimental-strip-types scripts/derive.test.mts",
     "test:notifier": "node --experimental-strip-types scripts/notifier.test.mts",

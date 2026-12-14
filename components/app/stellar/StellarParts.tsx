@@ -88,7 +88,7 @@ export function StellarMandateCard({
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[15px] font-semibold text-ink dark:text-white">Mandate #{m.id}</span>
+          <span className="font-mono text-[15px] font-semibold text-ink dark:text-white">Rule #{m.id}</span>
           {role && <Pill>{role === "owner" ? "You own it" : "You are the agent"}</Pill>}
         </div>
         <Pill tone={STATUS_TONE[status]}>{status}</Pill>
@@ -158,13 +158,13 @@ export function TrackMandate() {
       <input
         className={`${monoInputCls} max-w-[160px]`}
         inputMode="numeric"
-        placeholder="Mandate id"
-        aria-label="Mandate id to track"
+        placeholder="Rule number"
+        aria-label="Rule number to track"
         value={value}
         onChange={(e) => setValue(e.target.value)}
       />
       <Btn size="sm" variant="outline" type="submit" disabled={!valid}>
-        Track mandate
+        Track rule
       </Btn>
     </form>
   );
@@ -199,12 +199,12 @@ export function StellarEventRow({ ev }: { ev: StellarPolicyEvent }) {
 export function StellarScopeNote() {
   return (
     <Notice tone="warn" title="Stellar testnet · test tokens only">
-      Mandates here live in the <span className="font-mono">bridle_policy</span> Soroban contract{" "}
+      Rules here are enforced on-chain by Bridle&apos;s Stellar contract{" "}
       <span className="font-mono" title={STELLAR.policyContract}>
         {shortAddr(STELLAR.policyContract, 6, 6)}
       </span>
-      , paid in native XLM. Each mandate has its own escrow: the agent can only spend what its owner deposited
-      into that mandate.
+      , paid in XLM. Each rule has its own escrow: the agent can only spend what its owner deposited
+      into that rule.
     </Notice>
   );
 }
@@ -217,10 +217,9 @@ export function SupersededContractNotice() {
   if (!usingSupersededContract()) return null;
   return (
     <div className="mb-6">
-      <Notice tone="bad" title="Old, unsafe Stellar contract configured">
-        This app points at the first <span className="font-mono">bridle_policy</span> deployment, which pooled every
-        rule&apos;s escrow so any caller could pay it out. Do not deposit into it. Deploy the current contract and set{" "}
-        <span className="font-mono">NEXT_PUBLIC_STELLAR_POLICY_CONTRACT</span> to its id.
+      <Notice tone="bad" title="Don't deposit on Stellar yet">
+        Bridle on Stellar is still on an outdated contract that does not keep each rule&apos;s escrow separate. Do not
+        deposit XLM into a Stellar rule until it is updated. Everything else works for looking around.
       </Notice>
     </div>
   );

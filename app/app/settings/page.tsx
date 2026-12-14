@@ -67,7 +67,7 @@ export default function Settings() {
 
       <div className="grid gap-6 md:grid-cols-2">
         {/* Notifications */}
-        {ready && (stellar ? <StellarNotifications /> : <NearNotifications />)}
+        {ready && <TelegramCard stellar={stellar} />}
 
         {/* Appearance Setting Card */}
         <Card className="p-7 sm:p-8">
@@ -201,9 +201,10 @@ function TestnetBanner({ stellar }: { stellar: boolean }) {
   );
 }
 
-function NearNotifications() {
-  const { accountId } = useWallet();
+/** Telegram alerts, on whichever chain the app is on, for the wallet connected there. */
+function TelegramCard({ stellar }: { stellar: boolean }) {
   const tg = useTelegram();
+  const accountId = tg.who?.id ?? null;
   return (
         <div id="notifications" className="md:col-span-2 scroll-mt-24">
         <Card className="p-7 sm:p-8">
@@ -212,9 +213,15 @@ function NearNotifications() {
             <div className="max-w-xl">
               <p className="text-[15px] font-semibold text-ink dark:text-white">Telegram alerts</p>
               <p className="mt-1 text-[14.5px] leading-relaxed text-mute dark:text-dark-mute">
-                Get a message when your agent has a payment that needs your decision, with Approve and Block buttons that open it in Bridle. You still approve in your wallet.
+                {stellar
+                  ? "Get a message each time your agent pays from one of your Stellar spending rules, with a link to the payment."
+                  : "Get a message when your agent has a payment that needs your decision, with Approve and Block buttons that open it in Bridle. You still approve in your wallet."}
               </p>
-              {!accountId && <p className="mt-2 text-[13px] text-mute dark:text-dark-mute">Connect your wallet to set this up.</p>}
+              {!accountId && (
+                <p className="mt-2 text-[13px] text-mute dark:text-dark-mute">
+                  {stellar ? "Connect Freighter to set this up." : "Connect your wallet to set this up."}
+                </p>
+              )}
               {tg.available === false && accountId && <p className="mt-2 text-[13px] text-mute dark:text-dark-mute">Telegram alerts are not switched on for this deployment yet.</p>}
               {tg.waiting && <p className="mt-2 text-[13px] text-mute dark:text-dark-mute" role="status">Waiting for you to press Start in Telegram…</p>}
               {tg.error && <p className="mt-2 text-[13px] text-bad" role="alert">{tg.error}</p>}
@@ -273,7 +280,7 @@ function NearConnection() {
                 CONFIG.contractId ? (
                   <NearAccountLink id={CONFIG.contractId} />
                 ) : (
-                  <span className="text-bad font-semibold">not configured</span>
+                  <span className="text-bad font-semibold">not connected</span>
                 )
               }
             />
@@ -293,7 +300,7 @@ function NearConnection() {
             />
           </dl>
           <p className="mt-6 text-[12.5px] text-mute dark:text-dark-mute leading-relaxed">
-            These endpoints are loaded from <code className="font-mono text-ink dark:text-white">.env.local</code>. View smart contracts and source references in the <a href="/docs" className="text-accent dark:text-[#46D9A4] hover:underline">Documentation</a>.
+            How rules, payments and reviews work is in the <a href="/docs" className="text-accent dark:text-[#46D9A4] hover:underline">Documentation</a>.
           </p>
         </Card>
 
@@ -302,8 +309,8 @@ function NearConnection() {
           <Label>System Status</Label>
           <div className="mt-5">
             {!CONFIG.contractId ? (
-              <Notice tone="warn" title="Contract address not configured">
-                Deploy the Bridle contract to NEAR Testnet and set <code className="font-mono text-[13px]">NEXT_PUBLIC_BRIDLE_CONTRACT</code> in your configuration to view live state.
+              <Notice tone="warn" title="Live status is not available">
+                This version of Bridle is not connected to its NEAR contract yet, so live status can&apos;t be shown.
               </Notice>
             ) : health.loading ? (
               <Skeleton className="h-28" />
@@ -343,40 +350,6 @@ function NearConnection() {
           </div>
         </Card>
     </>
-  );
-}
-
-/** Alerts on Stellar come from the Stellar watcher, not the NEAR-signed Telegram link. */
-function StellarNotifications() {
-  return (
-    <div id="notifications" className="md:col-span-2 scroll-mt-24">
-      <Card className="p-7 sm:p-8">
-        <Label>Notifications</Label>
-        <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="max-w-xl">
-            <p className="text-[15px] font-semibold text-ink dark:text-white">Stellar alerts</p>
-            <p className="mt-1 text-[14.5px] leading-relaxed text-mute dark:text-dark-mute">
-              The Stellar watcher reads the bridle_policy contract and sends an alert for every new rule, payment,
-              approval, deposit, withdrawal and revoke, through Telegram, Discord or a webhook. It only reads; it never
-              signs.
-            </p>
-            <p className="mt-2 text-[13px] leading-relaxed text-mute dark:text-dark-mute">
-              Run <code className="font-mono text-ink dark:text-white">npm run watcher:stellar</code> with{" "}
-              <code className="font-mono text-ink dark:text-white">TELEGRAM_BOT_TOKEN</code> and{" "}
-              <code className="font-mono text-ink dark:text-white">TELEGRAM_CHAT_ID</code> (or{" "}
-              <code className="font-mono text-ink dark:text-white">DISCORD_WEBHOOK_URL</code> /{" "}
-              <code className="font-mono text-ink dark:text-white">ALERT_WEBHOOK_URL</code>) set. Telegram linking in
-              the app is signed by a NEAR wallet, so it is on the NEAR chain only.
-            </p>
-          </div>
-          <div className="flex-none">
-            <LinkBtn href="/app/watch" variant="outline" size="sm">
-              Open Watch
-            </LinkBtn>
-          </div>
-        </div>
-      </Card>
-    </div>
   );
 }
 
@@ -420,14 +393,12 @@ function StellarConnection() {
             k="Policy contract"
             v={<StellarLink href={STELLAR.explorerContract(STELLAR.policyContract)}>{STELLAR.policyContract}</StellarLink>}
           />
-          <Item k="Soroban RPC" v={<span className="break-all font-mono text-[13px]">{STELLAR.rpc}</span>} />
+          <Item k="RPC" v={<span className="break-all font-mono text-[13px]">{STELLAR.rpc}</span>} />
           <Item k="Wallet" v={<span className="font-mono text-[13px]">Freighter</span>} />
           <Item k="Connected account" v={wallet} />
         </dl>
         <p className="mt-6 text-[12.5px] text-mute dark:text-dark-mute leading-relaxed">
-          Set <code className="font-mono text-ink dark:text-white">NEXT_PUBLIC_STELLAR_POLICY_CONTRACT</code> and{" "}
-          <code className="font-mono text-ink dark:text-white">NEXT_PUBLIC_STELLAR_RPC</code> in{" "}
-          <code className="font-mono text-ink dark:text-white">.env.local</code>. Methods, escrow and limits are in the{" "}
+          How Stellar rules, escrow and limits work is in the{" "}
           <a href="/docs#stellar" className="text-accent dark:text-[#46D9A4] hover:underline">
             Stellar docs
           </a>
@@ -441,7 +412,7 @@ function StellarConnection() {
           {health.loading && health.data === null ? (
             <Skeleton className="h-28" />
           ) : health.error ? (
-            <Notice tone="bad" title="Cannot reach Soroban RPC">
+            <Notice tone="bad" title="Cannot reach Stellar testnet">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>{health.error}</span>
                 <Btn size="sm" variant="outline" onClick={health.refresh}>Try again</Btn>

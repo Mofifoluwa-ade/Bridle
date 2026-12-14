@@ -162,48 +162,48 @@ export function stellarEventAlert(
     case "mandate_created":
       return {
         ...base,
-        title: `Stellar mandate #${ev.mandateId} created`,
-        summary: `A Stellar testnet mandate was created with a per-payment cap of ${formatStroops(ev.data.per_tx_cap)} XLM.`,
+        title: `Stellar rule #${ev.mandateId} created`,
+        summary: `A Stellar testnet rule was created with a per-payment cap of ${formatStroops(ev.data.per_tx_cap)} XLM.`,
         details: { "Per-payment cap": `${formatStroops(ev.data.per_tx_cap)} XLM`, Ledger: ev.ledger, Tx: ev.txHash },
         actions: [{ label: "View transaction", url: opts.explorerTx(ev.txHash) }],
       };
     case "payment_made":
       return {
         ...base,
-        title: `Stellar payment sent (mandate #${ev.mandateId})`,
-        summary: `The agent paid ${formatStroops(ev.data.amount)} XLM to ${ev.data.payee ?? "an approved payee"} inside mandate #${ev.mandateId}.`,
+        title: `Stellar payment sent (rule #${ev.mandateId})`,
+        summary: `The agent paid ${formatStroops(ev.data.amount)} XLM to ${ev.data.payee ?? "an approved payee"} inside rule #${ev.mandateId}.`,
         details: { Amount: `${formatStroops(ev.data.amount)} XLM`, Payee: ev.data.payee ?? "unknown", Ledger: ev.ledger, Tx: ev.txHash },
         actions: [{ label: "View transaction", url: opts.explorerTx(ev.txHash) }],
       };
     case "payment_approved":
       return {
         ...base,
-        title: `Stellar payment approved (mandate #${ev.mandateId})`,
-        summary: `The owner pre-approved one ${formatStroops(ev.data.amount)} XLM payment above the review threshold on mandate #${ev.mandateId}.`,
+        title: `Stellar payment approved (rule #${ev.mandateId})`,
+        summary: `The owner pre-approved one ${formatStroops(ev.data.amount)} XLM payment above the review threshold on rule #${ev.mandateId}.`,
         details: { Amount: `${formatStroops(ev.data.amount)} XLM`, Ledger: ev.ledger, Tx: ev.txHash },
         actions: [{ label: "View transaction", url: opts.explorerTx(ev.txHash) }],
       };
     case "deposited":
       return {
         ...base,
-        title: `Stellar escrow funded (mandate #${ev.mandateId})`,
-        summary: `The owner deposited ${formatStroops(ev.data.amount)} XLM into mandate #${ev.mandateId}'s escrow (now ${formatStroops(ev.data.escrow)} XLM).`,
+        title: `Stellar escrow funded (rule #${ev.mandateId})`,
+        summary: `The owner deposited ${formatStroops(ev.data.amount)} XLM into rule #${ev.mandateId}'s escrow (now ${formatStroops(ev.data.escrow)} XLM).`,
         details: { Amount: `${formatStroops(ev.data.amount)} XLM`, Escrow: `${formatStroops(ev.data.escrow)} XLM`, Ledger: ev.ledger, Tx: ev.txHash },
         actions: [{ label: "View transaction", url: opts.explorerTx(ev.txHash) }],
       };
     case "withdrawn":
       return {
         ...base,
-        title: `Stellar escrow withdrawn (mandate #${ev.mandateId})`,
-        summary: `The owner withdrew ${formatStroops(ev.data.amount)} XLM from mandate #${ev.mandateId}'s escrow (${formatStroops(ev.data.escrow)} XLM left).`,
+        title: `Stellar escrow withdrawn (rule #${ev.mandateId})`,
+        summary: `The owner withdrew ${formatStroops(ev.data.amount)} XLM from rule #${ev.mandateId}'s escrow (${formatStroops(ev.data.escrow)} XLM left).`,
         details: { Amount: `${formatStroops(ev.data.amount)} XLM`, Escrow: `${formatStroops(ev.data.escrow)} XLM`, Ledger: ev.ledger, Tx: ev.txHash },
         actions: [{ label: "View transaction", url: opts.explorerTx(ev.txHash) }],
       };
     case "mandate_revoked":
       return {
         ...base,
-        title: `Stellar mandate #${ev.mandateId} revoked`,
-        summary: `Mandate #${ev.mandateId} was revoked. Further agent payments under it will revert.`,
+        title: `Stellar rule #${ev.mandateId} revoked`,
+        summary: `Rule #${ev.mandateId} was revoked. The agent can no longer pay from it.`,
         details: { Ledger: ev.ledger, Tx: ev.txHash },
         actions: [{ label: "View transaction", url: opts.explorerTx(ev.txHash) }],
       };

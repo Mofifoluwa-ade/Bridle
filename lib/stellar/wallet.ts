@@ -25,6 +25,8 @@ export interface StellarWallet extends StellarSigner {
   detect(): Promise<WalletState>;
   /** Prompt for access; resolves to the resulting state, never fakes one. */
   connect(): Promise<WalletState>;
+  /** Sign a plain-text message (SEP-53). Returns the base64 signature. Moves no funds. */
+  signMessage(message: string, address: string): Promise<string>;
 }
 
 type Freighter = typeof import("@stellar/freighter-api");
@@ -86,6 +88,22 @@ export function createFreighterWallet(
       } catch (e) {
         return { status: "error", error: errText(e) };
       }
+    },
+
+    async signMessage(message, address) {
+      if (!inBrowser()) throw new Error("Freighter is only available in the browser.");
+      const f = await load();
+      const res = await f.signMessage(message, { networkPassphrase: expectedPassphrase, address });
+      if (res.error || !res.signedMessage) {
+        throw new Error(errText(res.error ?? "Freighter did not sign (rejected in wallet?)"));
+      }
+      if (res.signerAddress && res.signerAddress !== address) {
+        throw new Error(`Freighter signed with ${res.signerAddress}, not ${address}.`);
+      }
+      // Freighter v4+ returns base64; older versions returned bytes.
+      return typeof res.signedMessage === "string"
+        ? res.signedMessage
+        : btoa(String.fromCharCode(...(res.signedMessage as Uint8Array)));
     },
 
     async sign(xdr, opts) {

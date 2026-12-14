@@ -237,7 +237,7 @@ function NearDashboard() {
 
       {!isContractConfigured && (
         <DataError title="Live data not connected">
-          Contract address is not configured.
+          This version of Bridle is not connected to its contract yet.
         </DataError>
       )}
 

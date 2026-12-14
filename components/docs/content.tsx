@@ -1159,11 +1159,11 @@ function StellarPage() {
             <li>
               Open <Link href="/app/mandates/new?chain=stellar" className="underline text-accent dark:text-[#46D9A4]">Create new rule</Link>{" "}
               on the Stellar chain: the agent&apos;s Stellar address, payees, per-payment cap, total cap, expiry and review
-              threshold. Sign <code className="font-mono">create_mandate</code> in Freighter.
+              threshold. Tap Create rule and sign in Freighter.
             </li>
             <li>From Manage on the same page, deposit test XLM into the rule&apos;s escrow.</li>
             <li>
-              The agent calls <code className="font-mono">propose_payment</code>. Follow every payment on{" "}
+              Your agent pays from the rule, inside its limits. Follow every payment on{" "}
               <Link href="/app/watch?chain=stellar" className="underline text-accent dark:text-[#46D9A4]">Watch</Link>.
             </li>
           </ol>
@@ -1206,12 +1206,13 @@ function StellarPage() {
         </div>
 
         <div id="stellar-watcher" className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-3">
-          <h3 className="text-sm font-semibold text-ink dark:text-white">Alerts</h3>
+          <h3 className="text-sm font-semibold text-ink dark:text-white">Telegram alerts</h3>
           <p className="text-xs text-mute dark:text-dark-mute leading-relaxed">
-            <code className="font-mono">npm run watcher:stellar</code> reads the contract&apos;s events (rule created,
-            payment made, payment approved, revoked, deposited, withdrawn) and sends them through the same Telegram,
-            Discord or webhook settings as the NEAR watcher. It never signs. In-app Telegram linking is signed by a NEAR
-            wallet, so it is on the NEAR chain only.
+            In <Link href="/app/settings?chain=stellar#notifications" className="underline text-accent dark:text-[#46D9A4]">Settings</Link>,
+            tap Connect Telegram while on the Stellar chain. Freighter signs a short message to prove the account is yours
+            (no funds move), then the Bridle bot messages you each time an agent pays from one of your Stellar rules. A
+            payment that breaks a rule never goes through, so there is nothing to approve after the fact. Alerts work the
+            same way for NEAR accounts and EVM wallets on the NEAR chain.
           </p>
         </div>
 
@@ -1221,12 +1222,12 @@ function StellarPage() {
             <li>Testnet only, with test XLM. Not audited.</li>
             <li>One asset per rule. Caps are in that asset&apos;s units.</li>
             <li>The payment is a plain Stellar Asset Contract transfer, not a live x402 facilitator integration.</li>
-            <li>Freighter is the only wallet wired in the app. Other wallets use the CLI.</li>
+            <li>Freighter is the only Stellar wallet supported in the app for now.</li>
             <li>The contract has no by-owner index: the app finds your rules by scanning, and you can track one by id.</li>
             <li>Sending, payment requests, claim links, agent testing and agent connections (MCP) are on the NEAR chain only.</li>
             <li>
-              The first Stellar deployment pooled escrow and is unsafe. The app warns in Settings while it is still the
-              configured contract.
+              The first Stellar contract pooled escrow and is unsafe. While the app still uses it, every Stellar page
+              warns you not to deposit.
             </li>
           </ul>
         </div>

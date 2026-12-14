@@ -374,7 +374,7 @@ assert.equal(
   assert.equal(dep.mandateId, 2);
   const a = stellarEventAlert(dep, { appUrl: "https://usebridle.xyz", explorerTx: STELLAR.explorerTx, nowMs: 0 });
   assert.ok(a);
-  assert.match(a.title, /escrow funded \(mandate #2\)/);
+  assert.match(a.title, /escrow funded \(rule #2\)/);
   assert.match(a.summary, /deposited 250 XLM/);
   const wd = parseDecodedEvent(
     { id: "w1", ledger: 11, txHash: "hw" },
