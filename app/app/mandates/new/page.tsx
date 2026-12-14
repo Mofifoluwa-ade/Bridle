@@ -3,6 +3,7 @@
 import { ChainSelect, ChainTag } from "@/components/app/ChainSelect";
 import { ChainLogo } from "@/components/ChainLogo";
 import { StellarMandateForm } from "@/components/app/StellarMandateForm";
+import { RailView, useRail } from "@/components/app/ChainRail";
 import { STELLAR } from "@/lib/stellar/config";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -40,7 +41,7 @@ const STEP_GUIDES = [
       title: "Enabled networks",
       description: (
         <p>
-          Select which blockchain networks (Base, Robinhood Chain, NEAR, or Stellar testnet) your agent can route payments to. Stellar is a separate Soroban rail; choosing it switches this form. Any disabled chain is automatically blocked.
+          Select which blockchain networks (Base, Robinhood Chain, and NEAR) your agent can route payments to. Any disabled chain is automatically blocked. For a Stellar rule, switch the chain to Stellar in the sidebar.
         </p>
       ),
     },
@@ -108,6 +109,46 @@ const STEP_GUIDES = [
 ];
 
 export default function NewMandate() {
+  return <RailView near={<NearNewMandate />} stellar={<StellarNewMandate />} />;
+}
+
+/** Stellar rail: the mandate lives in the bridle_policy Soroban contract. */
+function StellarNewMandate() {
+  return (
+    <>
+      <div className="mb-3">
+        <Link
+          href="/app/mandates"
+          className="inline-flex items-center gap-1.5 text-xs text-mute dark:text-dark-mute hover:text-ink dark:hover:text-white transition-colors"
+        >
+          <span>←</span>
+          <span>Back to spending rules</span>
+        </Link>
+      </div>
+      <PageHeader
+        title="New spending rule"
+        lead="Give your agent a limit on Stellar, enforced by the bridle_policy Soroban contract in native XLM."
+        action={
+          <span className="inline-flex items-center gap-2 self-start rounded-full border border-accent/25 bg-accent-tint px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-accent dark:bg-accent-tint/15 dark:text-[#46D9A4] sm:self-end">
+            <span className="h-1.5 w-1.5 rounded-full bg-accent dark:bg-[#46D9A4]" />
+            Stellar testnet · test tokens only
+          </span>
+        }
+      />
+      <Suspense fallback={null}>
+        <StellarFormWithParams />
+      </Suspense>
+    </>
+  );
+}
+
+function StellarFormWithParams() {
+  const sp = useSearchParams();
+  const id = sp.get("mandate")?.trim() ?? "";
+  return <StellarMandateForm initialMandateId={/^\d+$/.test(id) ? id : ""} />;
+}
+
+function NearNewMandate() {
   return (
     <>
       <div className="mb-3">
@@ -154,12 +195,8 @@ function Form() {
     return validNearAccount(to) && (parseNear(amt) ?? BigInt(0)) > BigInt(0) ? { to, amt } : null;
   })();
   const [step, setStep] = useState<Step>(0);
-  // Chain rail: NEAR policy core (Base/Robinhood/NEAR) or Stellar testnet.
-  // Stellar mandates live in the bridle_policy Soroban contract, not the
-  // NEAR contract, so selecting Stellar swaps the whole form.
-  const [rail, setRail] = useState<"near-core" | "stellar">(
-    sp.get("chain") === "stellar" && STELLAR.enabled ? "stellar" : "near-core",
-  );
+  // Stellar rules use the sidebar chain switcher, which swaps this whole page.
+  const { setRail } = useRail();
   const [agent, setAgent] = useState("");
   const [ownAgent, setOwnAgent] = useState<string | null>(null);
   // Use the agent made on the Connect page, unless the owner has typed their own.
@@ -387,53 +424,9 @@ function Form() {
     }
   };
 
-  const railSwitch = (
-    <Card className="space-y-3 p-4 sm:p-5">
-      <Label>Chain</Label>
-      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Chain">
-        <button
-          type="button"
-          role="radio"
-          aria-checked={rail === "near-core"}
-          onClick={() => setRail("near-core")}
-          className={`rounded-full border px-4 py-2.5 text-sm font-semibold transition-colors ${rail === "near-core" ? "border-ink bg-ink text-white dark:border-white dark:bg-white dark:text-ink" : "border-line bg-white text-mute hover:text-ink dark:border-dark-border dark:bg-dark-card dark:text-dark-mute dark:hover:text-white"}`}
-        >
-          Base · Robinhood · NEAR
-        </button>
-        {STELLAR.enabled && (
-          <button
-            type="button"
-            role="radio"
-            aria-checked={rail === "stellar"}
-            onClick={() => setRail("stellar")}
-            className={`inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold transition-colors ${rail === "stellar" ? "border-ink bg-ink text-white dark:border-white dark:bg-white dark:text-ink" : "border-line bg-white text-mute hover:text-ink dark:border-dark-border dark:bg-dark-card dark:text-dark-mute dark:hover:text-white"}`}
-          >
-            <ChainLogo chain="stellar" size={18} label={false} />
-            Stellar · testnet
-          </button>
-        )}
-      </div>
-      <p className="text-xs text-mute dark:text-dark-mute">
-        {rail === "stellar"
-          ? "Stellar mandates are enforced by the bridle_policy Soroban contract in native XLM."
-          : "NEAR policy core: choose Base, Robinhood Chain and/or NEAR below. Switch to Stellar for a Soroban mandate."}
-      </p>
-    </Card>
-  );
-
-  if (rail === "stellar" && STELLAR.enabled) {
-    return (
-      <div className="space-y-5">
-        {railSwitch}
-        <StellarMandateForm />
-      </div>
-    );
-  }
-
   return (
     <div className="grid gap-6 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-w-0 space-y-5">
-        {railSwitch}
         {!accountId && (
           <div className="rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <div>
@@ -659,20 +652,21 @@ function Form() {
                       <ChainTag chain={c} size={18} />
                     </label>
                   ))}
-                  {STELLAR.enabled && (
+                </div>
+                {STELLAR.enabled && (
+                  <p className="mt-2 text-xs text-mute dark:text-dark-mute">
+                    Need a Stellar rule? It lives in a separate Soroban contract:{" "}
                     <button
                       type="button"
                       onClick={() => setRail("stellar")}
-                      className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-4 py-2.5 text-sm font-semibold text-mute transition-colors hover:text-ink dark:border-dark-border dark:bg-dark-card dark:text-dark-mute dark:hover:text-white"
+                      className="inline-flex items-center gap-1 font-semibold text-ink underline underline-offset-4 dark:text-white"
                     >
-                      <ChainLogo chain="stellar" size={18} label={false} />
-                      Stellar · testnet
+                      <ChainLogo chain="stellar" size={12} label={false} />
+                      switch to Stellar
                     </button>
-                  )}
-                </div>
-                <p className="mt-2 text-xs text-mute dark:text-dark-mute">
-                  Stellar is a separate Soroban rail — selecting it switches this form to a Stellar mandate.
-                </p>
+                    .
+                  </p>
+                )}
                 {show("chains") && <p className="mt-2 text-sm text-bad">{v.e.chains}</p>}
               </fieldset>
             </Card>

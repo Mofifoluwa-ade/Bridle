@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Btn, Card, Field, Label, Notice, Pill, monoInputCls } from "@/components/app/ui";
 import { ChainLogo } from "@/components/ChainLogo";
 import { STELLAR } from "@/lib/stellar/config";
@@ -18,7 +18,8 @@ import {
 } from "@/lib/stellar/mandate";
 import { createSdkTransport } from "@/lib/stellar/sdk";
 import { submitInvocation, type TxState } from "@/lib/stellar/transport";
-import { createFreighterWallet, type WalletState } from "@/lib/stellar/wallet";
+import { useRail } from "@/components/app/ChainRail";
+import { saveMandateId } from "@/lib/stellar/saved";
 
 /** Stellar account ids are 56 chars, G + base32. Contract ids start with C. */
 export const isStellarAccount = (s: string) => /^G[A-Z2-7]{55}$/.test(s.trim());
@@ -58,7 +59,7 @@ const PHASE_LABEL: Record<TxState["phase"], string> = {
   confirmed: "Confirmed on Stellar testnet",
   failed: "Failed — nothing was confirmed",
 };
-export function StellarMandateForm() {
+export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId?: string } = {}) {
   const [owner, setOwner] = useState("");
   const [agent, setAgent] = useState("");
   const [payee, setPayee] = useState("");
@@ -69,32 +70,21 @@ export function StellarMandateForm() {
   const [testAmount, setTestAmount] = useState("5");
   const [escrowAmount, setEscrowAmount] = useState("100");
   const [copied, setCopied] = useState(false);
-  const [mandateId, setMandateId] = useState("");
-  const [walletState, setWalletState] = useState<WalletState>({ status: "unknown" });
+  const [mandateId, setMandateId] = useState(initialMandateId);
+  // One Freighter connection for the whole app (header, dashboard, this form).
+  const { stellarWallet: wallet, stellarWalletState: walletState, connectStellarWallet } = useRail();
   const [tx, setTx] = useState<TxState>({ phase: "idle" });
-  const wallet = useMemo(() => createFreighterWallet(STELLAR.networkPassphrase), []);
   const transport = useMemo(
     () => createSdkTransport({ rpcUrl: STELLAR.rpc, networkPassphrase: STELLAR.networkPassphrase }),
     [],
   );
-
-  useEffect(() => {
-    let live = true;
-    void wallet.detect().then((w) => {
-      if (live) setWalletState(w);
-    });
-    return () => {
-      live = false;
-    };
-  }, [wallet]);
 
   const connectedAddress =
     walletState.status === "connected" ? walletState.address : null;
   const busy = !["idle", "confirmed", "failed", "submitted"].includes(tx.phase);
 
   async function connectWallet() {
-    const w = await wallet.connect();
-    setWalletState(w);
+    const w = await connectStellarWallet();
     if (w.status === "connected" && !owner) setOwner(w.address);
   }
 
@@ -120,6 +110,8 @@ export function StellarMandateForm() {
     });
     if (end.phase === "confirmed" && inv.method === "create_mandate" && end.returnValue) {
       setMandateId(end.returnValue);
+      // Track it so the Stellar dashboard and rules list show it.
+      if (/^\d+$/.test(end.returnValue)) saveMandateId(Number(end.returnValue));
     }
   }
 
@@ -361,6 +353,7 @@ export function StellarMandateForm() {
       </Card>
 
       <Card className="space-y-4 p-5 sm:p-7">
+        <span id="manage" className="block scroll-mt-24" aria-hidden />
         <Label>Existing mandate actions</Label>
         <Field label="Mandate id" help="From create_mandate's return value. Propose signs as the agent; deposit, withdraw, approve and revoke sign as the owner. Payment amount/payee come from the form above (test amount).">
           <input className={monoInputCls} inputMode="numeric" value={mandateId} onChange={(e) => setMandateId(e.target.value.trim())} placeholder="0" />

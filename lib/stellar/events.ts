@@ -151,7 +151,7 @@ export function stellarEventAlert(
   opts: { appUrl: string; explorerTx: (hash: string) => string; nowMs: number },
 ): WatcherAlert | null {
   if (ev.kind === "unknown" || ev.mandateId === null) return null;
-  const url = `${opts.appUrl}/app/stellar`;
+  const url = `${opts.appUrl}/app/watch?chain=stellar`;
   const base = {
     kind: "stellar_event" as const,
     mandateId: ev.mandateId,

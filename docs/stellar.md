@@ -48,16 +48,31 @@ owners' funds; it is superseded and must not be used.
   (`create_mandate`, `deposit`, `propose_payment`, `approve_payment`,
   `revoke`, `withdraw_unspent`) with exact contract argument names and signer role.
 - `scripts/stellar.test.mts` — `npm run test:stellar`.
-- App UI: chain switch on `/app/mandates/new` (Base · Robinhood · NEAR
-  vs Stellar · testnet, also `?chain=stellar`), Stellar pill in Enabled
-  networks, sidebar "Stellar testnet", and `/app/stellar`.
-  `components/app/StellarMandateForm.tsx` validates owner/agent/payee and
-  caps against the contract rules, tests a payment locally, previews the
-  exact `create_mandate` invocation JSON, and — with Freighter connected
-  on testnet — signs & submits create_mandate, deposit and
-  withdraw_unspent (owner), propose_payment (agent), approve_payment and
-  revoke (owner), showing each tx phase and
-  the explorer link. Without a wallet it stays preview + CLI, and says so.
+- App UI: a chain switcher in the sidebar (NEAR | Stellar, replacing the
+  static "NEAR testnet · v0.1" line; `?chain=stellar` deep link; choice
+  saved per browser) reconfigures the whole app
+  (`components/app/ChainRail.tsx`). On Stellar the sidebar shows
+  Dashboard, Spending rules, Create new rule and Watch; the header shows
+  "Stellar testnet" and a Freighter button; NEAR-only pages (send,
+  request, agent testing, connect, proposals) show a "switch to NEAR"
+  notice.
+  - `/app`: Stellar dashboard: wallet, mandate/escrow/spent totals, mandate
+    cards, recent contract activity.
+  - `/app/mandates`: Stellar mandate cards (status, spent vs cap, escrow,
+    caps, expiry) with Manage and track-by-id.
+  - `/app/mandates/new`: `components/app/StellarMandateForm.tsx`: validates
+    owner/agent/payee and caps, tests a payment locally, previews the
+    `create_mandate` JSON and, with Freighter on testnet, signs & submits
+    create_mandate, deposit and withdraw_unspent (owner), propose_payment
+    (agent), approve_payment and revoke (owner). Without a wallet it stays
+    preview + CLI, and says so.
+  - `/app/watch`: live contract events, for your mandates and the whole
+    contract.
+  - `lib/stellar/read.ts`: read-only `get_mandate` simulations (null
+    source account, no wallet needed), mandate scan for the connected
+    wallet, recent events. `lib/stellar/saved.ts`: mandate ids tracked in
+    this browser (the contract has no by-owner index).
+  - `/app/stellar` now just switches to Stellar and opens the rule form.
 
 Stellar is deliberately not in the NEAR contract's Chain enum — its
 mandate lives in the Soroban contract. The contract re-checks every rule

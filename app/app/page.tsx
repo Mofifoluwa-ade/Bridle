@@ -4,6 +4,8 @@ import { useState, useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { Btn, LinkBtn, Notice, Skeleton, STATUS } from "@/components/app/ui";
 import { useWallet } from "@/components/app/WalletProvider";
+import { RailView } from "@/components/app/ChainRail";
+import { StellarDashboard } from "@/components/app/stellar/StellarViews";
 import { useMyMandates, useProposalsFor } from "@/hooks/useMyData";
 import { useNow } from "@/hooks/usePoll";
 import { CONFIG } from "@/lib/config";
@@ -52,6 +54,10 @@ const CHIP: Record<Tone, string> = {
 };
 
 export default function Dashboard() {
+  return <RailView near={<NearDashboard />} stellar={<StellarDashboard />} />;
+}
+
+function NearDashboard() {
   const { accountId, nearAccountId, evmAddress, walletKind, signIn, ready } = useWallet();
   // NEAR RPC only understands NEAR accounts. An EVM signer has no NEAR balance to show.
   const walletBalance = useAccountBalance(nearAccountId);

@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import { railSupportsPath } from "../lib/rail.ts";
+import {
+  NULL_ACCOUNT,
+  mandateFromNative,
+  mandateStatus,
+  readMandates,
+  roleOf,
+  type StellarMandateView,
+} from "../lib/stellar/read.ts";
+
+// --- which pages exist on each chain ---
+for (const p of ["/app", "/app/send", "/app/agent", "/app/mandates/7", "/app/proposals/3"]) {
+  assert.equal(railSupportsPath("near", p), true, p);
+}
+for (const p of ["/app", "/app/mandates", "/app/mandates/new", "/app/watch", "/app/settings", "/app/docs/x", "/app/stellar"]) {
+  assert.equal(railSupportsPath("stellar", p), true, p);
+}
+for (const p of ["/app/send", "/app/request", "/app/agent", "/app/connect", "/app/admin", "/app/mandates/7", "/app/proposals/3"]) {
+  assert.equal(railSupportsPath("stellar", p), false, p);
+}
+
+// --- get_mandate struct mapping ---
+assert.match(NULL_ACCOUNT, /^G[A-Z2-7]{55}$/);
+const sdk = await import("@stellar/stellar-sdk");
+assert.ok(sdk.StrKey.isValidEd25519PublicKey(NULL_ACCOUNT));
+const native = {
+  owner: "GOWNER",
+  agent: "GAGENT",
+  asset: "CASSET",
+  per_tx_cap: 100n,
+  total_cap: 250n,
+  payees: ["GPAYEE"],
+  expiry: 2_000n,
+  review_threshold: 60n,
+  spent: 40n,
+  revoked: false,
+  escrow: 210n,
+};
+const m = mandateFromNative(3, native);
+assert.equal(m.id, 3);
+assert.equal(m.perTxCap, 100n);
+assert.equal(m.expiry, 2000);
+assert.deepEqual(m.payees, ["GPAYEE"]);
+assert.equal(m.escrow, 210n);
+// a contract deployed before per-mandate escrow has no escrow field
+assert.equal(mandateFromNative(0, { ...native, escrow: undefined }).escrow, null);
+assert.throws(() => mandateFromNative(0, null));
+
+// --- status and role ---
+assert.equal(mandateStatus(m, 1_000), "Active");
+assert.equal(mandateStatus({ ...m, revoked: true }, 1_000), "Revoked");
+assert.equal(mandateStatus(m, 2_000), "Expired");
+assert.equal(mandateStatus({ ...m, spent: 250n }, 1_000), "Spent");
+assert.equal(mandateStatus({ ...m, escrow: 0n }, 1_000), "Unfunded");
+assert.equal(mandateStatus({ ...m, escrow: null }, 1_000), "Active");
+assert.equal(roleOf(m, "GOWNER"), "owner");
+assert.equal(roleOf(m, "GAGENT"), "agent");
+assert.equal(roleOf(m, "GOTHER"), null);
+assert.equal(roleOf(m, null), null);
+
+// --- tracked ids + wallet scan, stopping at MandateNotFound ---
+const chain: StellarMandateView[] = [
+  { ...m, id: 0, owner: "GME" },
+  { ...m, id: 1, owner: "GSOMEONE" },
+  { ...m, id: 2, agent: "GME", owner: "GSOMEONE" },
+  { ...m, id: 3, owner: "GSOMEONE" },
+];
+const reads: number[] = [];
+const read = async (id: number) => {
+  reads.push(id);
+  return chain[id] ?? null;
+};
+const rows = await readMandates({ ids: [3], scanFor: "GME", read });
+assert.deepEqual(rows.map((r) => r.id), [3, 2, 0]);
+assert.ok(Math.max(...reads) <= 4 + 8, "scan stops in the batch that hits MandateNotFound");
+// no wallet: only tracked ids, missing ones dropped
+assert.deepEqual((await readMandates({ ids: [1, 99], read })).map((r) => r.id), [1]);
+
+console.log("stellar rail tests passed");
+
+// --- recent events: latest ledger + paging, newest first (mock RPC) ---
+{
+  const { recentStellarEvents } = await import("../lib/stellar/read.ts");
+  const sdk = await import("@stellar/stellar-sdk");
+  const sym = (k: string) => sdk.xdr.ScVal.scvSymbol(k).toXDR("base64");
+  const u64 = (n: bigint) => sdk.nativeToScVal(n, { type: "u64" }).toXDR("base64");
+  const val = (amount: bigint) =>
+    sdk.nativeToScVal({ amount }, { type: { amount: ["symbol", "i128"] } }).toXDR("base64");
+  const calls: { method: string; params?: Record<string, unknown> }[] = [];
+  const fetchFn = (async (_url: string, init: { body: string }) => {
+    const req = JSON.parse(init.body);
+    calls.push(req);
+    const result =
+      req.method === "getLatestLedger"
+        ? { sequence: 100_000 }
+        : req.params.pagination.cursor
+          ? { events: [], cursor: "c1", latestLedger: 100_000 }
+          : {
+              cursor: "c1",
+              latestLedger: 100_000,
+              events: [
+                { id: "a", ledger: 90_000, txHash: "h1", topic: [sym("deposited"), u64(0n)], value: val(5n) },
+                { id: "b", ledger: 95_000, txHash: "h2", topic: [sym("payment_made"), u64(0n)], value: val(2n) },
+              ],
+            };
+    return { ok: true, json: async () => ({ jsonrpc: "2.0", id: req.id, result }) } as Response;
+  }) as unknown as typeof fetch;
+  const evs = await recentStellarEvents({ appUrl: "https://x", fetchFn, lookbackLedgers: 1000 });
+  assert.deepEqual(evs.map((e) => e.kind), ["payment_made", "deposited"]);
+  assert.equal(evs[1].data.amount, "5");
+  assert.equal((calls[1].params as { startLedger: number }).startLedger, 99_000);
+  assert.equal(calls.length, 3, "stops paging when a page is empty");
+}
+console.log("stellar events read tests passed");
