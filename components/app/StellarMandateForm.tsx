@@ -7,10 +7,12 @@ import { STELLAR } from "@/lib/stellar/config";
 import {
   approvePaymentInvocation,
   createMandateInvocation,
+  depositInvocation,
   evaluatePayment,
   proposePaymentInvocation,
   revokeInvocation,
   validateMandate,
+  withdrawUnspentInvocation,
   type StellarInvocation,
   type StellarMandateInput,
 } from "@/lib/stellar/mandate";
@@ -65,6 +67,7 @@ export function StellarMandateForm() {
   const [threshold, setThreshold] = useState("25");
   const [days, setDays] = useState("30");
   const [testAmount, setTestAmount] = useState("5");
+  const [escrowAmount, setEscrowAmount] = useState("100");
   const [copied, setCopied] = useState(false);
   const [mandateId, setMandateId] = useState("");
   const [walletState, setWalletState] = useState<WalletState>({ status: "unknown" });
@@ -156,13 +159,15 @@ export function StellarMandateForm() {
     if (!input) return null;
     const amt = parseXlm(testAmount);
     if (amt === null) return { ok: false as const, error: "InvalidAmount" as const };
+    // Escrow is per mandate on-chain: assume the escrow amount below has
+    // been deposited into this mandate (an unfunded mandate pays nothing).
     return evaluatePayment(
-      { ...input, spent: 0n, revoked: false },
+      { ...input, spent: 0n, revoked: false, escrow: parseXlm(escrowAmount) ?? 0n },
       payee.trim(),
       amt,
       Math.floor(Date.now() / 1000),
     );
-  }, [input, testAmount, payee]);
+  }, [input, testAmount, escrowAmount, payee]);
 
   return (
     <div className="space-y-5">
@@ -255,7 +260,7 @@ export function StellarMandateForm() {
 
       <Card className="space-y-4 p-5 sm:p-7">
         <Label>Test a payment against this mandate</Label>
-        <Field label="Test amount (XLM)" help="Evaluated locally with the contract check order: revoked, expired, amount, per-tx cap, total cap, payee, review.">
+        <Field label="Test amount (XLM)" help="Evaluated locally with the contract check order: revoked, expired, amount, per-tx cap, total cap, payee, review, escrow. Assumes the escrow amount below is deposited.">
           <input className={monoInputCls} inputMode="decimal" value={testAmount} onChange={(e) => setTestAmount(e.target.value)} />
         </Field>
         {test && (
@@ -264,7 +269,9 @@ export function StellarMandateForm() {
               ? "Allowed: within every limit."
               : test.error === "NeedsReview"
                 ? "Needs owner approval first (above review threshold)."
-                : `Blocked on-chain: ${test.error}`}
+                : test.error === "InsufficientEscrow"
+                  ? "Blocked: this mandate's escrow does not cover it. Deposit more first."
+                  : `Blocked on-chain: ${test.error}`}
           </p>
         )}
       </Card>
@@ -341,7 +348,11 @@ export function StellarMandateForm() {
             {tx.phase === "confirmed" && tx.returnValue && (
               <p className="text-mute dark:text-dark-mute">
                 Contract returned: <span className="font-mono">{tx.returnValue}</span>
-                {tx.method === "create_mandate" ? " (your mandate id)" : ""}
+                {tx.method === "create_mandate"
+                  ? " (your mandate id — deposit into its escrow below before the agent can pay)"
+                  : tx.method === "deposit" || tx.method === "withdraw_unspent"
+                    ? " (escrow left, in stroops)"
+                    : ""}
               </p>
             )}
             {tx.error && <p className="text-bad">{tx.error}</p>}
@@ -351,9 +362,41 @@ export function StellarMandateForm() {
 
       <Card className="space-y-4 p-5 sm:p-7">
         <Label>Existing mandate actions</Label>
-        <Field label="Mandate id" help="From create_mandate's return value. Propose signs as the agent; approve and revoke sign as the owner. Amount/payee come from the form above (test amount).">
+        <Field label="Mandate id" help="From create_mandate's return value. Propose signs as the agent; deposit, withdraw, approve and revoke sign as the owner. Payment amount/payee come from the form above (test amount).">
           <input className={monoInputCls} inputMode="numeric" value={mandateId} onChange={(e) => setMandateId(e.target.value.trim())} placeholder="0" />
         </Field>
+        <Field label="Escrow amount (XLM)" help="A new mandate starts with an empty escrow: the agent can pay nothing until the owner deposits. Escrow belongs to this mandate only and can be withdrawn by its owner at any time.">
+          <input className={monoInputCls} inputMode="decimal" value={escrowAmount} onChange={(e) => setEscrowAmount(e.target.value)} />
+        </Field>
+        <div className="flex flex-wrap gap-3">
+          <Btn
+            size="sm"
+            disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId) || !parseXlm(escrowAmount)}
+            onClick={() =>
+              void runInvocation(
+                depositInvocation(STELLAR.policyContract, Number(mandateId), parseXlm(escrowAmount) ?? 0n),
+                owner.trim(),
+                "owner",
+              )
+            }
+          >
+            Deposit into escrow (owner)
+          </Btn>
+          <Btn
+            size="sm"
+            variant="outline"
+            disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId) || !parseXlm(escrowAmount)}
+            onClick={() =>
+              void runInvocation(
+                withdrawUnspentInvocation(STELLAR.policyContract, Number(mandateId), parseXlm(escrowAmount) ?? 0n),
+                owner.trim(),
+                "owner",
+              )
+            }
+          >
+            Withdraw from escrow (owner)
+          </Btn>
+        </div>
         <div className="flex flex-wrap gap-3">
           <Btn
             size="sm"

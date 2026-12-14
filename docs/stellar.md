@@ -5,15 +5,20 @@ testnet (`NEXT_PUBLIC_STELLAR_ENABLED=false` to hide it). The policy core stays 
 NEAR; on Stellar the `bridle_policy` Soroban contract enforces the same
 mandate rules on-chain: per-transaction cap, total cap, payee allowlist,
 expiry, review threshold with one-time owner approval, and instant revoke.
-The agent never holds the funds — the owner escrows them in the contract
-and the agent can only draw inside the mandate.
+The agent never holds the funds — the owner deposits them into the
+mandate's own escrow in the contract, and the agent can only draw that
+mandate's escrow, inside its rules.
 
 Honest scope: testnet only, not audited, and the paid-endpoint leg is a
 plain Stellar Asset Contract (SAC) transfer through the policy contract,
 **not** a live x402 facilitator integration. x402 is the intended caller.
 
 Contract source and demo: https://github.com/Mofifoluwa-ade/bridle-stellar
-Testnet deployment: `CDEG2CHCISCL4VL3DO4ANBV6PWOTN3WNGA3EVYWBKXBYPPJZKUCHJELN`
+Testnet deployment: redeploy the per-mandate-escrow contract and set
+`NEXT_PUBLIC_STELLAR_POLICY_CONTRACT`. The first deployment
+(`CDEG2CHCISCL4VL3DO4ANBV6PWOTN3WNGA3EVYWBKXBYPPJZKUCHJELN`) pooled escrow
+per asset, so any account could create a mandate and withdraw other
+owners' funds; it is superseded and must not be used.
 
 ## What is wired in this repo
 
@@ -33,14 +38,15 @@ Testnet deployment: `CDEG2CHCISCL4VL3DO4ANBV6PWOTN3WNGA3EVYWBKXBYPPJZKUCHJELN`
 - `lib/stellar/events.ts` + `scripts/stellar-watcher.mts`
   (`npm run watcher:stellar`, `--once` variant) — executor/watcher polling
   of RPC `getEvents` for the policy contract: mandate_created /
-  payment_made / payment_approved / mandate_revoked, dedupe by event id,
+  payment_made / payment_approved / mandate_revoked / deposited /
+  withdrawn, dedupe by event id,
   cursor persisted in `.stellar-watcher-state.json`, alerts shaped as the
   existing `WatcherAlert` (`stellar_event` kind) for the same
   Telegram/Discord/webhook dispatcher as the NEAR watcher. Read-only.
 - `lib/stellar/mandate.ts` — TypeScript mirror of the contract checks
   (same error names/codes, same check order) plus invocation builders
-  (`create_mandate`, `propose_payment`, `approve_payment`, `revoke`,
-  `withdraw_unspent`) with exact contract argument names and signer role.
+  (`create_mandate`, `deposit`, `propose_payment`, `approve_payment`,
+  `revoke`, `withdraw_unspent`) with exact contract argument names and signer role.
 - `scripts/stellar.test.mts` — `npm run test:stellar`.
 - App UI: chain switch on `/app/mandates/new` (Base · Robinhood · NEAR
   vs Stellar · testnet, also `?chain=stellar`), Stellar pill in Enabled
@@ -48,8 +54,9 @@ Testnet deployment: `CDEG2CHCISCL4VL3DO4ANBV6PWOTN3WNGA3EVYWBKXBYPPJZKUCHJELN`
   `components/app/StellarMandateForm.tsx` validates owner/agent/payee and
   caps against the contract rules, tests a payment locally, previews the
   exact `create_mandate` invocation JSON, and — with Freighter connected
-  on testnet — signs & submits create_mandate (owner), propose_payment
-  (agent), approve_payment and revoke (owner), showing each tx phase and
+  on testnet — signs & submits create_mandate, deposit and
+  withdraw_unspent (owner), propose_payment (agent), approve_payment and
+  revoke (owner), showing each tx phase and
   the explorer link. Without a wallet it stays preview + CLI, and says so.
 
 Stellar is deliberately not in the NEAR contract's Chain enum — its
@@ -74,15 +81,16 @@ stellar contract deploy \
 # NEXT_PUBLIC_STELLAR_ENABLED=true   (default; false hides the rail)
 ```
 
-Then fund escrow by transferring the asset (e.g. native XLM SAC
-`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`) to the
-contract address, create a mandate, and run the demo script in
-bridle-stellar (`scripts/demo.sh`) to verify caps/payee/threshold/revoke
-revert as expected before enabling the flag anywhere public.
+Then create a mandate and fund it with `deposit --mandate_id <id>
+--amount <stroops>` (from the app: "Deposit into escrow (owner)"). Never
+transfer the asset to the contract address directly: only `deposit`
+credits a mandate, and a direct transfer is stuck. Run the demo script
+in bridle-stellar (`scripts/demo.sh`) to verify caps/payee/threshold/
+revoke revert as expected, and that a stranger cannot withdraw another
+mandate's escrow, before enabling the flag anywhere public.
 
-Known MVP limits: escrow is pooled per asset (`withdraw_unspent` is
-bounded by the mandate's unspent cap, not segregated accounting), one
-asset per mandate. Freighter is the only wired wallet; other Stellar
-wallets use the CLI runbook. Escrow funding (transferring the SAC asset
-to the contract) is still a manual wallet/CLI step — create_mandate does
-not fund the mandate.
+Known MVP limits: one asset per mandate. A new mandate pays nothing
+until its owner deposits; the owner can `withdraw_unspent` from its
+escrow at any time, including after revoke or expiry. Mandates are
+persistent entries kept alive ~30 days from last use. Freighter is the
+only wired wallet; other Stellar wallets use the CLI runbook.

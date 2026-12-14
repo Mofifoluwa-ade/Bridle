@@ -4,6 +4,8 @@ import {
   proposePaymentInvocation,
   approvePaymentInvocation,
   revokeInvocation,
+  depositInvocation,
+  withdrawUnspentInvocation,
 } from "../lib/stellar/mandate.ts";
 import { STELLAR } from "../lib/stellar/config.ts";
 import {
@@ -62,6 +64,17 @@ assert.deepEqual(encodeInvocationArgs(revokeInvocation(STELLAR.policyContract, 7
   { name: "mandate_id", type: "u64", value: "7" },
 ]);
 assert.throws(() => encodeInvocationArgs({ ...create, args: { ...create.args, payees: "nope" } }));
+// deposit / withdraw_unspent: (mandate_id u64, amount i128), contract order
+for (const inv of [
+  depositInvocation(STELLAR.policyContract, 4, 250n),
+  withdrawUnspentInvocation(STELLAR.policyContract, 4, 250n),
+]) {
+  assert.deepEqual(encodeInvocationArgs(inv), [
+    { name: "mandate_id", type: "u64", value: "4" },
+    { name: "amount", type: "i128", value: "250" },
+  ]);
+}
+assert.equal(contractErrorName("HostError: Error(Contract, #14)"), "InsufficientEscrow");
 
 // --- ScVal conversion round-trips through the real SDK ---
 const sdk = await import("@stellar/stellar-sdk");
@@ -348,6 +361,30 @@ assert.equal(
     }),
     /cursor or a startLedger/,
   );
+}
+
+// --- deposited / withdrawn events become escrow alerts ---
+{
+  const dep = parseDecodedEvent(
+    { id: "d1", ledger: 10, txHash: "hd" },
+    ["deposited", 2n],
+    { amount: 2_500_000_000n, escrow: 2_500_000_000n },
+  );
+  assert.equal(dep.kind, "deposited");
+  assert.equal(dep.mandateId, 2);
+  const a = stellarEventAlert(dep, { appUrl: "https://usebridle.xyz", explorerTx: STELLAR.explorerTx, nowMs: 0 });
+  assert.ok(a);
+  assert.match(a.title, /escrow funded \(mandate #2\)/);
+  assert.match(a.summary, /deposited 250 XLM/);
+  const wd = parseDecodedEvent(
+    { id: "w1", ledger: 11, txHash: "hw" },
+    ["withdrawn", 2n],
+    { amount: 10_000_000n, escrow: 0n },
+  );
+  assert.equal(wd.kind, "withdrawn");
+  const b = stellarEventAlert(wd, { appUrl: "https://usebridle.xyz", explorerTx: STELLAR.explorerTx, nowMs: 0 });
+  assert.ok(b);
+  assert.match(b.summary, /withdrew 1 XLM .*\(0 XLM left\)/);
 }
 
 console.log("stellar transport tests passed");

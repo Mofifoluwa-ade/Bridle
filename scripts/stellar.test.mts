@@ -7,6 +7,9 @@ import {
   proposePaymentInvocation,
   approvePaymentInvocation,
   revokeInvocation,
+  depositInvocation,
+  withdrawUnspentInvocation,
+  StellarPolicyError,
   type StellarMandate,
 } from "../lib/stellar/mandate.ts";
 import { STELLAR, stellarEnabled } from "../lib/stellar/config.ts";
@@ -28,6 +31,7 @@ const mandate: StellarMandate = {
   reviewThreshold: 50n,
   spent: 40n,
   revoked: false,
+  escrow: 210n,
 };
 
 assert.deepEqual(validateMandate(mandate, now), { ok: true });
@@ -97,6 +101,25 @@ assert.deepEqual(evaluatePayment(mandate, "GPAYEE", 0n, now), {
 });
 assert.equal(remaining(mandate), 210n);
 
+// escrow is per mandate: within every cap but beyond this mandate's own
+// escrow is blocked (contract checks it last), and an unfunded mandate
+// pays nothing
+assert.equal(StellarPolicyError.InsufficientEscrow, 14);
+assert.deepEqual(evaluatePayment({ ...mandate, escrow: 30n }, "GPAYEE", 40n, now), {
+  ok: false,
+  error: "InsufficientEscrow",
+});
+assert.deepEqual(evaluatePayment({ ...mandate, escrow: 0n }, "GPAYEE", 1n, now), {
+  ok: false,
+  error: "InsufficientEscrow",
+});
+assert.deepEqual(evaluatePayment({ ...mandate, escrow: 40n }, "GPAYEE", 40n, now), { ok: true });
+// review/payee errors still win over escrow, in contract order
+assert.deepEqual(evaluatePayment({ ...mandate, escrow: 0n }, "GSTRANGER", 10n, now), {
+  ok: false,
+  error: "PayeeNotAllowed",
+});
+
 // invocation builders carry exact contract method/arg names and signer
 const create = createMandateInvocation(STELLAR.policyContract, mandate);
 assert.equal(create.method, "create_mandate");
@@ -109,5 +132,12 @@ assert.equal(propose.signer, "agent");
 assert.equal(propose.args.amount, "40");
 assert.equal(approvePaymentInvocation(STELLAR.policyContract, 0, "GPAYEE", 80n).signer, "owner");
 assert.equal(revokeInvocation(STELLAR.policyContract, 0).method, "revoke");
+const dep = depositInvocation(STELLAR.policyContract, 3, 250n);
+assert.equal(dep.method, "deposit");
+assert.equal(dep.signer, "owner");
+assert.deepEqual(dep.args, { mandate_id: 3, amount: "250" });
+const wd = withdrawUnspentInvocation(STELLAR.policyContract, 3, 10n);
+assert.equal(wd.method, "withdraw_unspent");
+assert.equal(wd.signer, "owner");
 
 console.log("stellar tests passed");
