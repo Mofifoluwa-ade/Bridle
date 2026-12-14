@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { getRuleName } from "@/lib/ruleNames";
+import { useRuleName } from "@/hooks/useRuleName";
 import { duration, formatNear, money, nsToMs, spentToday, unitOfMandate } from "@/lib/format";
 import type { Mandate } from "@/lib/types";
 import { Card, Label, Pill } from "./ui";
@@ -92,8 +92,7 @@ export function MandateCard({
   viewer: string;
   compact?: boolean;
 }) {
-  const [name, setName] = useState("");
-  useEffect(() => setName(getRuleName(m.id)), [m.id]);
+  const name = useRuleName(m.id);
   return (
     <Link href={`/app/mandates/${m.id}`} className="block group">
       <Card
