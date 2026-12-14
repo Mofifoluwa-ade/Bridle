@@ -219,7 +219,7 @@ function TelegramCard({ stellar }: { stellar: boolean }) {
               </p>
               {!accountId && (
                 <p className="mt-2 text-[13px] text-mute dark:text-dark-mute">
-                  {stellar ? "Connect Freighter to set this up." : "Connect your wallet to set this up."}
+                  Connect your wallet to set this up.
                 </p>
               )}
               {tg.available === false && accountId && <p className="mt-2 text-[13px] text-mute dark:text-dark-mute">Telegram alerts are not switched on for this deployment yet.</p>}
@@ -367,21 +367,34 @@ function StellarLink({ href, children }: { href: string; children: React.ReactNo
 }
 
 function StellarConnection() {
-  const { stellarWalletState } = useRail();
+  const { stellarWalletState, connectStellarWallet, disconnectStellarWallet } = useRail();
   const address = useStellarAddress();
   const tracked = useSavedMandateIds();
   const superseded = usingSupersededContract();
   const health = usePoll("stellar-health", () => latestLedger(), 15000);
+  const s = stellarWalletState;
+  const linked = s.status === "connected" || s.status === "wrong-network";
   const wallet =
     address ? (
       <StellarLink href={STELLAR.explorerAccount(address)}>{address}</StellarLink>
-    ) : stellarWalletState.status === "wrong-network" ? (
-      <span className="text-bad font-semibold">Freighter is not on testnet</span>
-    ) : stellarWalletState.status === "not-installed" ? (
-      <span className="text-mute dark:text-dark-mute">Freighter not installed</span>
+    ) : s.status === "wrong-network" ? (
+      <span className="text-bad font-semibold">{s.walletName} is not on testnet</span>
     ) : (
       <span className="text-mute dark:text-dark-mute">not connected</span>
     );
+  const walletRow = (
+    <span className="flex flex-wrap items-center justify-end gap-2 font-sans">
+      <span className="font-mono text-[13px]">{linked ? s.walletName : "None yet"}</span>
+      <Btn size="sm" variant="outline" disabled={s.status === "unknown"} onClick={() => void connectStellarWallet()}>
+        {linked ? "Change wallet" : "Connect wallet"}
+      </Btn>
+      {linked && (
+        <Btn size="sm" variant="outline" onClick={() => void disconnectStellarWallet()}>
+          Disconnect
+        </Btn>
+      )}
+    </span>
+  );
   return (
     <>
       <Card className="p-7 sm:p-8">
@@ -394,7 +407,7 @@ function StellarConnection() {
             v={<StellarLink href={STELLAR.explorerContract(STELLAR.policyContract)}>{STELLAR.policyContract}</StellarLink>}
           />
           <Item k="RPC" v={<span className="break-all font-mono text-[13px]">{STELLAR.rpc}</span>} />
-          <Item k="Wallet" v={<span className="font-mono text-[13px]">Freighter</span>} />
+          <Item k="Wallet" v={walletRow} />
           <Item k="Connected account" v={wallet} />
         </dl>
         <p className="mt-6 text-[12.5px] text-mute dark:text-dark-mute leading-relaxed">

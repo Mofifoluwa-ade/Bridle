@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChainLogo } from "@/components/ChainLogo";
 import { STELLAR } from "@/lib/stellar/config";
-import { createFreighterWallet, type StellarWallet, type WalletState } from "@/lib/stellar/wallet";
+import { createKitWallet, type StellarWallet, type WalletState } from "@/lib/stellar/wallet";
 import { railSupportsPath, type Rail } from "@/lib/rail";
 
 /**
@@ -26,7 +26,9 @@ type RailContext = {
   stellarAvailable: boolean;
   stellarWallet: StellarWallet;
   stellarWalletState: WalletState;
+  /** Opens the wallet picker (every supported Stellar wallet). */
   connectStellarWallet: () => Promise<WalletState>;
+  disconnectStellarWallet: () => Promise<WalletState>;
 };
 
 const Ctx = createContext<RailContext | null>(null);
@@ -34,7 +36,7 @@ const Ctx = createContext<RailContext | null>(null);
 export function ChainRailProvider({ children }: { children: ReactNode }) {
   const [rail, setRailState] = useState<Rail>("near");
   const [ready, setReady] = useState(false);
-  const stellarWallet = useMemo(() => createFreighterWallet(STELLAR.networkPassphrase), []);
+  const stellarWallet = useMemo(() => createKitWallet(STELLAR.networkPassphrase), []);
   const [stellarWalletState, setStellarWalletState] = useState<WalletState>({ status: "unknown" });
 
   useEffect(() => {
@@ -52,7 +54,7 @@ export function ChainRailProvider({ children }: { children: ReactNode }) {
     setReady(true);
   }, []);
 
-  // Only touch the Stellar wallet extension once the Stellar rail is in use.
+  // Only load the Stellar wallet kit once the Stellar rail is in use.
   useEffect(() => {
     if (rail !== "stellar" || stellarWalletState.status !== "unknown") return;
     let live = true;
@@ -80,6 +82,12 @@ export function ChainRailProvider({ children }: { children: ReactNode }) {
     return s;
   }, [stellarWallet]);
 
+  const disconnectStellarWallet = useCallback(async () => {
+    const s = await stellarWallet.disconnect();
+    setStellarWalletState(s);
+    return s;
+  }, [stellarWallet]);
+
   const value = useMemo<RailContext>(
     () => ({
       rail,
@@ -89,8 +97,9 @@ export function ChainRailProvider({ children }: { children: ReactNode }) {
       stellarWallet,
       stellarWalletState,
       connectStellarWallet,
+      disconnectStellarWallet,
     }),
-    [rail, ready, setRail, stellarWallet, stellarWalletState, connectStellarWallet],
+    [rail, ready, setRail, stellarWallet, stellarWalletState, connectStellarWallet, disconnectStellarWallet],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

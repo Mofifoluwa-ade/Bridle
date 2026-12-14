@@ -921,7 +921,7 @@ function StatusPage() {
                     <li>Claim links held by the Bridle contract, expiring after 2 days with refund to the sender.</li>
                     <li>Payment-request links and one-click Pay for native NEAR.</li>
                     <li>bridle-mcp on npm: read-only without a key, proposals with a restricted one.</li>
-                    <li>A Stellar testnet rail: the bridle_policy Soroban contract with per-rule escrow, signed with Freighter. See <a href="#stellar" className="underline text-accent dark:text-[#46D9A4]">Stellar rail</a>.</li>
+                    <li>A Stellar testnet rail: the bridle_policy Soroban contract with per-rule escrow, signed with any Stellar wallet. See <a href="#stellar" className="underline text-accent dark:text-[#46D9A4]">Stellar rail</a>.</li>
                   </ul>
                 </div>
                 <div className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-3">
@@ -1155,11 +1155,11 @@ function StellarPage() {
         <div className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-3">
           <h3 className="text-sm font-semibold text-ink dark:text-white">Quickstart</h3>
           <ol className="space-y-2 text-xs text-mute dark:text-dark-mute leading-relaxed list-decimal pl-4">
-            <li>Install Freighter, switch it to testnet and fund the account with Friendbot test XLM.</li>
+            <li>Connect a Stellar wallet (Varial, formerly Freighter, xBull, Lobstr, Albedo, Rabet, Hana and more are listed when you tap Connect wallet), switch it to testnet and fund the account with Friendbot test XLM.</li>
             <li>
               Open <Link href="/app/mandates/new?chain=stellar" className="underline text-accent dark:text-[#46D9A4]">Create new rule</Link>{" "}
               on the Stellar chain: the agent&apos;s Stellar address, payees, per-payment cap, total cap, expiry and review
-              threshold. Tap Create rule and sign in Freighter.
+              threshold. Tap Create rule and sign in your wallet.
             </li>
             <li>From Manage on the same page, deposit test XLM into the rule&apos;s escrow.</li>
             <li>
@@ -1209,7 +1209,7 @@ function StellarPage() {
           <h3 className="text-sm font-semibold text-ink dark:text-white">Telegram alerts</h3>
           <p className="text-xs text-mute dark:text-dark-mute leading-relaxed">
             In <Link href="/app/settings?chain=stellar#notifications" className="underline text-accent dark:text-[#46D9A4]">Settings</Link>,
-            tap Connect Telegram while on the Stellar chain. Freighter signs a short message to prove the account is yours
+            tap Connect Telegram while on the Stellar chain. Your Stellar wallet signs a short message to prove the account is yours
             (no funds move), then the Bridle bot messages you each time an agent pays from one of your Stellar rules. A
             payment that breaks a rule never goes through, so there is nothing to approve after the fact. Alerts work the
             same way for NEAR accounts and EVM wallets on the NEAR chain.
@@ -1222,7 +1222,7 @@ function StellarPage() {
             <li>Testnet only, with test XLM. Not audited.</li>
             <li>One asset per rule. Caps are in that asset&apos;s units.</li>
             <li>The payment is a plain Stellar Asset Contract transfer, not a live x402 facilitator integration.</li>
-            <li>Freighter is the only Stellar wallet supported in the app for now.</li>
+            <li>Any wallet in the Connect wallet list can sign rules. Linking Telegram also needs a wallet that can sign messages: Albedo cannot, so use another wallet, such as Varial (Freighter) or xBull, for that step.</li>
             <li>The contract has no by-owner index: the app finds your rules by scanning, and you can track one by id.</li>
             <li>Sending, payment requests, claim links, agent testing and agent connections (MCP) are on the NEAR chain only.</li>
             <li>

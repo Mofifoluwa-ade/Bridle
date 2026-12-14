@@ -34,7 +34,7 @@ const stellarSig = Buffer.from(kp.sign(Buffer.from(sep53Hash(msg)))).toString("b
 assert.equal(verifyStellarMessage(kp.publicKey(), msg, stellarSig), true);
 assert.equal(verifyStellarMessage(kp.publicKey(), msg + "x", stellarSig), false);
 assert.equal(verifyStellarMessage(sdk.Keypair.random().publicKey(), msg, stellarSig), false, "another account");
-// Freighter's own signMessage uses SEP-53; the SDK's helper must agree with ours when present.
+// Stellar wallets' signMessage (SEP-53, via Stellar Wallets Kit); the SDK's helper must agree with ours when present.
 if (typeof (sdk.Keypair.prototype as { signMessage?: unknown }).signMessage === "function") {
   const viaSdk = Buffer.from((kp as unknown as { signMessage(m: string): Buffer }).signMessage(msg)).toString("base64");
   assert.equal(verifyStellarMessage(kp.publicKey(), msg, viaSdk), true, "SDK SEP-53 signMessage");

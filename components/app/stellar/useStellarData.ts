@@ -23,7 +23,7 @@ export function useSavedMandateIds(): number[] {
   return ids;
 }
 
-/** Tracked mandates plus the connected Freighter account's own, live. */
+/** Tracked mandates plus the connected Stellar wallet account's own, live. */
 export function useStellarMandates() {
   const ids = useSavedMandateIds();
   const address = useStellarAddress();

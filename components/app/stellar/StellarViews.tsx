@@ -29,7 +29,7 @@ function WalletLine({ address }: { address: string | null }) {
         <p className="mt-1 text-[14px] text-mute dark:text-dark-mute">
           {address
             ? "Connected on testnet. Rules you own or act as agent for are found automatically."
-            : "Connect Freighter on testnet to find your rules and sign. You can look around without a wallet."}
+            : "Connect any Stellar wallet on testnet to find your rules and sign. You can look around without a wallet."}
         </p>
       </div>
       <StellarWalletButton />
@@ -153,9 +153,9 @@ function FirstRun({ rows, address }: { rows: StellarMandateView[]; address: stri
       <ol className="mt-4 grid gap-2 sm:grid-cols-3">
         <SetupStep
           done={steps[0]}
-          title="Connect Freighter"
-          href={stellarWalletState.status === "not-installed" ? "https://www.freighter.app/" : "#"}
-          action={stellarWalletState.status === "not-installed" ? "Install Freighter" : "Connect wallet"}
+          title="Connect a Stellar wallet"
+          href="#"
+          action="Connect wallet"
           onAction={
             stellarWalletState.status === "not-connected" || stellarWalletState.status === "error"
               ? () => void connectStellarWallet()

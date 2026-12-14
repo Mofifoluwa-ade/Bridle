@@ -14,7 +14,7 @@ One bot, Bit (`@bitforbridlebot`), with two jobs: it links an owner's wallet to 
 |---|---|---|
 | NEAR account | NEP-413, key must be a full-access key of the account | `alice.testnet` |
 | EVM wallet (NEAR rules owned from Base / Robinhood) | EIP-191 `personal_sign`, recovered to the address | `evm:0x…` |
-| Stellar account (Freighter) | SEP-53 signed message by the account key | `stellar:G…` |
+| Stellar account (any wallet via Stellar Wallets Kit) | SEP-53 signed message by the account key | `stellar:G…` |
 
 **Alerts** (`/api/telegram/alerts`, one scheduled call): NEAR payments that need a decision go to the rule's NEAR owner or its EVM owner; on Stellar, each payment an agent makes goes to the rule's Stellar owner (`lib/telegram/stellarAlerts.ts`; a payment that breaks a Stellar rule reverts, so there is no pending decision to report). No schema change: keys share `bridle_tg_links.account`.
 

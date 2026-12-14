@@ -31,10 +31,18 @@ owners' funds; it is superseded and must not be used.
 - `lib/stellar/sdk.ts` — Soroban RPC transport on `@stellar/stellar-sdk`
   (dynamically imported, so it stays out of the initial bundle): build,
   simulate + assemble, submit, poll `getTransaction` to finality.
-- `lib/stellar/wallet.ts` — signer interface + Freighter implementation
-  (`@stellar/freighter-api`, dynamically imported, browser-only) with
-  honest not-installed / not-connected / connected / wrong-network states;
-  signing is refused off testnet or with the wrong account.
+- `lib/stellar/wallet.ts` — signer interface + Stellar Wallets Kit
+  implementation (`@creit.tech/stellar-wallets-kit`, dynamically imported,
+  browser-only). Connect opens the kit's picker listing every wallet in
+  `defaultModules()` (Varial, formerly Freighter; xBull, Albedo, Lobstr, Rabet, Hana,
+  Klever, OneKey, Bitget, MetaMask and more; ones not installed show an
+  install link). The kit remembers the picked wallet in localStorage, so
+  returning owners reconnect silently. States: not-connected / connected /
+  wrong-network (only for wallets that report their network) / error;
+  signing is refused off testnet or with the wrong account. Message
+  signing (SEP-53, for Telegram linking) needs a wallet that supports it;
+  Albedo does not, and the app says so. Hex signatures (Bitget) are
+  normalised to base64.
 - `lib/stellar/events.ts` + `scripts/stellar-watcher.mts`
   (`npm run watcher:stellar`, `--once` variant) — executor/watcher polling
   of RPC `getEvents` for the policy contract: mandate_created /
@@ -53,7 +61,7 @@ owners' funds; it is superseded and must not be used.
   saved per browser) reconfigures the whole app
   (`components/app/ChainRail.tsx`). On Stellar the sidebar shows
   Dashboard, Spending rules, Create new rule and Watch; the header shows
-  "Stellar testnet" and a Freighter button; NEAR-only pages (send,
+  "Stellar testnet" and a Connect wallet button (wallet name, change and disconnect once connected); NEAR-only pages (send,
   request, agent testing, connect, proposals) show a "switch to NEAR"
   notice.
   - `/app`: Stellar dashboard: wallet, mandate/escrow/spent totals, mandate
@@ -62,7 +70,7 @@ owners' funds; it is superseded and must not be used.
     caps, expiry) with Manage and track-by-id.
   - `/app/mandates/new`: `components/app/StellarMandateForm.tsx`: validates
     owner/agent/payee and caps, tests a payment locally, previews the
-    `create_mandate` JSON and, with Freighter on testnet, signs & submits
+    `create_mandate` JSON and, with a Stellar wallet on testnet, signs & submits
     create_mandate, deposit and withdraw_unspent (owner), propose_payment
     (agent), approve_payment and revoke (owner). Without a wallet it stays
     preview + CLI, and says so.
@@ -75,12 +83,12 @@ owners' funds; it is superseded and must not be used.
   - `/app/stellar` now just switches to Stellar and opens the rule form.
   - The rest of the app follows the chain too:
     - `/app/settings`: Stellar testnet banner; Telegram alerts linked with
-      Freighter (SEP-53 signed message; the bot then messages the owner on
+      the connected Stellar wallet (SEP-53 signed message; the bot then messages the owner on
       each payment from their Stellar rules); connection (policy
-      contract, Soroban RPC, Freighter account, explorer links); status
+      contract, Soroban RPC, wallet with change/disconnect, account, explorer links); status
       (RPC reachable, latest ledger, escrow model, rules tracked here).
     - Getting-started guide and spotlight tour: Stellar steps (connect
-      Freighter, create a rule, fund its escrow, watch payments) from
+      a Stellar wallet, create a rule, fund its escrow, watch payments) from
       `lib/tour.ts`, with checklist progress kept per chain.
     - Stellar dashboard: a "Your first run" checklist like the NEAR one.
     - Sidebar Docs and `/app/docs` open `/docs#stellar`, a Stellar page in
@@ -127,5 +135,6 @@ mandate's escrow, before enabling the flag anywhere public.
 Known MVP limits: one asset per mandate. A new mandate pays nothing
 until its owner deposits; the owner can `withdraw_unspent` from its
 escrow at any time, including after revoke or expiry. Mandates are
-persistent entries kept alive ~30 days from last use. Freighter is the
-only wired wallet; other Stellar wallets use the CLI runbook.
+persistent entries kept alive ~30 days from last use. Hardware wallets
+(Ledger, Trezor) and WalletConnect are not in the picker yet: they need
+extra kit configuration.

@@ -19,52 +19,48 @@ const STATUS_TONE: Record<MandateStatus, "ok" | "warn" | "bad" | "neutral"> = {
 
 export const xlm = (v: bigint | null) => (v === null ? "n/a" : `${formatStroops(v.toString())} XLM`);
 
-/** Header wallet control on the Stellar rail (Freighter, testnet only). */
+/**
+ * Header wallet control on the Stellar rail (testnet only). Connecting opens
+ * the Stellar Wallets Kit picker, which lists every supported Stellar wallet.
+ */
 export function StellarWalletButton() {
-  const { stellarWalletState: s, connectStellarWallet } = useRail();
+  const { stellarWalletState: s, connectStellarWallet, disconnectStellarWallet } = useRail();
   const [busy, setBusy] = useState(false);
-  if (s.status === "connected") {
+  const pick = async () => {
+    setBusy(true);
+    try {
+      await connectStellarWallet();
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (s.status === "connected" || s.status === "wrong-network") {
+    const ok = s.status === "connected";
     return (
-      <span
-        className="hidden sm:inline-flex flex-none items-center gap-2 whitespace-nowrap rounded-full border border-line dark:border-dark-border bg-white dark:bg-dark-card px-3 py-1.5 font-mono text-[12px] text-ink dark:text-white shadow-2xs"
-        title={`${s.address} · Freighter on Stellar testnet`}
-      >
-        {shortAddr(s.address, 6, 4)}
-        <span className="text-dim dark:text-dark-dim">·</span>
-        <span className="font-semibold text-accent dark:text-[#46D9A4]">Freighter</span>
-      </span>
-    );
-  }
-  if (s.status === "wrong-network") {
-    return <Pill tone="bad">Freighter not on testnet</Pill>;
-  }
-  if (s.status === "not-installed") {
-    return (
-      <a
-        href="https://www.freighter.app/"
-        target="_blank"
-        rel="noreferrer"
-        className="text-[12.5px] font-semibold text-mute underline underline-offset-4 hover:text-ink dark:text-dark-mute dark:hover:text-white"
-      >
-        Install Freighter
-      </a>
+      <div className="flex items-center gap-2">
+        {ok ? (
+          <button
+            type="button"
+            onClick={() => void pick()}
+            className="hidden sm:inline-flex flex-none items-center gap-2 whitespace-nowrap rounded-full border border-line dark:border-dark-border bg-white dark:bg-dark-card px-3 py-1.5 font-mono text-[12px] text-ink dark:text-white shadow-2xs hover:border-ink/30 dark:hover:border-white/30"
+            title={`${s.address} · ${s.walletName} on Stellar testnet. Click to change wallet.`}
+          >
+            {shortAddr(s.address, 6, 4)}
+            <span className="text-dim dark:text-dark-dim">·</span>
+            <span className="font-semibold text-accent dark:text-[#46D9A4]">{s.walletName}</span>
+          </button>
+        ) : (
+          <Pill tone="bad">{s.walletName} not on testnet</Pill>
+        )}
+        <Btn size="sm" variant="outline" onClick={() => void disconnectStellarWallet()}>
+          Disconnect
+        </Btn>
+      </div>
     );
   }
   return (
-    <Btn
-      size="sm"
-      busy={busy}
-      disabled={s.status === "unknown"}
-      onClick={async () => {
-        setBusy(true);
-        try {
-          await connectStellarWallet();
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      {s.status === "unknown" ? "Checking wallet" : "Connect Freighter"}
+    <Btn size="sm" busy={busy} disabled={s.status === "unknown"} onClick={() => void pick()}>
+      {s.status === "unknown" ? "Checking wallet" : "Connect wallet"}
     </Btn>
   );
 }

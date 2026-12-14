@@ -43,7 +43,7 @@ const short = (s: string) => (s.length > 14 ? `${s.slice(0, 8)}…${s.slice(-6)}
  * in the `bridle_policy` Soroban contract on Stellar testnet, not in the
  * NEAR contract (whose Chain enum has no Stellar). This form validates
  * against the same rules the contract enforces, previews the exact
- * invocation, and — when Freighter is installed and on testnet — builds,
+ * invocation, and — when a Stellar wallet is connected on testnet — builds,
  * simulates, signs and submits it via Soroban RPC, reporting each phase
  * honestly (unsigned/simulated/submitted/confirmed/failed). Copy is for
  * owners, not developers: no method names, RPC or CLI on screen.
@@ -55,7 +55,7 @@ const PHASE_LABEL: Record<TxState["phase"], string> = {
   building: "preparing…",
   simulating: "checking it with Stellar…",
   simulated: "check passed, not signed yet",
-  "awaiting-signature": "waiting for you to sign in Freighter…",
+  "awaiting-signature": "waiting for you to sign in your wallet…",
   submitting: "sending…",
   submitted: "sent, waiting for Stellar to confirm",
   confirmed: "done, confirmed on Stellar testnet",
@@ -82,7 +82,7 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
   const [testAmount, setTestAmount] = useState("5");
   const [escrowAmount, setEscrowAmount] = useState("100");
   const [mandateId, setMandateId] = useState(initialMandateId);
-  // One Freighter connection for the whole app (header, dashboard, this form).
+  // One Stellar wallet connection for the whole app (header, dashboard, this form).
   const { stellarWallet: wallet, stellarWalletState: walletState, connectStellarWallet } = useRail();
   const [tx, setTx] = useState<TxState>({ phase: "idle" });
   const transport = useMemo(
@@ -188,7 +188,7 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
           </span>
         </div>
         <Notice tone="warn" title="Test tokens only">
-          You sign each step in Freighter. A step only shows as done once Stellar testnet confirms it.
+          You sign each step in your Stellar wallet. A step only shows as done once Stellar testnet confirms it.
         </Notice>
       </Card>
 
@@ -254,27 +254,20 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
       <Card className="space-y-4 p-5 sm:p-7">
         <Label>Create on Stellar</Label>
         {walletState.status === "unknown" && (
-          <p className="text-sm text-mute dark:text-dark-mute" role="status">Checking for Freighter…</p>
-        )}
-        {walletState.status === "not-installed" && (
-          <Notice tone="warn" title="Freighter not detected">
-            No Stellar wallet was found in this browser. Install{" "}
-            <a className="underline" href="https://www.freighter.app/" target="_blank" rel="noreferrer">Freighter</a>,
-            switch it to Testnet, and reload this page.
-          </Notice>
+          <p className="text-sm text-mute dark:text-dark-mute" role="status">Checking for a connected wallet…</p>
         )}
         {walletState.status === "not-connected" && (
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-sm text-mute dark:text-dark-mute">
-              Freighter is installed but not connected to Bridle yet.
+              Connect a Stellar wallet to sign. Pick from Varial (Freighter), xBull, Lobstr, Albedo and more.
             </p>
-            <Btn size="sm" onClick={() => void connectWallet()}>Connect Freighter</Btn>
+            <Btn size="sm" onClick={() => void connectWallet()}>Connect wallet</Btn>
           </div>
         )}
         {walletState.status === "wrong-network" && (
           <Notice tone="bad" title="Wallet is not on Stellar testnet">
             Connected as <span className="font-mono">{short(walletState.address)}</span>, but
-            Freighter is on another network. Switch it to Testnet to sign.
+            {walletState.walletName} is on another network. Switch it to Testnet to sign.
           </Notice>
         )}
         {walletState.status === "error" && (
@@ -300,7 +293,7 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
           </Btn>
           {!connectedAddress && (
             <p className="self-center text-sm text-mute dark:text-dark-mute">
-              Connect Freighter to create this rule.
+              Connect a Stellar wallet to create this rule.
             </p>
           )}
         </div>

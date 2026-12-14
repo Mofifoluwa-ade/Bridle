@@ -74,10 +74,10 @@ export const STELLAR_TOUR_STEPS: TourStep[] = [
     id: 1,
     questNumber: "STEP 1",
     targetId: "tour-wallet-btn",
-    title: "Connect Freighter",
+    title: "Connect a Stellar wallet",
     description:
-      "Connect the Freighter wallet on Stellar testnet. You sign every rule change yourself; Bridle never holds your keys.",
-    actionText: "Connect Freighter",
+      "Connect any Stellar wallet on testnet: Varial (Freighter), xBull, Lobstr, Albedo and more. You sign every rule change yourself; Bridle never holds your keys.",
+    actionText: "Connect wallet",
     route: "/app",
   },
   {

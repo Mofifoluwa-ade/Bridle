@@ -28,13 +28,13 @@
     "watcher:stellar:once": "node --experimental-strip-types scripts/stellar-watcher.mts --once"
   },
   "dependencies": {
+    "@creit.tech/stellar-wallets-kit": "^2.8.0",
     "@hot-labs/near-connect": "^0.11.4",
     "@near-js/crypto": "^2.5.1",
     "@near-js/transactions": "^2.5.1",
     "@near-js/utils": "^2.5.1",
     "@noble/curves": "1.8.1",
     "@noble/hashes": "^1.7.1",
-    "@stellar/freighter-api": "^6.0.1",
     "@stellar/stellar-sdk": "^17.5.0",
     "@vercel/analytics": "^2.0.1",
     "near-api-js": "^7.5.3",
