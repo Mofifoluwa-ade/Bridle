@@ -13,6 +13,7 @@ import { useTour } from "./SpotlightTour";
 import { useAccountBalance } from "@/hooks/useNearBalance";
 import { RailSwitcher, railSupportsPath, useRail, useStellarAddress, type Rail } from "./ChainRail";
 import { StellarWalletButton, SupersededContractNotice } from "./stellar/StellarParts";
+import { isStellarAdmin } from "@/lib/stellar/admin";
 
 type SubNavItem = {
   href: string;
@@ -251,12 +252,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const stellarAddress = useStellarAddress();
   // Docs open on the page for the chain you are on.
   const docsHref = stellar ? "/docs#stellar" : "/docs";
-  // The owner monitor only shows in the nav for the contract account itself.
-  const navItems = stellar
-    ? STELLAR_NAV_ITEMS
-    : accountId && accountId === CONFIG.contractId
-      ? [...NAV_ITEMS, ADMIN_ITEM]
-      : NAV_ITEMS;
+  // The owner monitor only shows in the nav for the NEAR contract account or
+  // the Stellar deployer. It covers both chains.
+  const isAdmin = (!!accountId && accountId === CONFIG.contractId) || isStellarAdmin(stellarAddress);
+  const baseNav = stellar ? STELLAR_NAV_ITEMS : NAV_ITEMS;
+  const navItems = isAdmin ? [...baseNav, ADMIN_ITEM] : baseNav;
   const tabs = stellar ? TABS.filter((t) => t.href !== "/app/send") : TABS;
   // Switching chain keeps you on the same page when the other chain has it.
   const onRailSwitch = (next: Rail) => {

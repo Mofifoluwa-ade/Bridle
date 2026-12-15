@@ -7,7 +7,7 @@
 export type Rail = "near" | "stellar";
 
 /** Pages with a Stellar version. Everything else under /app is NEAR only. */
-const STELLAR_PATHS = ["/app/mandates/new", "/app/watch", "/app/settings", "/app/docs", "/app/stellar"];
+const STELLAR_PATHS = ["/app/mandates/new", "/app/watch", "/app/settings", "/app/docs", "/app/stellar", "/app/admin"];
 
 export function railSupportsPath(rail: Rail, path: string): boolean {
   if (rail === "near") return true;

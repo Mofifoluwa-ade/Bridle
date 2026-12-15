@@ -6,10 +6,19 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AreaChart, ChartNote, Funnel, StackedBars } from "@/components/app/charts";
 import { Card, Empty, Label, PageHeader, Skeleton, STATUS, StatusPill } from "@/components/app/ui";
 import { AdminUnlock } from "@/components/app/AdminUnlock";
+import { Row, StatCard, Tile } from "@/components/app/admin/parts";
 import { watchPass } from "@/lib/adminPass";
 import { PeopleInsight } from "@/components/app/PeopleInsight";
 import { useWallet } from "@/components/app/WalletProvider";
-import { usePoll } from "@/hooks/usePoll";
+import { usePoll, type Live } from "@/hooks/usePoll";
+import { useRail } from "@/components/app/ChainRail";
+import { ChainLogo } from "@/components/ChainLogo";
+import { StellarMonitor } from "@/components/app/admin/StellarMonitor";
+import { useNearPrice } from "@/hooks/useNearBalance";
+import { useXlmPrice } from "@/hooks/useXlmBalance";
+import { STELLAR } from "@/lib/stellar/config";
+import { isStellarAdmin, loadStellarOverview, stellarStats, xlmNumber, type StellarOverview } from "@/lib/stellar/admin";
+import type { Rail } from "@/lib/rail";
 import {
   STUCK_SIGNING_MS,
   bucketDaily,
@@ -59,12 +68,20 @@ async function loadAll() {
   return { counts, proposals, mandates, config, balance, truncated: counts.proposals > MAX_PROPOSALS };
 }
 
+type NearData = Awaited<ReturnType<typeof loadAll>>;
+
 export default function Admin() {
   const { accountId, ready } = useWallet();
-  // Everyone except the contract account gets the ordinary 404, as if the page did not exist.
-  // Wait for the wallet to finish restoring first so the owner is not turned away on a slow load.
-  if (ready && accountId !== CONFIG.contractId) notFound();
-  if (!ready) {
+  const { rail, stellarWalletState } = useRail();
+  const nearAdmin = ready && !!CONFIG.contractId && accountId === CONFIG.contractId;
+  const stellarAdmin = stellarWalletState.status === "connected" && isStellarAdmin(stellarWalletState.address);
+  // The Stellar wallet is only restored on the Stellar rail; wait for it there.
+  const stellarPending = rail === "stellar" && stellarWalletState.status === "unknown";
+  // Everyone except the NEAR contract account and the Stellar deployer gets the
+  // ordinary 404, as if the page did not exist. Wait for wallets to restore first
+  // so the owner is not turned away on a slow load.
+  if (ready && !nearAdmin && !stellarAdmin && !stellarPending) notFound();
+  if (!nearAdmin && !stellarAdmin) {
     return (
       <div className="grid gap-4 md:grid-cols-3">
         {[0, 1, 2].map((i) => (
@@ -76,13 +93,181 @@ export default function Admin() {
   return (
     <>
       <PageHeader title="Monitor" lead="How Bridle is doing on-chain: activity, money moved, and anything that needs attention." />
-      <Body />
+      <Monitor />
     </>
   );
 }
 
-function Body() {
-  const live = usePoll("admin", loadAll, 30_000);
+function Monitor() {
+  const { rail } = useRail();
+  const [chain, setChain] = useState<Rail>(rail);
+  useEffect(() => setChain(rail), [rail]);
+  const near = usePoll(CONFIG.contractId ? "admin" : null, loadAll, 30_000);
+  const stellar = usePoll(STELLAR.enabled ? "admin-stellar" : null, () => loadStellarOverview(), 60_000);
+  const tabs: { id: Rail; label: string }[] = [
+    { id: "near", label: "NEAR" },
+    ...(STELLAR.enabled ? [{ id: "stellar" as const, label: "Stellar" }] : []),
+  ];
+  return (
+    <div className="space-y-5">
+      <AllChains
+        near={{ data: near.data, error: near.error, off: !CONFIG.contractId }}
+        stellar={{ data: stellar.data, error: stellar.error, off: false }}
+      />
+      {tabs.length > 1 && (
+        <div role="tablist" aria-label="Chain" className="inline-flex rounded-xl border border-line bg-white p-1 dark:border-dark-border dark:bg-dark-card">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={chain === t.id}
+              onClick={() => setChain(t.id)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
+                chain === t.id ? "bg-ink text-white dark:bg-white dark:text-ink" : "text-mute hover:text-ink dark:text-dark-mute dark:hover:text-white"
+              }`}
+            >
+              <ChainLogo chain={t.id} size={14} label={false} />
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {chain === "stellar" ? (
+        <StellarMonitor live={stellar} />
+      ) : CONFIG.contractId ? (
+        <Body live={near} />
+      ) : (
+        <Card className="p-5 sm:p-6">
+          <Empty title="NEAR is not connected">This version of Bridle has no NEAR contract configured.</Empty>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+/** One line per chain, plus a total, so the whole of Bridle reads at a glance. */
+type ChainLoad<T> = { data: T | null; error: string | null; off: boolean };
+
+function AllChains({ near: nearLoad, stellar: stellarLoad }: { near: ChainLoad<NearData>; stellar: ChainLoad<StellarOverview> }) {
+  const near = nearLoad.data;
+  const stellar = stellarLoad.data;
+  const { price: nearPrice } = useNearPrice();
+  const xlmPrice = useXlmPrice();
+  const nowMs = Date.now();
+  const n = near
+    ? (() => {
+        const usdc = sum(volumeEvents(near.proposals, "USD"));
+        const nearVol = sum(volumeEvents(near.proposals, "NEAR"));
+        const stuck = near.proposals.filter((p) => p.status === "Signing" && nowMs - executableMs(p) > STUCK_SIGNING_MS).length;
+        const open = near.proposals.filter((p) => p.status === "Waiting" || p.status === "Ready" || p.status === "Flagged").length;
+        return {
+          rules: near.counts.mandates,
+          active: near.mandates.filter((m) => m.state === "Active" && BigInt(m.expires_at) / 1_000_000n > BigInt(nowMs)).length,
+          payments: near.proposals.filter((p) => p.status === "Executed").length,
+          usd: nearPrice === null && nearVol > 0 ? null : usdc + nearVol * (nearPrice ?? 0),
+          native: `${usdc.toFixed(2)} USDC${nearVol > 0 ? ` + ${nearVol.toFixed(2)} NEAR` : ""}`,
+          attention: stuck + open,
+        };
+      })()
+    : null;
+  const st = stellar
+    ? (() => {
+        const s = stellarStats(stellar);
+        const ids = new Set([...s.attention.unfunded, ...s.attention.lowEscrow, ...s.attention.expiringSoon].map((m) => m.id));
+        const paid = xlmNumber(s.spent);
+        return {
+          rules: s.rules,
+          active: s.byStatus.Active,
+          payments: s.payments.length,
+          usd: xlmPrice === null ? (paid > 0 ? null : 0) : paid * xlmPrice,
+          native: `${paid.toLocaleString("en-US", { maximumFractionDigits: 2 })} XLM`,
+          attention: ids.size,
+        };
+      })()
+    : null;
+  const rows = [
+    { chain: "near" as const, name: "NEAR", d: n, load: nearLoad },
+    ...(STELLAR.enabled ? [{ chain: "stellar" as const, name: "Stellar", d: st, load: stellarLoad }] : []),
+  ];
+  // Totals wait only for chains that are still loading; a chain that is off or failed counts as nothing.
+  const pending = rows.some((r) => !r.d && !r.load.off && !r.load.error);
+  const total = (k: "rules" | "active" | "payments" | "attention") => rows.reduce((a, r) => a + (r.d ? r.d[k] : 0), 0);
+  const allLoaded = !pending;
+  const totalUsd = rows.some((r) => r.d && r.d.usd === null) ? null : rows.reduce((a, r) => a + (r.d?.usd ?? 0), 0);
+  const usd = (v: number | null) => (v === null ? "—" : v >= 1000 ? `$${(v / 1000).toFixed(1)}K` : `$${v.toFixed(2)}`);
+  const cell = "px-3 py-2.5 text-right font-mono text-[13px] tabular-nums text-ink dark:text-white";
+  const head = "px-3 pb-2 font-mono text-[10.5px] font-normal uppercase tracking-label text-mute dark:text-dark-mute";
+  return (
+    <Card className="p-5 sm:p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <Label>All chains</Label>
+        <span className="font-mono text-[12px] text-mute dark:text-dark-mute">Money at market rate · testnet tokens</span>
+      </div>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[560px] border-collapse">
+          <thead>
+            <tr>
+              <th className={`${head} text-left`}>Chain</th>
+              <th className={`${head} text-right`}>Rules</th>
+              <th className={`${head} text-right`}>Active</th>
+              <th className={`${head} text-right`}>Payments sent</th>
+              <th className={`${head} text-right`}>Money moved</th>
+              <th className={`${head} text-right`}>Needs attention</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line dark:divide-dark-border">
+            {rows.map((r) => (
+              <tr key={r.chain}>
+                <td className="px-3 py-2.5 text-[14px] font-medium text-ink dark:text-white">
+                  <span className="inline-flex items-center gap-2">
+                    <ChainLogo chain={r.chain} size={16} label={false} />
+                    {r.name}
+                  </span>
+                </td>
+                {r.d ? (
+                  <>
+                    <td className={cell}>{r.d.rules}</td>
+                    <td className={cell}>{r.d.active}</td>
+                    <td className={cell}>
+                      {r.d.payments}
+                      {r.chain === "stellar" && <span className="text-mute dark:text-dark-mute">*</span>}
+                    </td>
+                    <td className={cell} title={r.d.native}>
+                      {usd(r.d.usd)}
+                    </td>
+                    <td className={`${cell} ${r.d.attention > 0 ? "!text-warn" : ""}`}>{r.d.attention}</td>
+                  </>
+                ) : (
+                  <td colSpan={5} className="px-3 py-2.5 text-right text-[13px] text-mute dark:text-dark-mute">
+                    {r.load.off ? "Not set up" : r.load.error ? "Could not load" : "Loading…"}
+                  </td>
+                )}
+              </tr>
+            ))}
+            {rows.length > 1 && (
+              <tr className="border-t-2 border-line dark:border-dark-border">
+                <td className="px-3 py-2.5 text-[14px] font-semibold text-ink dark:text-white">Total</td>
+                <td className={`${cell} font-semibold`}>{allLoaded ? total("rules") : "…"}</td>
+                <td className={`${cell} font-semibold`}>{allLoaded ? total("active") : "…"}</td>
+                <td className={`${cell} font-semibold`}>{allLoaded ? total("payments") : "…"}</td>
+                <td className={`${cell} font-semibold`}>{allLoaded ? usd(totalUsd) : "…"}</td>
+                <td className={`${cell} font-semibold`}>{allLoaded ? total("attention") : "…"}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {STELLAR.enabled && (
+        <p className="mt-3 text-[12px] leading-relaxed text-mute dark:text-dark-mute">
+          * Stellar keeps about a week of activity, so its payment count covers the last {stellar?.activityDays || 6} days. Money moved is since launch on both chains. Hover a figure for the token amounts.
+        </p>
+      )}
+    </Card>
+  );
+}
+
+function Body({ live }: { live: Live<NearData> }) {
   const d = live.data;
   if (!d) {
     return live.error ? (
@@ -317,64 +502,8 @@ function Body() {
   );
 }
 
-function StatCard({
-  title,
-  sub,
-  change,
-  chart,
-  stats,
-}: {
-  title: string;
-  sub: string;
-  change: number | null;
-  chart: ReactNode;
-  stats: [string, string][];
-}) {
-  return (
-    <div className="rounded-3xl border border-line bg-gradient-to-b from-accent-tint/70 via-white to-white p-5 shadow-xs dark:border-dark-border dark:from-accent-tint/10 dark:via-dark-card dark:to-dark-card sm:p-6">
-      <h2 className="text-[17px] font-semibold text-ink dark:text-white">{title}</h2>
-      <div className="mt-1 flex flex-wrap items-center gap-2 text-[14px] text-mute dark:text-dark-mute">
-        {sub}
-        {change !== null && (
-          <span
-            className={`rounded-full px-2 py-0.5 font-mono text-[12px] font-semibold ${
-              change >= 0 ? "bg-accent-tint text-accent dark:bg-accent-tint/15 dark:text-accent-dark" : "bg-red-50 text-bad dark:bg-red-500/10"
-            }`}
-          >
-            {change >= 0 ? "↑" : "↓"} {Math.abs(change).toFixed(1)}%
-          </span>
-        )}
-      </div>
-      <div className="mt-5">{chart}</div>
-      <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5">
-        {stats.map(([k, v]) => (
-          <div key={k} className="min-w-0">
-            <p className="font-mono text-[11px] uppercase tracking-label text-mute dark:text-dark-mute">{k}</p>
-            <p className="mt-1 truncate text-[24px] font-light tracking-tight text-ink dark:text-white">{v}</p>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
 
-function Tile({ label, value, bad }: { label: string; value: number; bad?: boolean }) {
-  return (
-    <div className={`rounded-2xl border p-3.5 ${bad ? "border-bad/30 bg-red-50 dark:bg-red-500/10" : "border-line bg-paper/60 dark:border-dark-border dark:bg-dark-bg/60"}`}>
-      <p className="font-mono text-[11px] uppercase tracking-label text-mute dark:text-dark-mute">{label}</p>
-      <p className={`mt-1 text-[28px] font-semibold ${bad ? "text-bad" : "text-ink dark:text-white"}`}>{value}</p>
-    </div>
-  );
-}
 
-function Row({ k, children }: { k: string; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4">
-      <dt className="flex-none text-mute dark:text-dark-mute">{k}</dt>
-      <dd className="min-w-0 text-right font-mono text-[13px] text-ink dark:text-white [overflow-wrap:anywhere]">{children}</dd>
-    </div>
-  );
-}
 
 type VisitEvent = TrackEvent;
 
