@@ -33,6 +33,13 @@ export interface StellarWallet extends StellarSigner {
   listWallets(): Promise<StellarWalletOption[]>;
   /** Connect the wallet with this id; resolves to the resulting state, never fakes one. */
   connect(walletId: string): Promise<WalletState>;
+  /**
+   * Re-read which account the wallet is on now, without a prompt. Wallets let
+   * people switch accounts at any time; the kit only remembers the account
+   * picked at connect. Falls back to the remembered account for wallets that
+   * cannot be asked silently.
+   */
+  sync(): Promise<WalletState>;
   /** Forget the connected wallet in this browser. */
   disconnect(): Promise<WalletState>;
   /** Sign a plain-text message (SEP-53). Returns the base64 signature. Moves no funds. */
@@ -63,7 +70,12 @@ export interface KitWalletInfo {
 export interface KitApi {
   init(params: { modules: never[]; network?: never; theme?: never }): void;
   /** Throws `{ code: -3 }` when no wallet has been picked. */
-  readonly selectedModule: { productId: string; productName: string };
+  readonly selectedModule: {
+    productId: string;
+    productName: string;
+    /** The wallet's own address read; with skipRequestAccess it never prompts (Varial and a few others). */
+    getAddress?(params?: { skipRequestAccess?: boolean }): Promise<{ address: string }>;
+  };
   setWallet(id: string): void;
   /** The address the kit remembers (no wallet prompt). */
   getAddress(): Promise<{ address: string }>;
@@ -103,6 +115,8 @@ async function loadKit(): Promise<KitBundle> {
 export const CONNECT_TIMEOUT_MS = 120_000;
 /** How long the silent restore on page load may take before we stop waiting. */
 export const DETECT_TIMEOUT_MS = 8_000;
+/** How long a silent "which account are you on" read may take. */
+export const SYNC_TIMEOUT_MS = 4_000;
 /** How long the installed-wallet scan may take. Each wallet already gets 1s. */
 const LIST_TIMEOUT_MS = 5_000;
 
@@ -234,6 +248,25 @@ export function createKitWallet(
     }
   }
 
+  /** Wallets whose current account can be read without opening a prompt. */
+  const SILENT_ADDRESS = new Set(["varial", "cactuslink", "dcent", "scopuly"]);
+
+  async function liveAddress(k: KitApi): Promise<string | null> {
+    let mod: KitApi["selectedModule"];
+    try {
+      mod = k.selectedModule;
+    } catch {
+      return null;
+    }
+    if (!SILENT_ADDRESS.has(mod.productId) || typeof mod.getAddress !== "function") return null;
+    try {
+      const { address } = await withTimeout(mod.getAddress({ skipRequestAccess: true }), SYNC_TIMEOUT_MS, "timeout");
+      return address || null;
+    } catch {
+      return null;
+    }
+  }
+
   async function restore(): Promise<WalletState> {
     try {
       const k = await kit();
@@ -244,6 +277,8 @@ export function createKitWallet(
       } catch {
         return { status: "not-connected" };
       }
+      // The remembered account can be out of date if the person switched accounts in the wallet.
+      address = (await liveAddress(k)) ?? address;
       if (!address) return { status: "not-connected" };
       return stateFor(k, address);
     } catch (e) {
@@ -258,6 +293,11 @@ export function createKitWallet(
       if (!inBrowser()) return { status: "not-connected" };
       // A wallet that never answers must not leave the app stuck on "Checking wallet".
       return withTimeout(restore(), DETECT_TIMEOUT_MS, "timeout").catch(() => ({ status: "not-connected" }) as WalletState);
+    },
+
+    async sync() {
+      if (!inBrowser()) return { status: "not-connected" };
+      return withTimeout(restore(), DETECT_TIMEOUT_MS, "timeout").catch(() => ({ status: "unknown" }) as WalletState);
     },
 
     async listWallets() {
@@ -340,7 +380,7 @@ export function createKitWallet(
         throw new Error(`${nameOf(k)} did not sign (rejected in the wallet?).`);
       }
       if (res.signerAddress && res.signerAddress !== address) {
-        throw new Error(`${nameOf(k)} signed with ${res.signerAddress}, not ${address}.`);
+        throw new Error(`${nameOf(k)} is on account ${res.signerAddress}, but this step needs ${address}. Nothing was signed.`);
       }
       return toBase64Signature(res.signedMessage);
     },
@@ -363,7 +403,7 @@ export function createKitWallet(
       }
       if (res.signerAddress && res.signerAddress !== opts.address) {
         throw new Error(
-          `${nameOf(k)} signed with ${res.signerAddress}, not the expected ${opts.address}. Nothing was submitted.`,
+          `${nameOf(k)} is on account ${res.signerAddress}, but this step needs ${opts.address}. Switch back to that account in ${nameOf(k)}, or press Change wallet to use the new one. Nothing was submitted.`,
         );
       }
       return res.signedTxXdr;

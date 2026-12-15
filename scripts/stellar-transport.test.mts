@@ -285,6 +285,39 @@ function mockKit(over: Partial<Record<keyof KitApi, unknown>> = {}, picked: stri
   assert.equal(s.status === "connected" && s.walletName, "Freighter");
 }
 {
+  // an account switched inside Varial is picked up without a prompt, on detect and on sync
+  let current = AGENT;
+  const asked: unknown[] = [];
+  const w = createKitWallet(
+    STELLAR.networkPassphrase,
+    mockKit(
+      {
+        selectedModule: {
+          productId: "varial",
+          productName: "Varial",
+          getAddress: async (p?: { skipRequestAccess?: boolean }) => {
+            asked.push(p);
+            return { address: current };
+          },
+        },
+      },
+      "Freighter",
+    ).load,
+  );
+  const first = await w.detect();
+  assert.equal(first.status === "connected" && first.address, AGENT);
+  current = OWNER;
+  const after = await w.sync();
+  assert.equal(after.status === "connected" && after.address, OWNER);
+  assert.ok(asked.every((p) => (p as { skipRequestAccess?: boolean })?.skipRequestAccess === true));
+}
+{
+  // wallets that would open a prompt to say their account keep the remembered one
+  const w = createKitWallet(STELLAR.networkPassphrase, mockKit({}, "Freighter").load);
+  const s = await w.sync();
+  assert.equal(s.status === "connected" && s.address, OWNER);
+}
+{
   // a wallet that fails says why, even when its error has no code (the kit labels those -1)
   const w = createKitWallet(
     STELLAR.networkPassphrase,
