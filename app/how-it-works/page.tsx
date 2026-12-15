@@ -60,7 +60,7 @@ export default function HowItWorksPage() {
         </h1>
         <p className="mt-5 max-w-[640px] text-base sm:text-lg leading-[1.65] text-mute dark:text-dark-mute">
           Bridle lets an AI agent spend without holding a key. You set the limits, the agent proposes payments, and a
-          contract on NEAR decides each one against your rules.
+          contract on NEAR or Stellar decides each one against your rules.
         </p>
 
         <ol className="mt-12 sm:mt-16 grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-10">
@@ -113,8 +113,9 @@ export default function HowItWorksPage() {
             ))}
           </ul>
           <p className="mt-6 max-w-[640px] text-[15px] leading-[1.65] text-mute dark:text-dark-mute">
-            Today Bridle runs on NEAR testnet. A ready payment is marked for signing; cross-chain signing is built for Base and Robinhood Chain
-            and Solana is planned, and nothing here moves real funds yet.
+            Today Bridle runs on NEAR testnet and Stellar testnet. On NEAR, a ready payment is marked for signing; cross-chain signing is built
+            for Base and Robinhood Chain. On Stellar, the contract pays XLM from the rule&apos;s escrow. Solana is planned, and nothing here
+            moves real funds yet.
           </p>
         </section>
 

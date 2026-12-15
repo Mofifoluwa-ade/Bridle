@@ -7,11 +7,11 @@ const mail = (subject: string, body: string) =>
 const faqs = [
   {
     q: "What can an agent's key do?",
-    a: "The MCP server uses a restricted NEAR function-call key to submit propose_payment calls. It cannot transfer funds, change a rule or withdraw a balance. Read-only tools and payment checks work without that key.",
+    a: "On NEAR, the MCP server uses a restricted function-call key to submit propose_payment calls. It cannot transfer funds, change a rule or withdraw a balance. On Stellar, the agent signs propose_payment with its own Stellar account, and the contract only pays from that rule's escrow, inside its limits. Read-only tools and payment checks work without any key.",
   },
   {
     q: "Which networks and assets are supported?",
-    a: "NEAR-native payments are made from a balance funded by the rule owner. USDC on Base Sepolia and USDG on Robinhood Chain testnet have been verified through NEAR Chain Signatures and the executor. Solana support is planned, not implemented. NEAR-native mandates are NEAR-only so their spending limits stay denominated in NEAR.",
+    a: "NEAR-native payments are made from a balance funded by the rule owner. USDC on Base Sepolia and USDG on Robinhood Chain testnet have been verified through NEAR Chain Signatures and the executor. On Stellar, rules pay native XLM from an escrow the owner deposits into the rule, enforced by a Soroban contract. Solana support is planned, not implemented. NEAR-native rules are NEAR-only so their spending limits stay denominated in NEAR.",
   },
   {
     q: "What happens when a payment is outside the rules?",
@@ -19,7 +19,7 @@ const faqs = [
   },
   {
     q: "What happens when a payment needs review?",
-    a: "A proposal above the rule's threshold waits through its challenge window. A watcher can flag it and the owner can veto it. A flagged proposal does not execute unless the owner dismisses the flag.",
+    a: "On NEAR, a proposal above the rule's threshold waits through its review window. A watcher can flag it and the owner can veto it. A flagged proposal does not execute unless the owner dismisses the flag. On Stellar, a payment above the review threshold waits for the owner's one-time approval.",
   },
   {
     q: "How do I connect an agent?",
@@ -27,11 +27,11 @@ const faqs = [
   },
   {
     q: "What do I still have to trust?",
-    a: "The NEAR signing network that produces Base and Robinhood Chain signatures, and the executor that broadcasts them. Bridle limits what an agent can ask for; it does not remove trust in those two parts. Native NEAR payments need neither: the contract pays them out itself.",
+    a: "The NEAR signing network that produces Base and Robinhood Chain signatures, and the executor that broadcasts them. Bridle limits what an agent can ask for; it does not remove trust in those two parts. Native NEAR and Stellar payments need neither: the contract pays them out itself.",
   },
   {
     q: "Is Bridle handling real funds?",
-    a: "No. On testnet for now: NEAR testnet, Base Sepolia and Robinhood Chain testnet. Use test assets only. The contract has had a self-audit in the open, not an independent audit, and is not presented as audited production infrastructure.",
+    a: "No. On testnet for now: NEAR testnet, Stellar testnet, Base Sepolia and Robinhood Chain testnet. Use test assets only. The contracts have had a self-audit in the open, not an independent audit, and are not presented as audited production infrastructure.",
   },
 ];
 

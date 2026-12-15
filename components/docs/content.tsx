@@ -197,13 +197,13 @@ function OverviewPage() {
     <div className="space-y-12 sm:space-y-16">
             <section id="overview" className="scroll-mt-24 space-y-4">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono font-medium border border-line dark:border-dark-border bg-white dark:bg-dark-card text-accent dark:text-[#46D9A4]">
-                <span>Near Testnet: bridle.testnet</span>
+                <span>Testnet: NEAR (bridle.testnet) and Stellar</span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-semibold tracking-heading text-ink dark:text-white">
                 Bridle Documentation
               </h1>
               <p className="text-lg leading-relaxed text-mute dark:text-dark-mute max-w-3xl">
-                Bridle is an on-chain safety harness that lets AI agents pay for APIs, compute, and services across blockchains without ever touching or holding a private key.
+                Bridle is an on-chain safety harness that lets AI agents pay for APIs, compute, and services across blockchains without ever touching or holding a private key. Rules are enforced on NEAR and on Stellar.
               </p>
 
               <div className="grid sm:grid-cols-3 gap-4 pt-4">
@@ -216,13 +216,13 @@ function OverviewPage() {
                 <div className="p-4 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card">
                   <p className="font-mono text-xs uppercase text-accent dark:text-[#46D9A4] font-semibold">Hard Contract Rules</p>
                   <p className="mt-1 text-xs text-mute dark:text-dark-mute">
-                    You set spending limits once on NEAR. The contract strictly validates every transfer.
+                    You set spending limits once, on NEAR or on Stellar. The contract strictly validates every transfer.
                   </p>
                 </div>
                 <div className="p-4 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card">
                   <p className="font-mono text-xs uppercase text-accent dark:text-[#46D9A4] font-semibold">Multi-Chain Signing</p>
                   <p className="mt-1 text-xs text-mute dark:text-dark-mute">
-                    Executes transfers to Base and Robinhood Chain (EVM) using NEAR Chain Signatures MPC, and pays native NEAR directly.
+                    Executes transfers to Base and Robinhood Chain (EVM) using NEAR Chain Signatures MPC, pays native NEAR directly, and pays XLM on Stellar from each rule&apos;s escrow.
                   </p>
                 </div>
               </div>
@@ -1080,7 +1080,7 @@ function FaqPage() {
                     Which blockchains are supported?
                   </h3>
                   <p className="text-xs text-mute dark:text-dark-mute leading-relaxed">
-                    Bridle coordinates payments on NEAR testnet and signs transactions for Base Sepolia and Robinhood Chain testnet (EVM) using NEAR Chain Signatures MPC. Solana is planned, not built. On testnet for now.
+                    Bridle coordinates payments on NEAR testnet and signs transactions for Base Sepolia and Robinhood Chain testnet (EVM) using NEAR Chain Signatures MPC. On Stellar testnet, a Soroban contract enforces the rule and pays XLM from the rule&apos;s escrow. Solana is planned, not built. On testnet for now.
                   </p>
                 </div>
               </div>

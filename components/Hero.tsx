@@ -17,6 +17,7 @@ export function Hero() {
             <ChainLogo chain="near" size={18} />
             <ChainLogo chain="base" size={18} className="-ml-0.5" />
             <ChainLogo chain="robinhood" size={18} className="-ml-0.5" />
+            <ChainLogo chain="stellar" size={18} className="-ml-0.5" />
             <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.12em] text-mute dark:text-dark-mute">
               Testnet
             </span>
@@ -34,7 +35,7 @@ export function Hero() {
             </span>
           </h1>
           <p className="mt-5 sm:mt-7 max-w-[520px] text-[17px] sm:text-[19px] leading-[1.65] text-mute dark:text-dark-mute">
-            Bridle is a NEAR contract that lets an AI agent pay across chains without holding a key to your funds. You sign the limits once. The contract enforces them, and you keep the veto.
+            Bridle lets an AI agent pay without holding a key to your funds. You sign the limits once, on NEAR or on Stellar. The contract enforces them, and you keep the veto.
           </p>
           <div className="mt-7 sm:mt-9 flex flex-wrap gap-3">
             <PrimaryButton href="/app/mandates/new" large>
@@ -43,7 +44,7 @@ export function Hero() {
             <SecondaryButton href="/mcp">Connect an agent</SecondaryButton>
           </div>
           <p className="mt-6 max-w-[520px] text-[13px] leading-[1.65] text-mute dark:text-dark-mute">
-            Your agent proposes payments with a restricted NEAR function-call key. It cannot change the rule or move funds directly.
+            Your agent can only propose payments: on NEAR with a restricted function-call key, on Stellar from the rule&rsquo;s own escrow. It cannot change the rule or move funds directly.
           </p>
           <p className="mt-3 max-w-[520px] text-[13px] leading-[1.65] text-mute dark:text-dark-mute">
             Test tokens only, nothing real is at stake.{" "}
@@ -59,6 +60,7 @@ export function Hero() {
           </p>
           <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-5 font-mono text-[10px] uppercase tracking-[0.1em] text-mute dark:border-dark-border dark:text-dark-mute">
             <span className="inline-flex items-center gap-2"><ChainLogo chain="near" size={16} />Native payments</span>
+            <span className="inline-flex items-center gap-2"><ChainLogo chain="stellar" size={16} />Native XLM</span>
             <span className="inline-flex items-center gap-2"><ChainLogo chain="base" size={16} /><ChainLogo chain="robinhood" size={16} className="-ml-1" />Via Chain Signatures</span>
             <span className="inline-flex items-center gap-2"><ChainLogo chain="solana" size={16} />Planned</span>
           </div>

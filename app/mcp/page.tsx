@@ -5,6 +5,7 @@ import { CodeBlock, CopyPromptButton } from "@/components/CopyButton";
 import { Container, Eyebrow } from "@/components/Container";
 import { Footer } from "@/components/Footer";
 import { Nav } from "@/components/Nav";
+import { ChainLogo } from "@/components/ChainLogo";
 import { AGENT_PROMPT } from "@/lib/agentPrompt";
 
 export const metadata: Metadata = ogMeta({
@@ -177,6 +178,26 @@ export default function McpPage() {
             On testnet for now. The local tool suite is tested against a mock chain, and Base and Robinhood Chain transfers have run end to end on testnet. A cleared proposal is not
             a completed transfer: use get_proposal or get_payment_receipt to verify execution and retrieve a destination
             transaction hash when one has been recorded. Solana signing and execution are not yet available.
+          </p>
+        </section>
+
+        <section className="mt-16 sm:mt-20" aria-labelledby="stellar-title">
+          <h2 id="stellar-title" className={`${h2} flex items-center gap-3`}>
+            <ChainLogo chain="stellar" size={26} label={false} />
+            Agents on Stellar
+          </h2>
+          <p className={`mt-4 max-w-[680px] ${body}`}>
+            The MCP server and its nine tools work with NEAR rules today. A Stellar rule is enforced by the{" "}
+            <code className="font-mono text-[13px]">bridle_policy</code> Soroban contract on Stellar testnet, and the agent
+            proposes by calling <code className="font-mono text-[13px]">propose_payment</code> on that contract, signed by
+            its own Stellar account.
+          </p>
+          <p className={`mt-3 max-w-[680px] ${body}`}>
+            The same limits hold: per-payment cap, total cap, approved recipients, expiry, and a review threshold above
+            which the owner approves once. The contract only pays XLM from that rule&apos;s own escrow, which the owner
+            deposits and can withdraw at any time. The agent account cannot change the rule or touch any other rule&apos;s
+            funds. Method names, arguments and error codes are in the{" "}
+            <Link href="/docs#stellar" className="underline underline-offset-2 hover:text-ink dark:hover:text-white">Stellar docs</Link>.
           </p>
         </section>
 
