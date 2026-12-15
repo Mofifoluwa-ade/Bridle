@@ -34,7 +34,7 @@ import {
 } from "@/lib/adminStats";
 import { CONFIG } from "@/lib/config";
 import { amountOf, formatNear, shortAddr, timeAgo } from "@/lib/format";
-import { api, contractBalance } from "@/lib/near";
+import { api, contractBalance, pauseState } from "@/lib/near";
 import { fetchStats, trackingConfigured, type DailyRow, type TrackEvent } from "@/lib/track";
 import { DAY_MS, dayStart, type DayPoint } from "@/lib/adminStats";
 import type { Mandate, Proposal, ProposalStatus } from "@/lib/types";
@@ -64,8 +64,12 @@ async function loadAll() {
     const got = await Promise.all(ids.slice(i, i + 20).map((id) => api.mandate(id).catch(() => null)));
     mandates.push(...got.filter((m): m is Mandate => !!m));
   }
-  const [config, balance] = await Promise.all([api.config().catch(() => null), contractBalance().catch(() => null)]);
-  return { counts, proposals, mandates, config, balance, truncated: counts.proposals > MAX_PROPOSALS };
+  const [config, balance, paused] = await Promise.all([
+    api.config().catch(() => null),
+    contractBalance().catch(() => null),
+    pauseState().catch(() => null),
+  ]);
+  return { counts, proposals, mandates, config, balance, paused, truncated: counts.proposals > MAX_PROPOSALS };
 }
 
 type NearData = Awaited<ReturnType<typeof loadAll>>;
@@ -386,6 +390,17 @@ function Body({ live }: { live: Live<NearData> }) {
             <Row k="Balance">{d.balance ? formatNear(d.balance) : "unavailable"}</Row>
             <Row k="Executor">{d.config ? shortAddr(d.config.executor, 10, 6) : "unavailable"}</Row>
             <Row k="Flag bond">{d.config ? `1/${d.config.flag_bond_divisor} of the cap` : "unavailable"}</Row>
+            <Row k="Emergency pause">
+              {d.paused === "on" ? (
+                <span className="font-semibold text-bad">On: payments and new rules are stopped</span>
+              ) : d.paused === "off" ? (
+                "Off"
+              ) : d.paused === "unsupported" ? (
+                "Needs the contract upgrade"
+              ) : (
+                "unavailable"
+              )}
+            </Row>
           </dl>
           <a
             href={`${CONFIG.explorer}/address/${CONFIG.contractId}`}

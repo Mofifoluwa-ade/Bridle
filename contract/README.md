@@ -37,7 +37,7 @@ Migrations make one pass over mandates/proposals, so run while there are few. Ma
 ## Test it
 
 ```bash
-cargo test            # 158 tests: policy rules, EVM transaction bytes (checked against viem), signing guards, audit regressions
+cargo test            # 170 tests: policy rules, EVM transaction bytes (checked against viem), signing guards, audit regressions
 ```
 
 (`rust-toolchain.toml` adds the wasm target. If you run plain `cargo check`, use `cargo check --tests`.)
@@ -66,6 +66,15 @@ You need an **owner** and an **agent** account (both `*.testnet`, free from the 
 | Agent | `post_bond` (payable), `propose_payment`, `withdraw_bond` |
 | Watcher | `flag` (payable) |
 | Anyone | `execute`, `expire_flag`, `apply_pending_limits`, `timeout_signing`, views (`get_signing`, `get_derivation_path`) |
-| Executor | `request_signature`, `report_execution`, `report_failure` |
+| Executor | `request_signature`, `report_execution`, `report_failure`, `pause` |
+| Contract account | `set_executor`, `set_fees`, `pause`, `unpause` |
+
+## Emergency pause
+
+`pause(reason)` stops the contract in one call. The contract account or the executor can pause; only the contract account can resume with `unpause`, so a stolen executor key can stop payments but never restart them. `is_paused` is a view.
+
+While paused the contract refuses new rules, funding, the agent's bond, proposals, `execute`, signatures for agent payments, claim links and `claim_payout`. Owners can still revoke, veto, flag, change limits, withdraw NEAR and their storage reserve, and withdraw from a rule's EVM address (the executor still signs owner withdrawals). Agents can still take their bond back, and claim-link senders can still cancel.
+
+The flag lives under its own storage key, not in the state struct, so this upgrade needs no migration: deploy the new wasm with no init call. `paused` and `unpaused` events are logged.
 
 Amounts are integers in smallest units (USDC and USDG have 6 decimals, NEAR 24). Bonds are yoctoNEAR.

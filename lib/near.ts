@@ -53,6 +53,20 @@ export const api = {
   config: () => view<{ executor: string; flag_bond_divisor: number }>("get_config"),
 };
 
+/** "unsupported" means the deployed contract predates the emergency pause (no `is_paused`). */
+export type PauseState = "on" | "off" | "unsupported";
+
+/** Whether the contract's emergency pause is on. Any failure other than a missing method throws. */
+export async function pauseState(): Promise<PauseState> {
+  try {
+    return (await view<boolean>("is_paused")) ? "on" : "off";
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/MethodNotFound|MethodResolveError|method .* not found|no such method/i.test(msg)) return "unsupported";
+    throw e;
+  }
+}
+
 /** `legacy` is true when the contract predates fees (no `get_fee_config`), so it has no `create_linkdrop` either. */
 export type Fees = { mandateFee: bigint; claimFee: bigint; legacy: boolean };
 

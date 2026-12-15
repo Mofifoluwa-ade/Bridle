@@ -12,6 +12,7 @@
     "address": "node dist/index.js address",
     "doctor": "node dist/index.js doctor",
     "once": "node dist/index.js once",
+    "pause": "node dist/index.js pause",
     "start": "node dist/index.js run"
   },
   "dependencies": {

@@ -212,6 +212,19 @@ Upgrade: the state gains two maps. From a contract running the fees layout (#101
 - **Upgrade:** from the pre-L3/L6 layout call `migrate_v7` once after deploying; it adds the claimable ledger
   (empty) and builds both indexes in one pass. Older migrate paths build the indexes too. (Live
   testnet is already past this layout; its upgrade is `migrate_v8` — see the claim-links section.)
+## Emergency pause
+
+- `pause(reason)` by the contract account or the executor; `unpause()` by the contract account
+  only (`#[private]` plus an explicit predecessor check). The executor holds the hot key, so it
+  may stop payments but never restart them.
+- While paused: `create_mandate*`, `fund_mandate`, `fund_storage`, `post_bond`, `propose_payment`,
+  `execute`, `request_signature` for agent payments, `create_linkdrop`, `claim`,
+  `create_account_and_claim` and `claim_payout` refuse. Owner exits stay open: revoke, veto, flag
+  handling, limit changes, NEAR and reserve withdrawals, owner EVM withdrawals (signed while
+  paused because they are sweeps), `withdraw_bond`, `cancel_claim`, and the signing timeouts.
+- Stored under the `PAUSED` storage key outside `Bridle`, so no state layout changed and no
+  migrator is needed. Covered by `tests/pause.rs`.
+
 ## Mainnet readiness: executor rotation, MPC fee, deployment config (audit M5)
 
 - **Executor rotation.** `set_executor` (contract account only, like `set_fees`) replaces the

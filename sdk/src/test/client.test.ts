@@ -8,7 +8,7 @@ import { BASE_OK, NOW_NS, mandate, proposal } from "./fixtures.js";
 const HASH = "11111111111111111111111111111111";
 
 /** A fake chain: answers get_mandate / get_proposal views and the block clock from the given maps. */
-function chain(data: { mandates?: Record<number, unknown>; proposals?: Record<number, unknown[]> }) {
+function chain(data: { mandates?: Record<number, unknown>; proposals?: Record<number, unknown[]>; paused?: boolean }) {
   const counts: Record<number, number> = {};
   const fetchFn: typeof fetch = async (_url, init) => {
     const r = JSON.parse(String((init as RequestInit).body));
@@ -17,6 +17,7 @@ function chain(data: { mandates?: Record<number, unknown>; proposals?: Record<nu
     const args = JSON.parse(Buffer.from(r.params.args_base64, "base64").toString());
     let out: unknown = null;
     if (r.params.method_name === "get_mandate") out = data.mandates?.[args.mandate_id] ?? null;
+    if (r.params.method_name === "is_paused") out = data.paused ?? false;
     if (r.params.method_name === "get_proposal") {
       const seq = data.proposals?.[args.proposal_id] ?? [];
       const i = counts[args.proposal_id] ?? 0;
@@ -42,6 +43,13 @@ test("rule() reads limits and what is left today", async () => {
 test("rule() says so when the rule does not exist", async () => {
   const b = new Bridle({ contract: "bridle.testnet", fetch: chain({}) });
   await assert.rejects(() => b.rule(9), (e) => e instanceof BridleError && /No rule with id 9/.test(e.message));
+});
+
+test("check() reports the emergency pause before any rule", async () => {
+  const b = new Bridle({ contract: "bridle.testnet", fetch: chain({ mandates: { 1: mandate() }, paused: true }) });
+  assert.equal(await b.paused(), true);
+  const r = await b.check(1, { chain: "Base", amount: "5", recipient: BASE_OK });
+  assert.deepEqual(r.outcome === "blocked" && r.rule, "paused");
 });
 
 test("check() blocks, holds for review, or clears, and writes nothing", async () => {

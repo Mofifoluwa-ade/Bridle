@@ -574,6 +574,22 @@ fn require_unmigrated() {
     );
 }
 
+/// Emergency pause flag. Kept under its own storage key, outside the `Bridle` struct, so adding
+/// it needs no state migration: a deployment that never paused simply has no key. `Key` prefixes
+/// are single bytes and the state lives under `STATE`, so this key collides with neither.
+const PAUSED_KEY: &[u8] = b"PAUSED";
+
+fn paused() -> bool {
+    env::storage_read(PAUSED_KEY).is_some_and(|v| v.first() == Some(&1))
+}
+
+/// Refuses while paused. Guards everything that moves money to someone other than its owner or
+/// brings new money in. What an owner needs to protect themselves (revoke, veto, flag, owner
+/// withdrawals, the agent's bond and storage reserve refunds, cancelling a claim link) stays open.
+fn require_not_paused() {
+    require!(!paused(), "Bridle is paused. Payments and new rules are on hold; owners can still revoke and withdraw");
+}
+
 #[near]
 impl Bridle {
     #[init]
@@ -688,6 +704,43 @@ impl Bridle {
             "executor_set",
             format!("{{\"old\":\"{}\",\"new\":\"{}\"}}", old, self.executor),
         );
+    }
+
+    /// Emergency stop. The contract account or the executor can pause; only the contract account
+    /// can resume. The executor's key is the hot one on a server, so letting it pause (and
+    /// nothing more) means a monitor can stop payments in seconds without the cold key, while a
+    /// stolen executor key still cannot restart them. While paused: no new rules, no funding,
+    /// no agent proposals, no execution, no agent payment signatures, no claim links or payouts.
+    pub fn pause(&mut self, reason: String) {
+        let who = env::predecessor_account_id();
+        require!(
+            who == env::current_account_id() || who == self.executor,
+            "only the contract account or the executor can pause"
+        );
+        require!(reason.len() <= 280, "reason is too long");
+        require!(!paused(), "already paused");
+        env::storage_write(PAUSED_KEY, &[1]);
+        event(
+            "paused",
+            format!("{{\"by\":\"{}\",\"reason\":{}}}", who, near_sdk::serde_json::to_string(&reason).unwrap()),
+        );
+    }
+
+    /// Resume after a pause. Contract account only, explicitly checked like `set_executor`.
+    #[private]
+    pub fn unpause(&mut self) {
+        require!(
+            env::predecessor_account_id() == env::current_account_id(),
+            "only the contract account can resume"
+        );
+        require!(paused(), "not paused");
+        env::storage_remove(PAUSED_KEY);
+        event("unpaused", format!("{{\"by\":\"{}\"}}", env::predecessor_account_id()));
+    }
+
+    /// Whether the emergency pause is on.
+    pub fn is_paused(&self) -> bool {
+        paused()
     }
 
     /// Upgrade a contract that has EVM owners but no per-owner index. Keeps all data and builds the
@@ -940,6 +993,7 @@ impl Bridle {
         bond: U128,
         expiry_days: u64,
     ) -> Mandate {
+        require_not_paused();
         require!(!chains.is_empty() && chains.len() <= MAX_CHAINS, "choose 1 to 4 chains");
         require!(!assets.is_empty() && assets.len() <= MAX_ASSETS, "choose 1 to 8 assets");
         for (i, c) in chains.iter().enumerate() {
@@ -1123,6 +1177,7 @@ impl Bridle {
     /// owner can take it back. The agent never touches this balance.
     #[payable]
     pub fn fund_mandate(&mut self, mandate_id: u64) {
+        require_not_paused();
         let m = self.mandate(mandate_id);
         self.require_direct_owner(&m, "only the owner can fund");
         let amt = env::attached_deposit().as_yoctonear();
@@ -1150,6 +1205,7 @@ impl Bridle {
     /// The owner tops up the mandate's storage reserve (it pays for the agent's proposals).
     #[payable]
     pub fn fund_storage(&mut self, mandate_id: u64) {
+        require_not_paused();
         let m = self.mandate(mandate_id);
         require!(env::predecessor_account_id() == m.owner, "only the owner can fund storage");
         let amt = env::attached_deposit().as_yoctonear();
@@ -1214,6 +1270,7 @@ impl Bridle {
     /// The agent posts its bond. Required before it can propose.
     #[payable]
     pub fn post_bond(&mut self, mandate_id: u64) {
+        require_not_paused();
         let mut m = self.mandate(mandate_id);
         require!(env::predecessor_account_id() == m.agent, "only the agent posts the bond");
         m.bond_posted = U128(m.bond_posted.0 + env::attached_deposit().as_yoctonear());
@@ -1230,6 +1287,7 @@ impl Bridle {
         amount: U128,
         recipient: String,
     ) -> Proposal {
+        require_not_paused();
         let mut m = self.mandate(mandate_id);
         require!(env::predecessor_account_id() == m.agent, "only the mandate's agent can propose");
         require!(recipient.len() <= MAX_RECIPIENT_LEN && asset.len() <= MAX_ASSET_LEN, "recipient or asset too long");
@@ -1457,6 +1515,7 @@ impl Bridle {
     /// MPC signer. Until the spike is done it only marks the proposal `Signing` and logs an event
     /// that the executor service reads.
     pub fn execute(&mut self, proposal_id: u64) {
+        require_not_paused();
         let mut p = self.proposal(proposal_id);
         let m = self.mandate(p.mandate_id);
         require!(m.state == MandateState::Active, "mandate is revoked");
@@ -1535,8 +1594,10 @@ impl Bridle {
         let p = self.proposal(proposal_id);
         let m = self.mandate(p.mandate_id);
         require!(p.status == ProposalStatus::Signing, "proposal is not being signed");
-        // An owner withdrawal may be signed after the mandate has ended; an agent payment may not.
+        // An owner withdrawal may be signed after the mandate has ended, and while paused; an
+        // agent payment may not.
         if !self.sweeps.contains(&proposal_id) {
+            require_not_paused();
             require!(m.state == MandateState::Active, "mandate is revoked");
             // L7: already cleared to Signing before/within the expiry grace; let it sign.
             require!(
@@ -1673,6 +1734,7 @@ impl Bridle {
     /// that read and this call refuses instead of silently shrinking the payout (audit L6).
     #[payable]
     pub fn create_linkdrop(&mut self, public_key: PublicKey, max_claim_fee: Option<U128>) -> Promise {
+        require_not_paused();
         let sender = env::predecessor_account_id();
         let attached = env::attached_deposit().as_yoctonear();
         let fee = self.fees.claim_fee.0;
@@ -2444,6 +2506,7 @@ impl Bridle {
     }
 
     fn begin_claim(&mut self) -> (PublicKey, ClaimLink) {
+        require_not_paused();
         require!(env::predecessor_account_id() == env::current_account_id(), "only a link key can claim");
         let pk = env::signer_account_pk();
         let key = String::from(&pk);
@@ -2489,6 +2552,7 @@ impl Bridle {
     /// Claim NEAR owed from a failed payout. Zeroed first; a failed claim re-credits via
     /// `on_payout_done`, so the amount is never lost.
     pub fn claim_payout(&mut self) -> Promise {
+        require_not_paused();
         let who = env::predecessor_account_id();
         let amount = self.claimable.get(&who).copied().unwrap_or(0);
         require!(amount > 0, "nothing to claim");
@@ -2576,6 +2640,7 @@ mod tests {
     mod fees;
     mod lows;
     mod m5;
+    mod pause;
 
     #[test]
     fn small_payment_is_ready_and_executes() {

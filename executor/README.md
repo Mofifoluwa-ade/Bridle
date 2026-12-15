@@ -12,6 +12,8 @@ Before it broadcasts anything, it checks that the signature recovers to the mand
   to the signer's per-signature fee. The contract balance is never used for signing fees.
 - If the executor key is lost or compromised, the contract account rotates it with
   `set_executor`; the new executor picks up proposals already waiting for a signature.
+- In an emergency, `npm run pause -- "reason"` pauses the contract with the executor key. Payments
+  and new rules stop until the contract account calls `unpause`. Owner withdrawals keep signing.
 - **ETH for gas** and the stablecoin (**USDC** on Base Sepolia, **USDG** on Robinhood Chain testnet) at the mandate's derived address (below). Free faucets exist; Circle's faucet issues Base Sepolia USDC.
 
 ## Run it

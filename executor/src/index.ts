@@ -4,6 +4,8 @@
 //   doctor <mandateId>    check everything the first run depends on and say what to fix
 //   once                  process every proposal that is waiting for a signature, then exit
 //   run                   same, forever
+//   pause "<reason>"      emergency stop: the contract refuses new rules and agent payments until
+//                         the contract account resumes it (the executor can pause, never resume)
 // It can only choose a nonce and fees. The contract builds the payment, and a signature is only
 // broadcast if it recovers to the mandate's own derived address.
 import { createPublicClient, defineChain, http, parseAbi } from "viem";
@@ -157,6 +159,12 @@ async function main() {
     if (checks.some((c) => c.level === "fail")) process.exit(1);
     return;
   }
+  if (cmd === "pause") {
+    if (!arg) throw new Error('usage: pause "<reason>"');
+    await call(cfg, "pause", { reason: arg });
+    console.log(`Paused ${cfg.contractId}. Only the contract account can resume it (unpause).`);
+    return;
+  }
   if (cmd === "once") return pass(cfg, makeDeps(cfg));
   if (cmd === "run") {
     const deps = makeDeps(cfg);
@@ -165,7 +173,7 @@ async function main() {
       await sleep(cfg.pollMs);
     }
   }
-  console.log("usage: bridle-executor address <mandateId> | doctor <mandateId> | once | run");
+  console.log('usage: bridle-executor address <mandateId> | doctor <mandateId> | once | run | pause "<reason>"');
 }
 
 main().catch((e) => {

@@ -6,6 +6,7 @@ import { useState, useEffect, type ReactNode } from "react";
 import { LogoMark, Wordmark } from "@/components/Logo";
 import { CONFIG } from "@/lib/config";
 import { shortAddr } from "@/lib/format";
+import { usePaused } from "@/hooks/usePaused";
 import { Btn, Notice, Toast } from "./ui";
 import { useWallet } from "./WalletProvider";
 import { GettingStartedModal } from "./GettingStartedModal";
@@ -737,6 +738,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Content Body */}
         <main className="flex-1 w-full max-w-page mx-auto px-3.5 sm:px-7 py-4 sm:py-5 pb-28 md:pb-5 animate-fade-in min-w-0">
           {!stellar && !CONFIG.contractId && <SetupNotice />}
+          {!stellar && <PausedNotice />}
           {stellar && <SupersededContractNotice />}
           {stellar && !railSupportsPath("stellar", path) ? <NearOnlyPage /> : children}
         </main>
@@ -809,6 +811,20 @@ function NearOnlyPage() {
             Stellar dashboard
           </Link>
         </div>
+      </Notice>
+    </div>
+  );
+}
+
+/** Shown on every NEAR page while the contract's emergency pause is on. Not dismissable. */
+function PausedNotice() {
+  const paused = usePaused();
+  if (paused !== "on") return null;
+  return (
+    <div className="mb-3.5">
+      <Notice tone="bad" title="Bridle is paused">
+        Payments and new rules are on hold while we check something. Your funds stay yours: you can still revoke a rule
+        and withdraw at any time.
       </Notice>
     </div>
   );
