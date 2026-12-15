@@ -33,6 +33,12 @@ type RailContext = {
    */
   connectStellarWallet: () => Promise<WalletState>;
   disconnectStellarWallet: () => Promise<WalletState>;
+  /**
+   * Re-read the account the Stellar wallet is on now and update the app if it
+   * changed (people switch accounts inside their wallet). Resolves to the
+   * current state.
+   */
+  syncStellarWallet: () => Promise<WalletState>;
 };
 
 const Ctx = createContext<RailContext | null>(null);
@@ -124,6 +130,39 @@ export function ChainRailProvider({ children }: { children: ReactNode }) {
     [openWalletChooser],
   );
 
+  const syncStellarWallet = useCallback(async () => {
+    const before = stateRef.current;
+    if (before.status !== "connected" && before.status !== "wrong-network") return before;
+    const s = await stellarWallet.sync();
+    // A slow or failed read keeps what we had; only a real answer changes it.
+    if (s.status !== "connected" && s.status !== "wrong-network") return stateRef.current;
+    const now = stateRef.current;
+    const same =
+      (now.status === "connected" || now.status === "wrong-network") &&
+      now.status === s.status &&
+      now.address === s.address;
+    if (!same) setStellarWalletState(s);
+    return s;
+  }, [stellarWallet]);
+
+  // Follow account switches made inside the wallet: check when the person
+  // comes back to the page, and every few seconds while it is open.
+  const linked = stellarWalletState.status === "connected" || stellarWalletState.status === "wrong-network";
+  useEffect(() => {
+    if (!linked) return;
+    const check = () => {
+      if (document.visibilityState === "visible") void syncStellarWallet();
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    const t = setInterval(check, 8_000);
+    return () => {
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+      clearInterval(t);
+    };
+  }, [linked, syncStellarWallet]);
+
   const disconnectStellarWallet = useCallback(async () => {
     const s = await stellarWallet.disconnect();
     setStellarWalletState(s);
@@ -140,8 +179,9 @@ export function ChainRailProvider({ children }: { children: ReactNode }) {
       stellarWalletState,
       connectStellarWallet,
       disconnectStellarWallet,
+      syncStellarWallet,
     }),
-    [rail, ready, setRail, stellarWallet, stellarWalletState, connectStellarWallet, disconnectStellarWallet],
+    [rail, ready, setRail, stellarWallet, stellarWalletState, connectStellarWallet, disconnectStellarWallet, syncStellarWallet],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -108,7 +108,7 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
   const [touched, setTouched] = useState(false);
   const [manageOpen, setManageOpen] = useState(!!initialMandateId);
   // One Stellar wallet connection for the whole app (header, dashboard, this form).
-  const { stellarWallet: wallet, stellarWalletState: walletState, connectStellarWallet } = useRail();
+  const { stellarWallet: wallet, stellarWalletState: walletState, connectStellarWallet, syncStellarWallet } = useRail();
   const [tx, setTx] = useState<TxState>({ phase: "idle" });
   const transport = useMemo(
     () => createSdkTransport({ rpcUrl: STELLAR.rpc, networkPassphrase: STELLAR.networkPassphrase }),
@@ -129,12 +129,24 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
 
   async function runInvocation(inv: StellarInvocation, expectedSigner: string, role: string) {
     if (!connectedAddress) return;
+    // The person may have switched accounts in their wallet since connecting.
+    const live = await syncStellarWallet();
+    const liveAddress = live.status === "connected" || live.status === "wrong-network" ? live.address : connectedAddress;
+    if (liveAddress !== connectedAddress) {
+      setTx({
+        phase: "failed",
+        method: inv.method,
+        failedAt: "idle",
+        error: `Your wallet switched to account ${short(liveAddress)}. Bridle now uses it${inv.method === "create_mandate" ? " as the owner" : ""}. Check the details, then try again. Nothing was submitted.`,
+      });
+      return;
+    }
     if (connectedAddress !== expectedSigner) {
       setTx({
         phase: "failed",
         method: inv.method,
         failedAt: "idle",
-        error: `Connected wallet ${short(connectedAddress)} is not the ${role} (${short(expectedSigner)}). Connect the ${role} wallet to sign ${inv.method}. Nothing was submitted.`,
+        error: `Connected wallet ${short(connectedAddress)} is not the ${role} (${short(expectedSigner)}). Switch to the ${role} account in your wallet to sign this step. Nothing was submitted.`,
       });
       return;
     }
