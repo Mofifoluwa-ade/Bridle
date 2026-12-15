@@ -34,7 +34,7 @@ export function Budget({ m, now }: { m: Mandate; now: number }) {
         </span>
       </div>
       <div
-        className={`mt-2 h-2 overflow-hidden rounded-full border border-line dark:border-dark-border ${ended ? "bg-line/60 dark:bg-dark-border/60" : "bg-paper dark:bg-dark-bg"}`}
+        className={`mt-2 h-2 overflow-hidden rounded-full border border-line dark:border-dark-border ${ended ? "" : "bg-paper dark:bg-dark-bg"}`}
         role="progressbar"
         aria-valuenow={Math.round(pct)}
         aria-valuemin={0}
@@ -42,8 +42,8 @@ export function Budget({ m, now }: { m: Mandate; now: number }) {
         aria-label="Daily budget used"
       >
         <div
-          className={`h-full rounded-full transition-all duration-300 ${ended ? "bg-mute/50 dark:bg-dark-mute/50" : "bg-accent dark:bg-[#46D9A4]"}`}
-          style={{ width: `${Math.min(100, pct)}%` }}
+          className={`h-full rounded-full transition-all duration-300 ${ended ? "bg-mute/35 dark:bg-dark-mute/40" : "bg-accent dark:bg-[#46D9A4]"}`}
+          style={{ width: ended ? "100%" : `${Math.min(100, pct)}%` }}
         />
       </div>
     </div>
@@ -70,8 +70,12 @@ export function MandatePolicySummary({ m, now }: { m: Mandate; now: number }) {
           {ended ? `${money(remaining, unit)} · ${m.state === "Revoked" ? "stopped" : "expired"}` : money(remaining, unit)}
         </span>
       </div>
-      <div className={`mt-2 h-2 overflow-hidden rounded-full border border-line dark:border-dark-border ${ended ? "bg-line/60 dark:bg-dark-border/60" : "bg-white dark:bg-dark-card"}`} role="progressbar" aria-valuenow={Math.min(100, Math.round(pct))} aria-valuemin={0} aria-valuemax={100} aria-label="Daily allowance left">
-        <div className="h-full rounded-full bg-accent dark:bg-[#46D9A4]" style={{ width: `${Math.min(100, pct)}%` }} />
+      <div className={`mt-2 h-2 overflow-hidden rounded-full border border-line dark:border-dark-border ${ended ? "" : "bg-white dark:bg-dark-card"}`} role="progressbar" aria-valuenow={Math.min(100, Math.round(pct))} aria-valuemin={0} aria-valuemax={100} aria-label="Daily allowance left">
+        {/* An ended rule gets a solid grey bar, so it reads as switched off rather than empty. */}
+        <div
+          className={`h-full rounded-full ${ended ? "bg-mute/35 dark:bg-dark-mute/40" : "bg-accent dark:bg-[#46D9A4]"}`}
+          style={{ width: ended ? "100%" : `${Math.min(100, pct)}%` }}
+        />
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3 text-[11px]">
         <div>
