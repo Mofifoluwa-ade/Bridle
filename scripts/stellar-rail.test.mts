@@ -15,10 +15,10 @@ import {
 for (const p of ["/app", "/app/send", "/app/agent", "/app/mandates/7", "/app/proposals/3"]) {
   assert.equal(railSupportsPath("near", p), true, p);
 }
-for (const p of ["/app", "/app/mandates", "/app/mandates/new", "/app/watch", "/app/settings", "/app/docs/x", "/app/stellar"]) {
+for (const p of ["/app", "/app/mandates", "/app/mandates/new", "/app/watch", "/app/settings", "/app/docs/x", "/app/stellar", "/app/admin"]) {
   assert.equal(railSupportsPath("stellar", p), true, p);
 }
-for (const p of ["/app/send", "/app/request", "/app/agent", "/app/connect", "/app/admin", "/app/mandates/7", "/app/proposals/3"]) {
+for (const p of ["/app/send", "/app/request", "/app/agent", "/app/connect", "/app/mandates/7", "/app/proposals/3"]) {
   assert.equal(railSupportsPath("stellar", p), false, p);
 }
 
