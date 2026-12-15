@@ -14,13 +14,13 @@ const principles: { number: string; title: string; body: string; icon: ReactNode
   {
     number: "01",
     title: "Policy before payment",
-    body: "Every proposal is checked by the NEAR contract against the rule — not by an agent prompt or a dashboard-side rule.",
+    body: "Every proposal is checked on-chain against the rule, by the NEAR or Stellar contract, not by an agent prompt or a dashboard-side rule.",
     icon: <Icon><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z" /><path d="M8.5 12l2.2 2.2 4.8-5" /></Icon>,
   },
   {
     number: "02",
     title: "Authority stays bounded",
-    body: "The agent's function-call key is restricted to proposing payments. It cannot edit the rule or move funds directly.",
+    body: "The agent can only propose payments, on NEAR with a restricted function-call key and on Stellar from the rule's escrow. It cannot edit the rule or move funds directly.",
     icon: <Icon><circle cx="8" cy="15" r="4" /><path d="M11 12l9-9M17 6l3 3" /></Icon>,
   },
   {

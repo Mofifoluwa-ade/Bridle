@@ -17,6 +17,8 @@ const stages: Stage[] = [
     items: [
       "Spending rules enforced by a NEAR contract",
       "Native NEAR, USDC on Base Sepolia, and USDG on Robinhood Chain",
+      "Stellar rules enforced by a Soroban contract, paid in XLM",
+      "Telegram alerts on every chain",
       "Payment-request links, claim links and one-click Pay",
       "bridle-mcp for agents",
     ],
@@ -37,7 +39,7 @@ const stages: Stage[] = [
     title: "Mainnet",
     state: "next",
     items: [
-      "Launch on NEAR mainnet once testnet holds up",
+      "Launch on NEAR and Stellar mainnet once testnet holds up",
       "Real assets, with limits kept small at first",
     ],
   },

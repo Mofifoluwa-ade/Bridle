@@ -2,11 +2,12 @@
 
 Bridle lets an AI agent spend within limits its owner signs once. A NEAR contract checks every payment. The agent proposes, the contract decides, and the owner keeps a veto.
 
-Status: NEAR testnet, version 0.1. Base and Robinhood Chain signing through NEAR Chain Signatures verified end to end on testnet (USDC on Base Sepolia 2026-11-07, USDG on Robinhood Chain testnet 2026-12-02). Solana is planned, not built. On testnet for now. Report "cleared" unless the proposal shows it was executed.
+Status: NEAR testnet, version 0.1. Base and Robinhood Chain signing through NEAR Chain Signatures verified end to end on testnet (USDC on Base Sepolia 2026-11-07, USDG on Robinhood Chain testnet 2026-12-02). Solana is planned, not built. A Stellar testnet rail is live too: the bridle_policy Soroban contract enforces the same kind of rule and pays XLM from each rule's own escrow. The MCP server covers NEAR rules only; on Stellar the agent calls propose_payment on the contract with its own Stellar account. On testnet for now. Report "cleared" unless the proposal shows it was executed.
 
 - App: https://usebridle.xyz
 - Repo: https://github.com/Mofifoluwa-ade/Bridle
 - Contract: `bridle.testnet` on NEAR testnet
+- Stellar rail: https://usebridle.xyz/docs#stellar
 - Behaviour guide for agents: https://usebridle.xyz/bridle-agent-skill.md
 
 ## Connect with MCP

@@ -30,6 +30,7 @@ const groups = [
       { href: "/app/mandates/new", label: "Create a rule" },
       { href: "/app", label: "Open dashboard" },
       { href: "https://testnet.nearblocks.io/address/bridle.testnet", label: "NEAR testnet contract", external: true },
+      { href: "https://stellar.expert/explorer/testnet", label: "Stellar testnet explorer", external: true },
       { href: "https://sepolia.basescan.org", label: "Base Sepolia explorer", external: true },
       { href: "https://explorer.testnet.chain.robinhood.com", label: "Robinhood testnet explorer", external: true },
     ],
@@ -57,6 +58,7 @@ export function Footer() {
               <ChainLogo chain="near" size={16} />
               <ChainLogo chain="base" size={16} className="-ml-0.5" />
               <ChainLogo chain="robinhood" size={16} className="-ml-0.5" />
+              <ChainLogo chain="stellar" size={16} className="-ml-0.5" />
               <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#A3ABB8]">Testnet</span>
             </div>
           </div>

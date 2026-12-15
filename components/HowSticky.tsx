@@ -9,19 +9,19 @@ const steps = [
   {
     n: "01",
     title: "You set the rule",
-    body: "Choose a network and an asset, approve recipients, and set per-payment, daily and review limits. Set them as low or as high as you like. You sign the rules once, on NEAR.",
+    body: "Choose a network and an asset, approve recipients, and set per-payment, daily and review limits. Set them as low or as high as you like. You sign the rules once, on NEAR or Stellar.",
     note: "Owner-defined authority",
   },
   {
     n: "02",
     title: "Your agent proposes",
-    body: "The agent submits a payment request through MCP with a restricted function-call key. It cannot add recipients, raise limits or change the rule.",
+    body: "The agent submits a payment request: through MCP with a restricted function-call key on NEAR, or from its own account on Stellar. It cannot add recipients, raise limits or change the rule.",
     note: "A narrow proposal interface",
   },
   {
     n: "03",
     title: "The contract decides",
-    body: "It clears, holds or blocks each request. NEAR payments come from the rule's funded balance; Base USDC and Robinhood Chain USDG go through NEAR Chain Signatures and an executor.",
+    body: "It clears, holds or blocks each request. NEAR and Stellar payments come from the rule's funded balance; Base USDC and Robinhood Chain USDG go through NEAR Chain Signatures and an executor.",
     note: "Policy enforced on-chain",
   },
 ];
