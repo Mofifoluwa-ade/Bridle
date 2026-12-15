@@ -79,6 +79,12 @@ const NAV_ITEMS: NavItem[] = [
         id: "tour-nav-new-mandate",
         exact: true,
       },
+      {
+        href: "/app/stellar",
+        label: "Stellar testnet",
+        id: "nav-stellar",
+        exact: true,
+      },
     ],
   },
   {
