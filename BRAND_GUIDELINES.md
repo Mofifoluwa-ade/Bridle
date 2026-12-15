@@ -267,14 +267,44 @@ Priority when several apply: stopped, blocked, paused, approved. A state is alwa
 
 **Colour pairings:** ink on paper or white, white on ink or the dark background, or white on emerald. One colour at a time, never a gradient. The favicon switches between ink and paper with the system's light or dark setting.
 
-**Never**
-- Recolour it outside the pairings above.
-- Stretch, skew, rotate, mirror or outline it.
-- Add glows, shadows, 3D or a bevel.
-- Fill the rings, change the stroke weight beyond the size table, or move the rings.
-- Add a horse, a leash, reins or any other illustration.
-- Put it on a busy image or a low-contrast ground.
-- Place it inside another shape other than the app icon tile.
+**Allowed** (see the visual guide on usebridle.xyz/brand#logo)
+
+| Use | Where |
+| --- | --- |
+| Ink mark on white | The default on light grounds |
+| Ink mark on paper | Page grounds in light mode |
+| White mark on ink or the dark background | Dark sections, title cards, dark mode |
+| White mark on emerald | Rare accent moments only |
+| Horizontal lockup | Headers, docs, partner pages. The default lockup |
+| Stacked lockup | Square spaces, ink title cards |
+| Mark alone | Below 96 px wide, favicon, app icon, profile photos |
+| Heavier stroke at small sizes | Follow the stroke table above |
+
+**Do**
+- Use the supplied files, or `LogoMark` in code. Never redraw it.
+- Use one colour from the pairings above.
+- Keep clear space of one upper-ring width on every side.
+- Use the horizontal lockup by default and the stacked one on ink or in square spaces.
+- Put it on a flat, calm ground with strong contrast.
+- Match a partner mark in height, with a thin rule between them.
+
+**Do not**
+
+| Misuse | Why it breaks |
+| --- | --- |
+| Stretched, squashed or skewed | Changes the proportions of the rings |
+| Rotated or mirrored | The line is always upright, rings to the right |
+| Recoloured outside ink, white and emerald, or two colours at once | Off the palette |
+| Gradient, texture or pattern in the strokes | One flat colour at a time |
+| Filled rings | The rings stay open |
+| Stroke too thin or too heavy for the size | Follow the stroke table |
+| Shadows, glows, outlines, bevels or 3D | No effects of any kind |
+| Low contrast, such as mute on ink (3.15:1) | The mark must read at a glance |
+| Busy photo or pattern behind it | Flat, calm grounds only |
+| "Bridle" in another font, in lowercase or in italics | The wordmark is Instrument Sans semibold |
+| Lockup rearranged: wordmark first, or the wrong gap | Mark first, at the set gap |
+| Inside a badge or another shape (other than the app icon tile), or with sparkles, a horse, a leash or reins added | Nothing is added to the mark |
+| Animated so its shape changes | A simple fade is fine |
 
 **App icon:** the mark centred in white on an ink tile with rounded corners, with the clear space above inside the tile.
 
@@ -547,6 +577,6 @@ For anything missing, ask in the community or open an issue.
 **Governance:** this file and `/brand` change together, in the same pull request. Colour values change only in `tailwind.config.ts`, then here. Product vocabulary changes in the app first, then here, so the guide always describes what users actually see.
 
 **Changelog**
-- 15 Dec 2026: expanded to naming, messaging, writing mechanics, product vocabulary and states, logo construction and stroke sizes, full palette and contrast, layout and components, icons and imagery, accessibility, chains and wallets, Telegram alerts, video, assets and governance. Corrected the logo description, the glossary and the product description to match the app.
+- 15 Dec 2026: expanded to naming, messaging, writing mechanics, product vocabulary and states, logo construction, stroke sizes and a visual list of allowed and not allowed uses, full palette and contrast, layout and components, icons and imagery, accessibility, chains and wallets, Telegram alerts, video, assets and governance. Corrected the logo description, the glossary and the product description to match the app.
 - 13 Dec 2026: Telegram bot named Bit (`@bitforbridlebot`).
 - 23 Oct 2026: first version.

@@ -254,6 +254,163 @@ function Heading({ n, eyebrow, title, copy }: { n: string; eyebrow: string; titl
   );
 }
 
+
+/** The mark's geometry, for the logo examples below. Real uses take LogoMark. */
+function MarkSvg({ size = 64, stroke = 4.5, fill = "none", paint = "currentColor", children }: { size?: number; stroke?: number; fill?: string; paint?: string; children?: React.ReactNode }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden>
+      {children}
+      <path d="M24 10V58" stroke={paint} strokeWidth={stroke} strokeLinecap="round" />
+      <circle cx="35" cy="21" r="11" stroke={paint} strokeWidth={stroke} fill={fill} />
+      <circle cx="37" cy="45" r="13" stroke={paint} strokeWidth={stroke} fill={fill} />
+    </svg>
+  );
+}
+
+function LogoTile({ ok = false, label, note, ground, children }: { ok?: boolean; label: string; note: string; ground: string; children: React.ReactNode }) {
+  return (
+    <figure className="min-w-0 overflow-hidden rounded-[18px] border border-line bg-white dark:border-dark-border dark:bg-dark-card">
+      <div className={`relative grid h-36 place-items-center overflow-hidden sm:h-40 ${ground}`}>
+        {children}
+        <span
+          aria-hidden
+          className={`absolute right-2.5 top-2.5 grid h-6 w-6 place-items-center rounded-full text-[13px] font-bold text-white ring-2 ring-white ${ok ? "bg-accent" : "bg-bad"}`}
+        >
+          {ok ? "✓" : "✕"}
+        </span>
+      </div>
+      <figcaption className="border-t border-line px-4 py-3 dark:border-dark-border">
+        <p className="text-[13.5px] font-semibold">
+          <span className="sr-only">{ok ? "Allowed: " : "Not allowed: "}</span>
+          {label}
+        </p>
+        <p className="mt-0.5 text-[12.5px] leading-[1.45] text-mute dark:text-dark-mute">{note}</p>
+      </figcaption>
+    </figure>
+  );
+}
+
+type LogoExample = { label: string; note: string; ground: string; art: React.ReactNode };
+
+const lockup = (size = 30, text = "text-[22px]") => (
+  <span className="flex items-center gap-2.5">
+    <LogoMark size={size} strokeWidth={4.5} />
+    <Wordmark className={text} />
+  </span>
+);
+
+const allowedLogos: LogoExample[] = [
+  { label: "Ink on white", note: "The default on light grounds.", ground: "bg-white text-ink", art: <LogoMark size={64} strokeWidth={4.5} /> },
+  { label: "Ink on paper", note: "Page grounds in light mode.", ground: "bg-paper text-ink", art: <LogoMark size={64} strokeWidth={4.5} /> },
+  { label: "White on ink", note: "Dark sections, title cards.", ground: "bg-ink text-white", art: <LogoMark size={64} strokeWidth={4.5} /> },
+  { label: "White on emerald", note: "Rare accent moments only.", ground: "bg-accent text-white", art: <LogoMark size={64} strokeWidth={4.5} /> },
+  { label: "Horizontal lockup", note: "Headers, docs, partner pages.", ground: "bg-white text-ink", art: lockup() },
+  {
+    label: "Stacked lockup",
+    note: "Square spaces and ink grounds.",
+    ground: "bg-ink text-white",
+    art: (
+      <span className="flex flex-col items-center gap-2">
+        <LogoMark size={40} strokeWidth={4.5} />
+        <Wordmark className="text-[20px]" />
+      </span>
+    ),
+  },
+  {
+    label: "App icon",
+    note: "White mark on an ink tile.",
+    ground: "bg-paper",
+    art: (
+      <span className="grid h-20 w-20 place-items-center rounded-[22px] bg-ink text-white">
+        <LogoMark size={44} strokeWidth={5} />
+      </span>
+    ),
+  },
+  {
+    label: "Small sizes",
+    note: "Heavier stroke as it shrinks.",
+    ground: "bg-white text-ink",
+    art: (
+      <span className="flex items-end gap-4">
+        <LogoMark size={40} strokeWidth={4.5} />
+        <LogoMark size={28} strokeWidth={5} />
+        <LogoMark size={20} strokeWidth={6} />
+        <LogoMark size={16} strokeWidth={6.5} />
+      </span>
+    ),
+  },
+];
+
+const misuses: LogoExample[] = [
+  { label: "Stretched", note: "Never change its proportions.", ground: "bg-white text-ink", art: <span className="inline-block scale-x-[1.6]"><LogoMark size={60} strokeWidth={4.5} /></span> },
+  { label: "Rotated", note: "The line is always upright.", ground: "bg-white text-ink", art: <span className="inline-block rotate-[28deg]"><LogoMark size={60} strokeWidth={4.5} /></span> },
+  { label: "Recoloured", note: "Ink, white or emerald only.", ground: "bg-white", art: <MarkSvg size={60} paint="#7C3AED" /> },
+  {
+    label: "Gradient",
+    note: "One flat colour at a time.",
+    ground: "bg-white",
+    art: (
+      <MarkSvg size={60} paint="url(#brand-misuse-grad)">
+        <defs>
+          <linearGradient id="brand-misuse-grad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#46D9A4" />
+            <stop offset="1" stopColor="#2563EB" />
+          </linearGradient>
+        </defs>
+      </MarkSvg>
+    ),
+  },
+  { label: "Filled rings", note: "The rings stay open.", ground: "bg-white text-ink", art: <MarkSvg size={60} fill="currentColor" /> },
+  { label: "Wrong weight", note: "Follow the stroke table.", ground: "bg-white text-ink", art: <MarkSvg size={60} stroke={1.4} /> },
+  {
+    label: "Shadows and glows",
+    note: "No effects of any kind.",
+    ground: "bg-ink text-accent-dark",
+    art: <span className="inline-block [filter:drop-shadow(0_0_10px_#46D9A4)_drop-shadow(4px_6px_0_rgba(255,255,255,0.35))]"><LogoMark size={60} strokeWidth={4.5} /></span>,
+  },
+  { label: "Low contrast", note: "Mute on ink fails at 3.15:1.", ground: "bg-ink text-mute", art: <LogoMark size={60} strokeWidth={4.5} /> },
+  {
+    label: "Busy ground",
+    note: "Flat, calm grounds only.",
+    ground: "text-ink [background:repeating-linear-gradient(45deg,#46D9A4_0_10px,#F6F7F9_10px_20px,#C9CFD8_20px_30px)]",
+    art: <LogoMark size={60} strokeWidth={4.5} />,
+  },
+  {
+    label: "Other font",
+    note: "The wordmark is Instrument Sans.",
+    ground: "bg-white text-ink",
+    art: (
+      <span className="flex items-center gap-2.5">
+        <LogoMark size={30} strokeWidth={4.5} />
+        <span className="font-serif text-[24px] italic">bridle</span>
+      </span>
+    ),
+  },
+  {
+    label: "Rearranged lockup",
+    note: "Mark first, at the set gap.",
+    ground: "bg-white text-ink",
+    art: (
+      <span className="flex items-center gap-8">
+        <Wordmark className="text-[20px]" />
+        <LogoMark size={22} strokeWidth={6} />
+      </span>
+    ),
+  },
+  {
+    label: "Extra shapes",
+    note: "No badges, sparkles or horses.",
+    ground: "bg-white text-ink",
+    art: (
+      <span className="relative grid h-[84px] w-[84px] place-items-center rounded-full border-[3px] border-ink">
+        <LogoMark size={44} strokeWidth={4.5} />
+        <span className="absolute -right-1 -top-1 text-[18px] text-accent">✦</span>
+        <span className="absolute -bottom-1 -left-2 text-[13px] text-accent">✦</span>
+      </span>
+    ),
+  },
+];
+
 export default function BrandPage() {
   return (
     <main className="min-h-screen bg-paper text-ink dark:bg-dark-bg dark:text-dark-text">
@@ -306,8 +463,8 @@ export default function BrandPage() {
           </div>
         </div>
 
-        <div className="grid gap-12 py-12 lg:grid-cols-[180px_1fr] lg:gap-16 lg:py-16">
-          <aside className="lg:sticky lg:top-8 lg:h-fit">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-12 py-12 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-16 lg:py-16">
+          <aside className="min-w-0 lg:sticky lg:top-8 lg:h-fit">
             <p className={`mb-4 ${micro} text-mute dark:text-dark-mute`}>On this page</p>
             <nav aria-label="On this page" className="flex gap-2 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible lg:pb-0">
               {sections.map(([id, label], i) => (
@@ -544,23 +701,52 @@ export default function BrandPage() {
               </div>
               <p className="mt-3 text-[13px] text-mute dark:text-dark-mute">Horizontal on light, stacked on ink, horizontal on emerald.</p>
 
-              <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <h3 className={`mt-16 ${sub}`}>Allowed</h3>
+              <p className="mt-3 max-w-[640px] text-[15px] leading-[1.65] text-mute dark:text-dark-mute">These are the only ways the logo appears. Pick the one that suits the ground.</p>
+              <div className="mt-5 grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 sm:gap-4 lg:grid-cols-[repeat(4,minmax(0,1fr))]">
+                {allowedLogos.map((l) => (
+                  <LogoTile key={l.label} ok label={l.label} note={l.note} ground={l.ground}>
+                    {l.art}
+                  </LogoTile>
+                ))}
+              </div>
+
+              <h3 className={`mt-16 ${sub}`}>Not allowed</h3>
+              <p className="mt-3 max-w-[640px] text-[15px] leading-[1.65] text-mute dark:text-dark-mute">Each of these breaks the mark. If a layout seems to need one of them, change the layout, not the logo.</p>
+              <div className="mt-5 grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 sm:gap-4 lg:grid-cols-[repeat(4,minmax(0,1fr))]">
+                {misuses.map((l) => (
+                  <LogoTile key={l.label} label={l.label} note={l.note} ground={l.ground}>
+                    {l.art}
+                  </LogoTile>
+                ))}
+              </div>
+
+              <div className="mt-6 grid gap-4 md:grid-cols-2">
                 <div className={card}>
                   <p className={`${micro} text-accent dark:text-accent-dark`}>Do</p>
                   <ul className="mt-4 space-y-2.5 text-[14.5px] leading-[1.6]">
-                    <li>Use ink, white or emerald, on a background that keeps the strokes clear.</li>
-                    <li>Leave space around the mark, at least the width of the upper ring.</li>
-                    <li>Use the white mark on an ink tile for app icons.</li>
-                    <li>Keep the rings and line as drawn.</li>
+                    <li>Use the supplied files, or <span className="font-mono text-[13px]">LogoMark</span> in code.</li>
+                    <li>Use one colour: ink, white or emerald, from the pairings above.</li>
+                    <li>Keep clear space of one upper-ring width on every side.</li>
+                    <li>Thicken the stroke at small sizes, following the stroke table.</li>
+                    <li>Use the horizontal lockup by default and the stacked one on ink or in square spaces.</li>
+                    <li>Use the mark alone below 96 px wide, and as the favicon, app icon and profile photo.</li>
+                    <li>Put the mark on a flat, calm ground with strong contrast.</li>
+                    <li>Match a partner mark in height, with a thin rule between them.</li>
                   </ul>
                 </div>
                 <div className={card}>
                   <p className={`${micro} text-bad`}>Do not</p>
                   <ul className="mt-4 space-y-2.5 text-[14.5px] leading-[1.6] text-mute dark:text-dark-mute">
-                    <li>Add a horse, a leash, reins or any other illustration.</li>
-                    <li>Stretch, rotate, outline or add effects to the mark.</li>
-                    <li>Place it over busy photography, or recolour it outside the palette.</li>
-                    <li>Fill the rings, move them, or use a gradient.</li>
+                    <li>Stretch, squash, skew, rotate or mirror it.</li>
+                    <li>Recolour it outside ink, white and emerald, or use two colours at once.</li>
+                    <li>Use a gradient, a texture or a pattern inside the strokes.</li>
+                    <li>Fill the rings, move them, join them to the line or change the stroke weight.</li>
+                    <li>Add shadows, glows, outlines, bevels or 3D.</li>
+                    <li>Place it on a busy photo, a pattern or a low-contrast ground.</li>
+                    <li>Set “Bridle” in another font, in lowercase, or rearrange the lockup.</li>
+                    <li>Add a horse, reins, sparkles or any other shape, or put it inside a badge.</li>
+                    <li>Animate it in ways that change its shape. A simple fade is fine.</li>
                   </ul>
                 </div>
               </div>
