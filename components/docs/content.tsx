@@ -1155,7 +1155,7 @@ function StellarPage() {
         <div className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-3">
           <h3 className="text-sm font-semibold text-ink dark:text-white">Quickstart</h3>
           <ol className="space-y-2 text-xs text-mute dark:text-dark-mute leading-relaxed list-decimal pl-4">
-            <li>Connect a Stellar wallet (Varial, formerly Freighter, xBull, Lobstr, Albedo, Rabet, Hana and more are listed when you tap Connect wallet), switch it to testnet and fund the account with Friendbot test XLM.</li>
+            <li>Connect a Stellar wallet: tap Connect wallet and pick the Stellar tab, which lists Varial (formerly Freighter), xBull, Lobstr, Albedo, Rabet, Hana, MetaMask and more, with the wallets installed in your browser first. Switch the wallet to testnet and fund the account with Friendbot test XLM. If a wallet cannot connect, the window says why, so you can pick another.</li>
             <li>
               Open <Link href="/app/mandates/new?chain=stellar" className="underline text-accent dark:text-[#46D9A4]">Create new rule</Link>{" "}
               on the Stellar chain: the agent&apos;s Stellar address, payees, per-payment cap, total cap, expiry and review

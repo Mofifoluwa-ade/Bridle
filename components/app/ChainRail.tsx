@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useWallet } from "@/components/app/WalletProvider";
 import { ChainLogo } from "@/components/ChainLogo";
 import { STELLAR } from "@/lib/stellar/config";
 import { createKitWallet, type StellarWallet, type WalletState } from "@/lib/stellar/wallet";
@@ -26,7 +27,10 @@ type RailContext = {
   stellarAvailable: boolean;
   stellarWallet: StellarWallet;
   stellarWalletState: WalletState;
-  /** Opens the wallet picker (every supported Stellar wallet). */
+  /**
+   * Opens the Connect wallet window on its Stellar tab. Resolves once a
+   * Stellar wallet connects or the window closes, to the state at that point.
+   */
   connectStellarWallet: () => Promise<WalletState>;
   disconnectStellarWallet: () => Promise<WalletState>;
 };
@@ -76,11 +80,49 @@ export function ChainRailProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const connectStellarWallet = useCallback(async () => {
-    const s = await stellarWallet.connect();
-    setStellarWalletState(s);
-    return s;
-  }, [stellarWallet]);
+  // Stellar wallets are listed in the same Connect wallet window as EVM and
+  // NEAR wallets. This rail owns the Stellar state and lends the window a tab.
+  const { openWalletChooser, registerStellar } = useWallet();
+  const stateRef = useRef(stellarWalletState);
+  stateRef.current = stellarWalletState;
+  const waiting = useRef<((s: WalletState) => void)[]>([]);
+  const settle = useCallback((s: WalletState) => {
+    const list = waiting.current;
+    waiting.current = [];
+    for (const resolve of list) resolve(s);
+  }, []);
+
+  const connectedName =
+    stellarWalletState.status === "connected" || stellarWalletState.status === "wrong-network"
+      ? stellarWalletState.walletName
+      : null;
+
+  useEffect(() => {
+    if (!STELLAR.enabled) return;
+    registerStellar({
+      listWallets: () => stellarWallet.listWallets(),
+      connect: async (walletId) => {
+        const s = await stellarWallet.connect(walletId);
+        // A failed attempt keeps the wallet that was already connected; the
+        // window shows the reason.
+        if (s.status !== "error") setStellarWalletState(s);
+        if (s.status === "connected" || s.status === "wrong-network") settle(s);
+        return s;
+      },
+      connectedName,
+      onClose: () => settle(stateRef.current),
+    });
+  }, [registerStellar, stellarWallet, connectedName, settle]);
+  useEffect(() => () => registerStellar(null), [registerStellar]);
+
+  const connectStellarWallet = useCallback(
+    () =>
+      new Promise<WalletState>((resolve) => {
+        waiting.current.push(resolve);
+        openWalletChooser("stellar");
+      }),
+    [openWalletChooser],
+  );
 
   const disconnectStellarWallet = useCallback(async () => {
     const s = await stellarWallet.disconnect();
