@@ -21,19 +21,12 @@ export const xlm = (v: bigint | null) => (v === null ? "n/a" : `${formatStroops(
 
 /**
  * Header wallet control on the Stellar rail (testnet only). Connecting opens
- * the Stellar Wallets Kit picker, which lists every supported Stellar wallet.
+ * Bridle's Connect wallet window on its Stellar tab, which lists every
+ * supported Stellar wallet.
  */
 export function StellarWalletButton() {
   const { stellarWalletState: s, connectStellarWallet, disconnectStellarWallet } = useRail();
-  const [busy, setBusy] = useState(false);
-  const pick = async () => {
-    setBusy(true);
-    try {
-      await connectStellarWallet();
-    } finally {
-      setBusy(false);
-    }
-  };
+  const pick = () => connectStellarWallet();
   if (s.status === "connected" || s.status === "wrong-network") {
     const ok = s.status === "connected";
     return (
@@ -59,7 +52,7 @@ export function StellarWalletButton() {
     );
   }
   return (
-    <Btn size="sm" busy={busy} disabled={s.status === "unknown"} onClick={() => void pick()}>
+    <Btn size="sm" disabled={s.status === "unknown"} onClick={() => void pick()}>
       {s.status === "unknown" ? "Checking wallet" : "Connect wallet"}
     </Btn>
   );

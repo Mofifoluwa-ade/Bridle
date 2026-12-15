@@ -1,9 +1,11 @@
 /**
  * Stellar wallet signer interface + Stellar Wallets Kit implementation.
  *
- * The kit shows one picker with every Stellar wallet it supports (Varial,
- * formerly Freighter; xBull, Albedo, Lobstr, Rabet, Hana, Klever, OneKey,
- * Bitget, MetaMask and more), so the owner uses whichever wallet they have.
+ * The kit knows every Stellar wallet it supports (Varial, formerly Freighter;
+ * xBull, Albedo, Lobstr, Rabet, Hana, Klever, OneKey, Bitget, MetaMask and
+ * more). Bridle lists them in its own Connect wallet window, next to the EVM
+ * and NEAR wallets, and connects the one the owner picks. The kit's own modal
+ * is not used.
  *
  * States are honest and distinct: not-connected (no wallet picked yet, or
  * the owner disconnected), connected (address + testnet passphrase),
@@ -27,22 +29,48 @@ export interface StellarWallet extends StellarSigner {
   readonly kind: string;
   /** Restore a previous connection without prompting. */
   detect(): Promise<WalletState>;
-  /** Open the wallet picker; resolves to the resulting state, never fakes one. */
-  connect(): Promise<WalletState>;
+  /** Every Stellar wallet the kit supports, installed ones first. */
+  listWallets(): Promise<StellarWalletOption[]>;
+  /** Connect the wallet with this id; resolves to the resulting state, never fakes one. */
+  connect(walletId: string): Promise<WalletState>;
   /** Forget the connected wallet in this browser. */
   disconnect(): Promise<WalletState>;
   /** Sign a plain-text message (SEP-53). Returns the base64 signature. Moves no funds. */
   signMessage(message: string, address: string): Promise<string>;
 }
 
+/** A wallet as Bridle's Connect wallet window lists it. */
+export type StellarWalletOption = {
+  id: string;
+  name: string;
+  icon: string;
+  /** Where to get the wallet when it is not installed. */
+  url: string;
+  installed: boolean;
+};
+
+/** One entry of the kit's supported-wallet list. */
+export interface KitWalletInfo {
+  id: string;
+  name: string;
+  type: string;
+  icon: string;
+  url: string;
+  isAvailable: boolean;
+}
+
 /** The slice of the kit this module uses. Injectable for tests. */
 export interface KitApi {
-  init(params: { modules: never[]; network?: never; theme?: never; authModal?: Record<string, boolean> }): void;
+  init(params: { modules: never[]; network?: never; theme?: never }): void;
   /** Throws `{ code: -3 }` when no wallet has been picked. */
-  readonly selectedModule: { productName: string };
+  readonly selectedModule: { productId: string; productName: string };
+  setWallet(id: string): void;
+  /** The address the kit remembers (no wallet prompt). */
   getAddress(): Promise<{ address: string }>;
+  /** Asks the selected wallet for its address (may prompt) and remembers it. */
+  fetchAddress(): Promise<{ address: string }>;
+  refreshSupportedWallets(): Promise<KitWalletInfo[]>;
   getNetwork(): Promise<{ network: string; networkPassphrase: string }>;
-  authModal(): Promise<{ address: string }>;
   disconnect(): Promise<void>;
   signTransaction(
     xdr: string,
@@ -61,17 +89,33 @@ export interface KitBundle {
 }
 
 async function loadKit(): Promise<KitBundle> {
-  const [sdk, utils, types] = await Promise.all([
+  const [sdk, utils] = await Promise.all([
     import("@creit.tech/stellar-wallets-kit/sdk"),
     import("@creit.tech/stellar-wallets-kit/modules/utils"),
-    import("@creit.tech/stellar-wallets-kit/types"),
   ]);
-  const dark = document.documentElement.classList.contains("dark");
   return {
     kit: sdk.StellarWalletsKit as unknown as KitApi,
     modules: () => utils.defaultModules(),
-    theme: dark ? types.SwkAppDarkTheme : types.SwkAppLightTheme,
   };
+}
+
+/** How long a wallet gets to answer a connect request (unlock + approve). */
+export const CONNECT_TIMEOUT_MS = 120_000;
+/** How long the silent restore on page load may take before we stop waiting. */
+export const DETECT_TIMEOUT_MS = 8_000;
+/** How long the installed-wallet scan may take. Each wallet already gets 1s. */
+const LIST_TIMEOUT_MS = 5_000;
+
+class TimeoutError extends Error {}
+
+function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    p,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new TimeoutError(message)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
 }
 
 /** Kit errors are `{ code, message }` objects, not Error instances. */
@@ -100,6 +144,27 @@ export function toBase64Signature(sig: string): string {
   return sig.trim();
 }
 
+/**
+ * A plain-language reason a wallet did not connect. Wallets report errors in
+ * many shapes; some carry no code at all, so a missing code is never read as
+ * "the owner cancelled".
+ */
+export function connectErrorText(walletId: string, name: string, error: unknown): string {
+  if (error instanceof TimeoutError) return error.message;
+  const text = errText(error);
+  const code = errCode(error);
+  if (code === -4 || /declin|reject|denied|cancel/i.test(text)) {
+    return `${name} declined the request. Nothing was connected.`;
+  }
+  if (walletId === "metamask") {
+    return "MetaMask could not open a Stellar account. Stellar in MetaMask needs an up-to-date MetaMask, so update it or pick another Stellar wallet.";
+  }
+  if (/not installed|not available|no provider|not found/i.test(text)) {
+    return `${name} is not installed in this browser. Install it, or pick another Stellar wallet.`;
+  }
+  return `${name} could not connect: ${text}`;
+}
+
 function walletName(k: KitApi): string | null {
   try {
     return k.selectedModule.productName;
@@ -125,10 +190,7 @@ export function createKitWallet(
         k.init({
           modules: modules() as never[],
           network: expectedPassphrase as never,
-          theme: theme as never,
-          // List every supported wallet, with an install link for ones this
-          // browser does not have yet.
-          authModal: { showInstallLabel: true, hideUnsupportedWallets: false },
+          ...(theme ? { theme: theme as never } : {}),
         });
         return k;
       });
@@ -172,38 +234,79 @@ export function createKitWallet(
     }
   }
 
+  async function restore(): Promise<WalletState> {
+    try {
+      const k = await kit();
+      if (!walletName(k)) return { status: "not-connected" };
+      let address: string;
+      try {
+        address = (await k.getAddress()).address;
+      } catch {
+        return { status: "not-connected" };
+      }
+      if (!address) return { status: "not-connected" };
+      return stateFor(k, address);
+    } catch (e) {
+      return { status: "error", error: errText(e) };
+    }
+  }
+
   return {
     kind: "stellar-wallets-kit",
 
     async detect() {
       if (!inBrowser()) return { status: "not-connected" };
-      try {
-        const k = await kit();
-        if (!walletName(k)) return { status: "not-connected" };
-        let address: string;
-        try {
-          address = (await k.getAddress()).address;
-        } catch {
-          return { status: "not-connected" };
-        }
-        if (!address) return { status: "not-connected" };
-        return stateFor(k, address);
-      } catch (e) {
-        return { status: "error", error: errText(e) };
-      }
+      // A wallet that never answers must not leave the app stuck on "Checking wallet".
+      return withTimeout(restore(), DETECT_TIMEOUT_MS, "timeout").catch(() => ({ status: "not-connected" }) as WalletState);
     },
 
-    async connect() {
+    async listWallets() {
+      if (!inBrowser()) return [];
+      const k = await kit();
+      const all = await withTimeout(k.refreshSupportedWallets(), LIST_TIMEOUT_MS, "Finding Stellar wallets took too long.");
+      // Hardware wallets need an account picker the kit only offers in its own modal.
+      const usable = all.filter((w) => w.type !== "HW_WALLET");
+      const opts = usable.map((w) => ({ id: w.id, name: w.name, icon: w.icon, url: w.url, installed: Boolean(w.isAvailable) }));
+      return [...opts.filter((w) => w.installed), ...opts.filter((w) => !w.installed)];
+    },
+
+    async connect(walletId: string) {
       if (!inBrowser()) return { status: "not-connected" };
+      let k: KitApi;
       try {
-        const k = await kit();
-        const { address } = await k.authModal();
-        if (!address) return { status: "error", error: "The wallet did not share an address." };
+        k = await kit();
+      } catch (e) {
+        return { status: "error", error: `Stellar wallets could not load: ${errText(e)}` };
+      }
+      let previous: string | null = null;
+      try {
+        previous = k.selectedModule.productId;
+      } catch {
+        previous = null;
+      }
+      try {
+        k.setWallet(walletId);
+      } catch {
+        return { status: "error", error: "That Stellar wallet is not available here. Pick another one." };
+      }
+      const name = nameOf(k);
+      try {
+        const { address } = await withTimeout(
+          k.fetchAddress(),
+          CONNECT_TIMEOUT_MS,
+          `${name} did not answer. Open ${name}, unlock it, then try again.`,
+        );
+        if (!address) throw new Error(`${name} did not share an address.`);
         return stateFor(k, address);
       } catch (e) {
-        // -1: the owner closed the picker. Not an error, just not connected.
-        if (errCode(e) === -1) return { status: "not-connected" };
-        return { status: "error", error: errText(e) };
+        // Go back to the wallet that was connected before, if any, so a failed
+        // switch does not leave the app pointing at a wallet with no address.
+        try {
+          if (previous && previous !== walletId) k.setWallet(previous);
+        } catch {
+          // The previous wallet is gone; the app keeps its last known state.
+        }
+        return { status: "error", error: connectErrorText(walletId, name, e) };
       }
     },
 

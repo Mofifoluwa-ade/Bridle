@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { CONFIG } from "@/lib/config";
 import { buildEvmOwnerMessage, normalizeEvmAddress, toEvmRelayCall } from "@/lib/evmAuth";
 import { api, explainError } from "@/lib/near";
+import type { StellarWalletOption, WalletState } from "@/lib/stellar/wallet";
 import dynamic from "next/dynamic";
 
 type Eip1193Provider = {
@@ -43,6 +44,24 @@ type CallArgs = {
 
 export type WalletKind = "evm" | "near" | null;
 
+/** Tabs of the Connect wallet window. "stellar" only shows once the Stellar rail registers itself. */
+export type ChooserTab = "evm" | "near" | "stellar";
+
+/**
+ * What the Connect wallet window needs to list and connect Stellar wallets.
+ * Registered by the Stellar rail (ChainRailProvider), which owns the Stellar
+ * wallet state, so there is one Connect wallet window for every chain.
+ */
+export type StellarChooserSource = {
+  listWallets: () => Promise<StellarWalletOption[]>;
+  /** Connect one wallet. Resolves to the new state; an "error" carries a readable reason. */
+  connect: (walletId: string) => Promise<WalletState>;
+  /** Name of the connected Stellar wallet, if any. */
+  connectedName: string | null;
+  /** The window closed (picked, cancelled or dismissed). */
+  onClose: () => void;
+};
+
 type WalletCtx = {
   ready: boolean;
   accountId: string | null;
@@ -52,7 +71,12 @@ type WalletCtx = {
   connecting: boolean;
   connectionError: string | null;
   clearConnectionError: () => void;
+  /** Open the Connect wallet window (EVM or NEAR tab). */
   signIn: () => void;
+  /** Open the Connect wallet window on a given tab. */
+  openWalletChooser: (tab: ChooserTab) => void;
+  /** Used by the Stellar rail to add its tab to the Connect wallet window. */
+  registerStellar: (source: StellarChooserSource | null) => void;
   signInEvm: (provider?: Eip1193Provider, rdns?: string) => Promise<void>;
   signInNear: (walletId?: string) => void;
   signOut: () => Promise<void>;
@@ -102,7 +126,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [evmProviders, setEvmProviders] = useState<Eip6963ProviderDetail[]>([]);
   const [nearWallets, setNearWallets] = useState<WalletManifest[]>([]);
   const [showChooser, setShowChooser] = useState(false);
-  const [chooserTab, setChooserTab] = useState<"evm" | "near">("evm");
+  const [chooserTab, setChooserTab] = useState<ChooserTab>("evm");
+  const [stellarSource, setStellarSource] = useState<StellarChooserSource | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const connectingRef = useRef(false);
@@ -302,13 +327,32 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       });
   }, []);
 
-  const signIn = useCallback(() => {
+  const openWalletChooser = useCallback((tab?: ChooserTab) => {
     setConnectionError(null);
+    // Buttons that name no tab open on EVM or NEAR, never on Stellar.
+    if (tab) setChooserTab(tab);
+    else setChooserTab((t) => (t === "stellar" ? "evm" : t));
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("eip6963:requestProvider"));
     }
     setShowChooser(true);
   }, []);
+
+  // Wired straight to onClick in many places, so it ignores its argument.
+  const signIn = useCallback(() => openWalletChooser(), [openWalletChooser]);
+
+  const registerStellar = useCallback((source: StellarChooserSource | null) => {
+    setStellarSource(source);
+    if (!source) setChooserTab((t) => (t === "stellar" ? "evm" : t));
+  }, []);
+
+  // Whatever closes the window (a pick on any tab, Escape, the backdrop),
+  // tell the Stellar rail, so a caller waiting on a Stellar connect settles.
+  const stellarRef = useRef(stellarSource);
+  stellarRef.current = stellarSource;
+  useEffect(() => {
+    if (!showChooser) stellarRef.current?.onClose();
+  }, [showChooser]);
 
   const clearConnectionError = useCallback(() => setConnectionError(null), []);
 
@@ -503,6 +547,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       connectionError,
       clearConnectionError,
       signIn,
+      openWalletChooser,
+      registerStellar,
       signInEvm,
       signInNear,
       signOut,
@@ -523,6 +569,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       connectionError,
       clearConnectionError,
       signIn,
+      openWalletChooser,
+      registerStellar,
       signInEvm,
       signInNear,
       signOut,
@@ -540,8 +588,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       {children}
       {showChooser && (
         <WalletChooser
-          tab={chooserTab}
+          tab={chooserTab === "stellar" && !stellarSource ? "evm" : chooserTab}
           setTab={setChooserTab}
+          stellar={stellarSource}
           evmProviders={evmProviders}
           nearWallets={nearWallets}
           connecting={connecting}
