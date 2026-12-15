@@ -1158,7 +1158,7 @@ function StellarPage() {
             <li>Connect a Stellar wallet: tap Connect wallet and pick the Stellar tab, which lists Varial (formerly Freighter), xBull, Lobstr, Albedo, Rabet, Hana, MetaMask and more, with the wallets installed in your browser first. Switch the wallet to testnet and fund the account with Friendbot test XLM. If a wallet cannot connect, the window says why, so you can pick another.</li>
             <li>
               Open <Link href="/app/mandates/new?chain=stellar" className="underline text-accent dark:text-[#46D9A4]">Create new rule</Link>{" "}
-              on the Stellar chain: the agent&apos;s Stellar address, payees, per-payment cap, total cap, expiry and review
+              on the Stellar chain. Your connected wallet is the owner, so you only add the agent&apos;s Stellar address, payees, per-payment cap, total cap, expiry and review
               threshold. Tap Create rule and sign in your wallet.
             </li>
             <li>From Manage on the same page, deposit test XLM into the rule&apos;s escrow.</li>

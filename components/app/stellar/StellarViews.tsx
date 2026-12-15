@@ -1,17 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, Empty, Label, LinkBtn, Notice, PageHeader, Skeleton, Stat } from "@/components/app/ui";
+import Link from "next/link";
+import { Btn, Card, Empty, Label, LinkBtn, Notice, PageHeader, Pill, Skeleton } from "@/components/app/ui";
 import { SetupStep } from "@/components/app/SetupStep";
 import { TelegramPrompt } from "@/components/app/TelegramPrompt";
 import { useRail } from "@/components/app/ChainRail";
-import { useNow } from "@/hooks/usePoll";
+import { useNow, usePoll } from "@/hooks/usePoll";
+import { STELLAR } from "@/lib/stellar/config";
+import { shortAddr } from "@/lib/format";
 import { mandateStatus, roleOf, type StellarMandateView } from "@/lib/stellar/read";
 import {
   StellarEventRow,
+  STATUS_TONE,
   StellarMandateCard,
-  StellarScopeNote,
-  StellarWalletButton,
   TrackMandate,
   xlm,
 } from "./StellarParts";
@@ -19,22 +21,6 @@ import { useStellarEvents, useStellarMandates } from "./useStellarData";
 
 function useNowSeconds() {
   return Math.floor(useNow(15_000) / 1000);
-}
-
-function WalletLine({ address }: { address: string | null }) {
-  return (
-    <Card className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-      <div className="min-w-0">
-        <Label>Stellar wallet</Label>
-        <p className="mt-1 text-[14px] text-mute dark:text-dark-mute">
-          {address
-            ? "Connected on testnet. Rules you own or act as agent for are found automatically."
-            : "Connect any Stellar wallet on testnet to find your rules and sign. You can look around without a wallet."}
-        </p>
-      </div>
-      <StellarWalletButton />
-    </Card>
-  );
 }
 
 function MandateList({ limit }: { limit?: number }) {
@@ -103,9 +89,9 @@ function Activity({ limit, mandateIds }: { limit?: number; mandateIds?: number[]
   );
 }
 
-/** "Your first run" checklist, the Stellar counterpart of the NEAR dashboard's. */
+/** "Your first run" checklist, the same card as the NEAR dashboard's. */
 function FirstRun({ rows, address }: { rows: StellarMandateView[]; address: string | null }) {
-  const { stellarWalletState, connectStellarWallet } = useRail();
+  const { connectStellarWallet } = useRail();
   const [show, setShow] = useState(false);
   useEffect(() => {
     try {
@@ -115,23 +101,19 @@ function FirstRun({ rows, address }: { rows: StellarMandateView[]; address: stri
     }
   }, []);
   const owned = address ? rows.filter((m) => roleOf(m, address) === "owner") : [];
-  const steps = [
-    Boolean(address),
-    owned.length > 0,
-    owned.some((m) => (m.escrow ?? 0n) > 0n),
-  ];
+  const steps = [Boolean(address), owned.length > 0, owned.some((m) => (m.escrow ?? 0n) > 0n)];
   const done = steps.filter(Boolean).length;
   if (!show || done === steps.length) return null;
   return (
     <section
       className="rounded-2xl border border-line bg-white p-4 shadow-sm dark:border-dark-border dark:bg-dark-card sm:p-5"
-      aria-labelledby="stellar-setup-title"
+      aria-labelledby="setup-title"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-mono text-[10px] uppercase tracking-wider text-accent dark:text-[#46D9A4]">Your first run</p>
-          <h2 id="stellar-setup-title" className="mt-1 text-base font-semibold text-ink dark:text-white">
-            Get an agent ready to pay safely on Stellar
+          <h2 id="setup-title" className="mt-1 text-base font-semibold text-ink dark:text-white">
+            Get an agent ready to pay safely
           </h2>
           <p className="mt-1 text-xs text-mute dark:text-dark-mute">
             {done} of {steps.length} steps complete. Come back to this checklist any time.
@@ -153,14 +135,10 @@ function FirstRun({ rows, address }: { rows: StellarMandateView[]; address: stri
       <ol className="mt-4 grid gap-2 sm:grid-cols-3">
         <SetupStep
           done={steps[0]}
-          title="Connect a Stellar wallet"
+          title="Connect wallet"
           href="#"
           action="Connect wallet"
-          onAction={
-            stellarWalletState.status === "not-connected" || stellarWalletState.status === "error"
-              ? () => void connectStellarWallet()
-              : undefined
-          }
+          onAction={!address ? () => void connectStellarWallet() : undefined}
         />
         <SetupStep done={steps[1]} title="Create a spending rule" href="/app/mandates/new" action="Create rule" />
         <SetupStep done={steps[2]} title="Fund its escrow" href="/app/mandates" action="Deposit XLM" />
@@ -169,56 +147,337 @@ function FirstRun({ rows, address }: { rows: StellarMandateView[]; address: stri
   );
 }
 
-/** /app on the Stellar rail. */
+/** Native XLM balance from Horizon. Null while unknown; 0 for an account that is not funded yet. */
+function useXlmBalance(address: string | null) {
+  return usePoll(
+    address ? `xlm-balance:${address}` : null,
+    async () => {
+      const res = await fetch(`${STELLAR.horizon}/accounts/${address}`);
+      if (res.status === 404) return "0";
+      if (!res.ok) throw new Error(`Horizon answered ${res.status}`);
+      const body = (await res.json()) as { balances?: { asset_type: string; balance: string }[] };
+      return body.balances?.find((b) => b.asset_type === "native")?.balance ?? "0";
+    },
+    30_000,
+  );
+}
+
+const statCls = "text-[10px] font-mono uppercase tracking-wider text-mute dark:text-dark-mute";
+const statValueCls = "mt-1 text-xl font-semibold tracking-tight text-ink tabular-nums dark:text-white";
+const statSubCls = "mt-0.5 text-[11px] text-mute dark:text-dark-mute";
+
+/** /app on the Stellar rail: the same layout as the NEAR dashboard. */
 export function StellarDashboard() {
   const now = useNowSeconds();
-  const { data, address } = useStellarMandates();
+  const { data, error, loading, address } = useStellarMandates();
+  const { stellarWalletState: w, connectStellarWallet } = useRail();
+  const balance = useXlmBalance(address);
+  const events = useStellarEvents();
+  const [copied, setCopied] = useState(false);
   const rows = data ?? [];
-  const active = rows.filter((m) => mandateStatus(m, now) === "Active").length;
+  const active = rows.filter((m) => mandateStatus(m, now) === "Active");
+  const unfunded = rows.filter((m) => mandateStatus(m, now) === "Unfunded");
   const escrow = rows.reduce((s, m) => s + (m.escrow ?? 0n), 0n);
   const spent = rows.reduce((s, m) => s + m.spent, 0n);
+  const cap = rows.reduce((s, m) => s + m.totalCap, 0n);
+  const mine = rows.map((m) => m.id);
+  const activity = (events.data ?? []).filter((e) => e.mandateId !== null && mine.includes(e.mandateId)).slice(0, 8);
+  const linked = w.status === "connected" || w.status === "wrong-network";
+
+  const copyAddress = async () => {
+    if (!address) return;
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {}
+  };
+
   return (
-    <>
-      <PageHeader
-        title="Stellar dashboard"
-        lead="Your agents' spending rules on Stellar testnet, enforced on-chain."
-        action={
-          <LinkBtn id="tour-new-mandate-btn" href="/app/mandates/new" variant="primary">
-            Create a rule
-          </LinkBtn>
-        }
-      />
-      <div className="space-y-6">
-        <FirstRun rows={rows} address={address} />
-        <TelegramPrompt hasRule={Boolean(address) && rows.some((m) => roleOf(m, address) === "owner")} />
-        <WalletLine address={address} />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Rules" value={rows.length} sub="tracked or yours" />
-          <Stat label="Active" value={active} sub="funded and in date" />
-          <Stat label="In escrow" value={formatShort(escrow)} sub="XLM, across rules" />
-          <Stat label="Spent" value={formatShort(spent)} sub="XLM, by agents" />
+    <div className="space-y-4 sm:space-y-5 animate-fade-in">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold tracking-[-0.02em] text-ink dark:text-white sm:text-2xl">Dashboard</h1>
+          <p className="mt-0.5 text-xs text-mute dark:text-dark-mute">Spending rules and live payment activity for your agents.</p>
         </div>
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <Label>Spending rules</Label>
-            <LinkBtn href="/app/mandates" size="sm">
-              View all
-            </LinkBtn>
-          </div>
-          <MandateList limit={4} />
-        </section>
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <Label>Recent activity</Label>
-            <LinkBtn href="/app/watch" size="sm">
-              Open activity
-            </LinkBtn>
-          </div>
-          <Activity limit={6} />
-        </section>
-        <StellarScopeNote />
+        <div className="flex flex-none items-center gap-2">
+          <Link
+            id="tour-new-mandate-btn"
+            href="/app/mandates/new"
+            aria-label="New rule"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-ink px-3 text-xs font-semibold text-white shadow-sm transition-all hover:opacity-90 dark:bg-white dark:text-ink sm:px-3.5"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            New rule
+          </Link>
+        </div>
       </div>
-    </>
+
+      <TelegramPrompt hasRule={Boolean(address) && rows.some((m) => roleOf(m, address) === "owner")} />
+
+      {error && (
+        <Notice tone="bad" title="Could not load spending rules">
+          {error}
+        </Notice>
+      )}
+
+      <FirstRun rows={rows} address={address} />
+
+      {/* Wallet overview */}
+      <section className="overflow-hidden rounded-2xl border border-line bg-white shadow-sm dark:border-dark-border dark:bg-dark-card">
+        <div className="p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-medium text-mute dark:text-dark-mute">
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line bg-paper dark:border-dark-border dark:bg-dark-bg">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <rect x="3" y="5" width="18" height="14" rx="2" />
+                  <path d="M3 10h18M16 15h2" />
+                </svg>
+              </span>
+              {linked ? `${w.walletName}` : "Wallet"}
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-mute dark:border-dark-border dark:bg-dark-bg dark:text-dark-mute">
+              <span className="h-1.5 w-1.5 rounded-full bg-accent dark:bg-[#46D9A4]" />
+              Stellar testnet
+            </span>
+          </div>
+
+          {linked ? (
+            <>
+              <div className="mt-4 min-w-0">
+                {w.status === "wrong-network" ? (
+                  <div className="text-2xl font-semibold tracking-[-0.03em] text-bad sm:text-3xl">Switch to testnet</div>
+                ) : (
+                  <div className="text-4xl font-semibold leading-none tracking-[-0.045em] text-ink tabular-nums dark:text-white sm:text-5xl">
+                    {balance.data === null ? "Loading…" : `${Number(balance.data).toLocaleString(undefined, { maximumFractionDigits: 2 })} XLM`}
+                  </div>
+                )}
+                <p className="mt-2 text-xs text-mute dark:text-dark-mute">
+                  {w.status === "wrong-network"
+                    ? `${w.walletName} is on another network. Switch it to Testnet to sign.`
+                    : balance.data === "0"
+                      ? "This account has no test XLM yet. Fund it with Friendbot to create and fund rules."
+                      : "Testnet tokens have no real monetary value"}
+                </p>
+              </div>
+              <div className="mt-5 flex flex-wrap items-center gap-2">
+                <Btn size="sm" variant="outline" onClick={() => void copyAddress()}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <rect x="9" y="9" width="12" height="12" rx="2" />
+                    <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+                  </svg>
+                  {copied ? "Copied" : "Copy address"}
+                </Btn>
+                <a
+                  href={STELLAR.explorerAccount(w.address)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-9 items-center gap-1 rounded-xl px-2 text-[13px] font-semibold text-accent hover:underline dark:text-[#46D9A4]"
+                >
+                  View on explorer ↗
+                </a>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-mute dark:text-dark-mute">
+                <span>Connected as</span>
+                <span className="min-w-0 font-mono text-ink [overflow-wrap:anywhere] dark:text-white">{w.address}</span>
+                <span aria-hidden>·</span>
+                <span>Stellar testnet</span>
+              </div>
+            </>
+          ) : (
+            <div className="mt-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <div>
+                <div className="text-2xl font-semibold tracking-[-0.03em] text-ink dark:text-white sm:text-3xl">Connect your wallet</div>
+                <p className="mt-2 max-w-lg text-xs leading-relaxed text-mute dark:text-dark-mute">
+                  Connect a Stellar testnet wallet to see your balance, manage spending rules, and approve agent payments.
+                </p>
+              </div>
+              <Btn size="sm" onClick={() => void connectStellarWallet()} disabled={w.status === "unknown"} className="shrink-0">
+                {w.status === "unknown" ? "Loading wallet…" : "Connect wallet"}
+              </Btn>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 border-t border-line bg-paper/50 dark:border-dark-border dark:bg-dark-bg/40 sm:grid-cols-3">
+          <div className="p-4 sm:px-5">
+            <div className={statCls}>Active rules</div>
+            <div className={statValueCls}>{loading && rows.length === 0 ? "—" : active.length}</div>
+            <p className={statSubCls}>
+              {!address && rows.length === 0
+                ? "Connect wallet to see rules"
+                : unfunded.length > 0
+                  ? `${unfunded.length} awaiting deposit`
+                  : `${rows.length} rule${rows.length === 1 ? "" : "s"} total`}
+            </p>
+          </div>
+          <div className="border-t border-line p-4 dark:border-dark-border sm:border-l sm:border-t-0 sm:px-5">
+            <div className={statCls}>In escrow</div>
+            <div className={statValueCls}>{rows.length > 0 ? xlm(escrow) : "—"}</div>
+            <p className={statSubCls}>{rows.length > 0 ? "What agents can still spend" : "Deposit XLM into a rule to fund it"}</p>
+          </div>
+          <div className="border-t border-line p-4 dark:border-dark-border sm:border-l sm:border-t-0 sm:px-5">
+            <div className={statCls}>XLM spent</div>
+            <div className={statValueCls}>{rows.length > 0 ? xlm(spent) : "—"}</div>
+            <p className={statSubCls}>
+              {rows.length > 0 ? `of ${xlm(cap)} across ${rows.length} rule${rows.length === 1 ? "" : "s"}` : "No Stellar rules yet"}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+        {/* Rules */}
+        <section className="flex min-w-0 flex-col gap-3 lg:col-span-5">
+          <div className="flex min-w-0 flex-col rounded-2xl border border-line bg-white p-4 text-ink shadow-sm dark:border-dark-border dark:bg-dark-card dark:text-dark-text sm:p-5">
+            <div className="flex items-center justify-between gap-3 border-b border-line pb-3 dark:border-dark-border">
+              <div>
+                <h2 className="text-base font-semibold text-ink dark:text-white sm:text-[17px]">Spending rules</h2>
+                <p className="text-[11.5px] text-mute dark:text-dark-mute">Limits and controls for your agents</p>
+              </div>
+              <Link href="/app/mandates" className="shrink-0 text-xs font-semibold text-accent hover:underline dark:text-[#46D9A4]">
+                Manage rules →
+              </Link>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-mute dark:text-dark-mute">
+              <span>
+                <span className="font-semibold text-ink dark:text-white">{active.length}</span> active
+              </span>
+              <span className={unfunded.length > 0 ? "text-warn" : ""}>
+                <span className="font-semibold">{unfunded.length}</span> need deposit
+              </span>
+              <span>
+                <span className="font-semibold text-ink dark:text-white">{rows.length}</span> total
+              </span>
+            </div>
+            {loading && rows.length === 0 ? (
+              <div className="mt-3 space-y-2">
+                <Skeleton className="h-24" />
+                <Skeleton className="h-24" />
+              </div>
+            ) : rows.length === 0 ? (
+              <div className="mt-3 rounded-xl border border-dashed border-line px-4 py-6 text-center dark:border-dark-border">
+                <p className="text-xs font-semibold text-ink dark:text-white">No spending rules yet</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-mute dark:text-dark-mute">
+                  Create a rule to cap what your agent can spend and where.
+                </p>
+                <LinkBtn href="/app/mandates/new" variant="primary" size="sm" className="mt-3">
+                  Create your first rule
+                </LinkBtn>
+              </div>
+            ) : (
+              rows.slice(0, 3).map((m) => {
+                const status = mandateStatus(m, now);
+                const pct = m.totalCap > 0n ? Number((m.spent * 1000n) / m.totalCap) / 10 : 0;
+                return (
+                  <Link
+                    key={m.id}
+                    href={`/app/mandates/new?mandate=${m.id}#manage`}
+                    className="group mt-2.5 block rounded-xl border border-line bg-white p-3.5 transition-colors hover:border-rule dark:border-dark-border dark:bg-dark-card dark:hover:border-dark-mute"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-mono text-[9.5px] uppercase tracking-wider text-mute dark:text-dark-mute">Rule #{m.id}</span>
+                        <span className="mt-0.5 block truncate font-mono text-xs font-semibold text-ink group-hover:underline dark:text-white" title={m.agent}>
+                          {shortAddr(m.agent, 8, 6)}
+                        </span>
+                      </div>
+                      <Pill tone={STATUS_TONE[status]}>{status}</Pill>
+                    </div>
+                    <div className="mt-3">
+                      <div className="flex justify-between text-[11px] text-mute dark:text-dark-mute">
+                        <span>
+                          <span className="font-mono text-ink dark:text-white">{xlm(m.spent)}</span> of {xlm(m.totalCap)}
+                        </span>
+                        <span className="font-mono">{pct}%</span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line dark:bg-dark-border">
+                        <div className="h-full rounded-full bg-accent dark:bg-[#46D9A4]" style={{ width: `${Math.min(100, pct)}%` }} />
+                      </div>
+                    </div>
+                    <p className="mt-2 text-[10.5px] text-mute dark:text-dark-mute">
+                      Stellar · {xlm(m.perTxCap)} max per payment · {m.escrow === null ? "pooled escrow" : `${xlm(m.escrow)} in escrow`}
+                    </p>
+                  </Link>
+                );
+              })
+            )}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-mute dark:text-dark-mute">
+              <span>
+                {loading
+                  ? "Updating rule summary…"
+                  : rows.length === 0
+                    ? "No spending rules created yet."
+                    : `${rows.length - unfunded.length} funded · ${unfunded.length} awaiting deposit`}
+              </span>
+              {rows.length > 3 && (
+                <Link href="/app/mandates" className="shrink-0 font-semibold text-accent hover:underline dark:text-[#46D9A4]">
+                  +{rows.length - 3} more
+                </Link>
+              )}
+            </div>
+            <Link
+              href="/mcp"
+              className="group mt-4 flex items-center justify-between gap-3 rounded-xl border border-accent/25 bg-accent-tint/20 px-3.5 py-3 dark:bg-accent-tint/10"
+            >
+              <span>
+                <span className="block text-xs font-semibold text-ink dark:text-white">Connect your AI agent</span>
+                <span className="mt-0.5 block text-[11px] text-mute dark:text-dark-mute">How agents pay under a Stellar rule</span>
+              </span>
+              <span className="text-sm text-accent transition-transform group-hover:translate-x-0.5 dark:text-[#46D9A4]" aria-hidden>
+                →
+              </span>
+            </Link>
+          </div>
+        </section>
+
+        {/* Activity */}
+        <section id="activity" className="flex min-w-0 scroll-mt-20 flex-col lg:col-span-7">
+          <div className="flex min-w-0 flex-col rounded-2xl border border-line bg-white p-4 text-ink shadow-sm dark:border-dark-border dark:bg-dark-card dark:text-dark-text sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2.5 border-b border-line pb-3.5 dark:border-dark-border">
+              <div>
+                <span className="font-mono text-[10px] font-medium uppercase tracking-wider text-mute dark:text-dark-mute">Activity</span>
+                <h2 className="text-base font-semibold tracking-[-0.01em] text-ink dark:text-white sm:text-[17px]">What happened</h2>
+                <p className="mt-0.5 text-[10.5px] text-mute dark:text-dark-mute">Rule changes and payments on your rules, newest first.</p>
+              </div>
+              <Link href="/app/watch" className="shrink-0 text-xs font-semibold text-accent hover:underline dark:text-[#46D9A4]">
+                Open activity →
+              </Link>
+            </div>
+            <div className="-mx-4 max-h-[420px] overflow-y-auto scrollbar-thin sm:-mx-5 sm:px-5">
+              {activity.length === 0 ? (
+                <div className="mx-auto max-w-sm px-4 py-14 text-center text-xs text-mute dark:text-dark-mute">
+                  {events.loading && !events.data ? (
+                    "Loading activity…"
+                  ) : events.error ? (
+                    "Activity could not be loaded."
+                  ) : (
+                    <div className="space-y-1.5">
+                      <p className="text-[13px] font-semibold text-ink dark:text-white">
+                        {address || rows.length > 0 ? "No activity yet" : "Activity will appear here"}
+                      </p>
+                      <p className="leading-relaxed">
+                        {address || rows.length > 0
+                          ? "Payments and rule changes from the last 3 days show up here."
+                          : "Connect your wallet to see spending rules and payments in one chronological view."}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <ul className="divide-y divide-line dark:divide-dark-border">
+                  {activity.map((ev) => (
+                    <StellarEventRow key={ev.id} ev={ev} />
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
   );
 }
 
@@ -272,9 +531,4 @@ export function StellarWatch() {
       </div>
     </>
   );
-}
-
-function formatShort(stroops: bigint): string {
-  const s = xlm(stroops).replace(" XLM", "");
-  return s.length > 10 ? Number(s).toLocaleString(undefined, { maximumFractionDigits: 2 }) : s;
 }

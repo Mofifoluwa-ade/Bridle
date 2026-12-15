@@ -72,7 +72,6 @@ const ACTION_LABEL: Record<string, string> = {
   revoke: "Revoke",
 };
 export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId?: string } = {}) {
-  const [owner, setOwner] = useState("");
   const [agent, setAgent] = useState("");
   const [payee, setPayee] = useState("");
   const [perTx, setPerTx] = useState("10");
@@ -92,11 +91,13 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
 
   const connectedAddress =
     walletState.status === "connected" ? walletState.address : null;
+  // The owner is always the connected wallet: it is the account that signs to
+  // create, fund, approve and revoke, so there is nothing to type.
+  const owner = connectedAddress ?? "";
   const busy = !["idle", "confirmed", "failed", "submitted"].includes(tx.phase);
 
   async function connectWallet() {
-    const w = await connectStellarWallet();
-    if (w.status === "connected" && !owner) setOwner(w.address);
+    await connectStellarWallet();
   }
 
   async function runInvocation(inv: StellarInvocation, expectedSigner: string, role: string) {
@@ -194,8 +195,31 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
 
       <Card className="space-y-5 p-5 sm:p-7">
         <Label>Spending rule</Label>
-        <Field label="Your Stellar account (owner)" help="You sign to create, fund, approve and revoke this rule.">
-          <input className={monoInputCls} value={owner} onChange={(e) => setOwner(e.target.value.trim())} placeholder="G…" spellCheck={false} autoCapitalize="none" />
+        <Field label="Your Stellar account (owner)" help="Your connected wallet. It signs to create, fund, approve and revoke this rule.">
+          {walletState.status === "connected" || walletState.status === "wrong-network" ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-paper px-4 py-3 dark:border-dark-border dark:bg-dark-bg">
+              <div className="min-w-0">
+                <p className="font-mono text-[13px] text-ink [overflow-wrap:anywhere] dark:text-white">{walletState.address}</p>
+                <p className={`mt-0.5 text-xs ${walletState.status === "connected" ? "text-mute dark:text-dark-mute" : "text-bad"}`}>
+                  {walletState.status === "connected"
+                    ? `From ${walletState.walletName}, your connected wallet`
+                    : `${walletState.walletName} is not on Stellar testnet. Switch it to Testnet to sign.`}
+                </p>
+              </div>
+              <Btn size="sm" variant="outline" onClick={() => void connectWallet()}>
+                Change wallet
+              </Btn>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-line px-4 py-3 dark:border-dark-border">
+              <p className="text-sm text-mute dark:text-dark-mute">
+                {walletState.status === "unknown" ? "Checking for a connected wallet…" : "Connect your Stellar wallet. Its account becomes the owner."}
+              </p>
+              <Btn size="sm" disabled={walletState.status === "unknown"} onClick={() => void connectWallet()}>
+                Connect wallet
+              </Btn>
+            </div>
+          )}
         </Field>
         <Field label="Agent Stellar account" help="The account your agent pays from. It can only pay inside these limits.">
           <input className={monoInputCls} value={agent} onChange={(e) => setAgent(e.target.value.trim())} placeholder="G…" spellCheck={false} autoCapitalize="none" />
