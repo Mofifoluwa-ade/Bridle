@@ -171,10 +171,22 @@ export class Bridle {
     return { asset, amount, recipient };
   }
 
+  /** Whether the contract's emergency pause is on. A contract without the pause reads as false. */
+  async paused(): Promise<boolean> {
+    try {
+      return (await this.view<boolean>("is_paused")) === true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Would this payment be allowed? A dry run that writes nothing on-chain. The contract has the final say. */
   async check(id: number, req: PaymentRequest): Promise<Check> {
     const { asset, amount, recipient } = this.normalise(req);
-    const [m, now] = await Promise.all([this.mandate(id), this.nowNs()]);
+    const [m, now, paused] = await Promise.all([this.mandate(id), this.nowNs(), this.paused()]);
+    if (paused) {
+      return { outcome: "blocked", rule: "paused", reason: "Bridle is paused. Payments and new rules are on hold until the operators resume it" };
+    }
     const v: Verdict = checkPayment(m, now, { chain: req.chain, asset, amount, recipient });
     if (v.outcome === "blocked") return { outcome: "blocked", rule: v.rule, reason: v.reason };
     if (v.outcome === "review") return { outcome: "review", reason: v.reason, executableAt: new Date(Number(v.executableAtNs / 1_000_000n)) };

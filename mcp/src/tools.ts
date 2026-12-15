@@ -28,6 +28,19 @@ export function explain(e: unknown): string {
   return raw.length > 240 ? raw.slice(0, 240) + "…" : raw;
 }
 
+/** The contract's emergency pause. A contract without one, or a failed read, counts as not paused:
+ * this only shapes the dry run, and the contract still has the final say. */
+async function isPaused(d: Deps): Promise<boolean> {
+  try {
+    return (await d.view<boolean>("is_paused")) === true;
+  } catch {
+    return false;
+  }
+}
+
+const PAUSED_REASON =
+  "Bridle is paused. Payments and new rules are on hold until the operators resume it; do not retry until then";
+
 async function loadMandate(d: Deps, id: number): Promise<Mandate> {
   const m = await d.view<Mandate | null>("get_mandate", { mandate_id: id });
   if (!m) throw new ToolError(`No mandate with id ${id}.`);
@@ -111,8 +124,10 @@ function normalise(a: PaymentArgs) {
 
 export async function checkPaymentTool(d: Deps, a: PaymentArgs) {
   const { amount, asset, recipient } = normalise(a);
-  const [m, now] = await Promise.all([loadMandate(d, a.mandate_id), d.now()]);
-  const v = checkPayment(m, now, { chain: a.chain, asset, amount, recipient });
+  const [m, now, paused] = await Promise.all([loadMandate(d, a.mandate_id), d.now(), isPaused(d)]);
+  const v = paused
+    ? ({ outcome: "blocked", rule: "paused", reason: PAUSED_REASON } as const)
+    : checkPayment(m, now, { chain: a.chain, asset, amount, recipient });
   const base = { mandate_id: m.id, chain: a.chain, asset, [`amount_${asset.toLowerCase()}`]: formatAmount(amount, decimalsOf(asset)), recipient, dry_run: true };
   const hint =
     v.outcome === "blocked" && v.rule === "recipient"

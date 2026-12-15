@@ -651,6 +651,12 @@ function ReviewDelayPage() {
                       Freezing a rule immediately and permanently revokes the agent&apos;s ability to request any further transactions.
                     </p>
                   </div>
+                  <div className="sm:col-span-2 p-4 rounded-xl border border-line dark:border-dark-border bg-paper dark:bg-dark-bg space-y-1">
+                    <strong className="text-ink dark:text-white">Protocol-wide Pause</strong>
+                    <p className="text-mute dark:text-dark-mute">
+                      If something looks wrong with Bridle itself, the operators can pause the NEAR contract. While it is paused, agents cannot propose or execute payments and no new rules can be created or funded. You can still revoke rules, cancel payments and withdraw your money. The pause can stop payments but can never move your funds, and the app shows a notice on every page while it is on.
+                    </p>
+                  </div>
                 </div>
               </div>
             </section>
@@ -872,6 +878,11 @@ function ContractOverviewPage() {
                         <td className="p-3.5 text-ink dark:text-white">Rule object or null</td>
                       </tr>
                       <tr>
+                        <td className="p-3.5 text-accent dark:text-[#46D9A4]">is_paused</td>
+                        <td className="p-3.5 text-mute dark:text-dark-mute">&#123;&#125;</td>
+                        <td className="p-3.5 text-ink dark:text-white">true while the emergency pause is on</td>
+                      </tr>
+                      <tr>
                         <td className="p-3.5 text-accent dark:text-[#46D9A4]">list_mandates_for</td>
                         <td className="p-3.5 text-mute dark:text-dark-mute">&#123; account_id: string, from, limit &#125;</td>
                         <td className="p-3.5 text-ink dark:text-white">List of Rules</td>
@@ -945,6 +956,7 @@ function StatusPage() {
                 <ul className="space-y-2 text-xs text-mute dark:text-dark-mute leading-relaxed list-disc pl-4">
                   <li>For payments on other chains, the NEAR Chain Signatures network signs the transaction, and Bridle does not remove that trust.</li>
                   <li>An executor account broadcasts the signed transaction. It cannot change the payment, but it can delay it.</li>
+                  <li>The operators can pause the NEAR contract in an emergency. A pause stops payments and new rules; it cannot move funds or block owner withdrawals.</li>
                   <li>The contract is the only enforcement point. Its self-audit is done by the author, with no paid or independent auditor.</li>
                   <li>Loosening a rule, including adding a recipient, waits out the challenge window. Tightening and revoking are instant.</li>
                 </ul>

@@ -36,7 +36,7 @@ export const DOC_GROUPS: DocGroup[] = [
         label: "Review Delay & Safety",
         anchors: [
           { id: "reviewer-rewards", label: "Reviewer rewards" },
-          { id: "emergency-freeze", label: "Emergency freeze & veto" },
+          { id: "emergency-freeze", label: "Emergency freeze, veto & pause" },
         ],
       },
     ],
