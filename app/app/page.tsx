@@ -565,7 +565,7 @@ function NearDashboard() {
                     <MandateStatePill m={m} now={now} />
                   </div>
                   <div className="mt-3">
-                    <Budget m={m} />
+                    <Budget m={m} now={now} />
                   </div>
                   <p className="mt-2 text-[10.5px] text-mute dark:text-dark-mute">
                     {m.chains.join(" + ")} · {duration(m.challenge_window_s)} review window
