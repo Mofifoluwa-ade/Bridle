@@ -16,8 +16,9 @@ export function MandateStatePill({ m, now }: { m: Mandate; now: number }) {
 }
 
 /** Remaining daily budget, as a bar. */
-export function Budget({ m }: { m: Mandate }) {
+export function Budget({ m, now }: { m: Mandate; now: number }) {
   const unit = unitOfMandate(m);
+  const ended = m.state === "Revoked" || nsToMs(m.expires_at) <= now;
   const cap = BigInt(m.daily_cap);
   const spent = spentToday(m);
   const pct =
@@ -27,11 +28,13 @@ export function Budget({ m }: { m: Mandate }) {
       <div className="flex items-baseline justify-between text-ink dark:text-white">
         <span className="font-mono text-[15px] font-medium">{money(spent, unit)}</span>
         <span className="text-[13px] text-mute dark:text-dark-mute">
-          of {money(cap, unit)} allowed today
+          {ended
+            ? `${m.state === "Revoked" ? "Stopped" : "Expired"}: nothing more can be spent`
+            : `of ${money(cap, unit)} allowed today`}
         </span>
       </div>
       <div
-        className="mt-2 h-2 overflow-hidden rounded-full bg-paper dark:bg-dark-bg border border-line dark:border-dark-border"
+        className={`mt-2 h-2 overflow-hidden rounded-full border border-line dark:border-dark-border ${ended ? "bg-line/60 dark:bg-dark-border/60" : "bg-paper dark:bg-dark-bg"}`}
         role="progressbar"
         aria-valuenow={Math.round(pct)}
         aria-valuemin={0}
@@ -39,7 +42,7 @@ export function Budget({ m }: { m: Mandate }) {
         aria-label="Daily budget used"
       >
         <div
-          className="h-full rounded-full bg-accent dark:bg-[#46D9A4] transition-all duration-300"
+          className={`h-full rounded-full transition-all duration-300 ${ended ? "bg-mute/50 dark:bg-dark-mute/50" : "bg-accent dark:bg-[#46D9A4]"}`}
           style={{ width: `${Math.min(100, pct)}%` }}
         />
       </div>
@@ -48,20 +51,26 @@ export function Budget({ m }: { m: Mandate }) {
 }
 
 /** A plain-language view of the controls that decide whether a payment proceeds. */
-export function MandatePolicySummary({ m }: { m: Mandate }) {
+export function MandatePolicySummary({ m, now }: { m: Mandate; now: number }) {
   const unit = unitOfMandate(m);
   const cap = BigInt(m.daily_cap);
   const spent = spentToday(m);
-  const remaining = cap > spent ? cap - spent : BigInt(0);
-  const pct = cap === BigInt(0) ? 0 : Number((spent * BigInt(1000)) / cap) / 10;
+  // An expired or stopped rule cannot pay anything, whatever its daily cap.
+  const ended = m.state === "Revoked" || nsToMs(m.expires_at) <= now;
+  const remaining = ended ? BigInt(0) : cap > spent ? cap - spent : BigInt(0);
+  // The bar shows what is left today, matching its "Available today" label:
+  // full when nothing has been spent, empty once the daily cap is used up.
+  const pct = cap === BigInt(0) ? 0 : Number((remaining * BigInt(1000)) / cap) / 10;
 
   return (
     <div className="mt-4 rounded-xl border border-line dark:border-dark-border bg-paper/60 dark:bg-dark-bg/50 p-3.5">
       <div className="flex items-center justify-between gap-3">
         <span className="text-[11px] font-medium text-mute dark:text-dark-mute">Available today</span>
-        <span className="font-mono text-[12px] font-semibold text-ink dark:text-white">{money(remaining, unit)}</span>
+        <span className={`font-mono text-[12px] font-semibold ${ended ? "text-mute dark:text-dark-mute" : "text-ink dark:text-white"}`}>
+          {ended ? `${money(remaining, unit)} · ${m.state === "Revoked" ? "stopped" : "expired"}` : money(remaining, unit)}
+        </span>
       </div>
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-white dark:bg-dark-card border border-line dark:border-dark-border" role="progressbar" aria-valuenow={Math.min(100, Math.round(pct))} aria-valuemin={0} aria-valuemax={100} aria-label="Daily allowance used">
+      <div className={`mt-2 h-2 overflow-hidden rounded-full border border-line dark:border-dark-border ${ended ? "bg-line/60 dark:bg-dark-border/60" : "bg-white dark:bg-dark-card"}`} role="progressbar" aria-valuenow={Math.min(100, Math.round(pct))} aria-valuemin={0} aria-valuemax={100} aria-label="Daily allowance left">
         <div className="h-full rounded-full bg-accent dark:bg-[#46D9A4]" style={{ width: `${Math.min(100, pct)}%` }} />
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3 text-[11px]">
@@ -116,7 +125,7 @@ export function MandateCard({
         </div>
 
         <div className={compact ? "mt-3" : "mt-5"}>
-          <MandatePolicySummary m={m} />
+          <MandatePolicySummary m={m} now={now} />
         </div>
 
         <dl

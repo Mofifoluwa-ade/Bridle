@@ -318,7 +318,7 @@ function Body({ id }: { id: number }) {
                 This rule is {mandate.state === "Revoked" ? "stopped" : "expired"}, so these limits no longer allow payments.
               </p>
             ) : null}
-            <MandatePolicySummary m={mandate} />
+            <MandatePolicySummary m={mandate} now={now} />
           </Card>
           {isOwner && mandate.state === "Active" && (
             <Card className="p-5 sm:p-6">
