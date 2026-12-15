@@ -6,6 +6,7 @@
  * happen in private chats only. Group help lives in ./group.ts with its own handler.
  */
 import { createGroupState, handleGroupMessage, type GroupState } from "./group.ts";
+import { describeLinkKey, parseLinkKey } from "./identity.ts";
 export type TgUpdate = {
   message?: {
     message_id?: number;
@@ -35,7 +36,7 @@ export type BotDeps = {
 const defaultGroupState = createGroupState();
 
 const HELP =
-  "I message you here when your Bridle agent needs a decision. In the Bridle group, I answer questions about mandates, caps, the veto, and MCP, no mention needed.\n\n" +
+  "I message you here when your Bridle agent needs a decision, or pays from one of your Stellar rules. In the Bridle group, I answer questions about mandates, caps, the veto, and MCP, no mention needed.\n\n" +
   "To connect alerts: open Bridle, go to Settings, and tap Connect Telegram. Linking and alerts happen in this private chat only.\n\n" +
   "Commands:\n/start  connect alerts\n/status  see what is connected\n/stop  stop alerts in this chat\n/help  what I can do\n\n" +
   "Bridle: https://usebridle.xyz\nMCP: https://usebridle.xyz/mcp\nOn testnet for now.";
@@ -69,11 +70,17 @@ export async function handleUpdate(u: TgUpdate, d: BotDeps): Promise<void> {
       if (!arg) return d.reply(chatId, `Hi. ${HELP}`);
       const account = await d.claimCode(arg, chatId, msg.from?.username ?? null);
       if (!account) return d.reply(chatId, "That link has expired or was already used. Go back to Bridle Settings and tap Connect Telegram again.");
-      return d.reply(chatId, `Connected. I will message you here when ${account} has a payment that needs a decision.`);
+      const who = describeLinkKey(account);
+      return d.reply(
+        chatId,
+        parseLinkKey(account).chain === "stellar"
+          ? `Connected. I will message you here each time an agent pays from a Stellar spending rule owned by ${who}.`
+          : `Connected. I will message you here when ${who} has a payment that needs a decision.`,
+      );
     }
     case "status": {
       const accounts = await d.accountsForChat(chatId);
-      return d.reply(chatId, accounts.length ? `Alerts for: ${accounts.join(", ")}` : "Nothing is connected to this chat.");
+      return d.reply(chatId, accounts.length ? `Alerts for: ${accounts.map(describeLinkKey).join(", ")}` : "Nothing is connected to this chat.");
     }
     case "stop": {
       const accounts = await d.accountsForChat(chatId);

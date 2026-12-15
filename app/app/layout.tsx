@@ -4,6 +4,7 @@ import { ogMeta } from "@/lib/og";
 import { AppShell } from "@/components/app/AppShell";
 import { WalletProvider } from "@/components/app/WalletProvider";
 import { TourProvider } from "@/components/app/SpotlightTour";
+import { ChainRailProvider } from "@/components/app/ChainRail";
 
 export const metadata: Metadata = ogMeta({
   kind: "App",
@@ -16,9 +17,11 @@ export const metadata: Metadata = ogMeta({
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <WalletProvider>
-      <TourProvider>
-        <AppShell>{children}</AppShell>
-      </TourProvider>
+      <ChainRailProvider>
+        <TourProvider>
+          <AppShell>{children}</AppShell>
+        </TourProvider>
+      </ChainRailProvider>
     </WalletProvider>
   );
 }

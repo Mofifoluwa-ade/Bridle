@@ -200,15 +200,17 @@ export function LinkBtn({
   size = "md",
   children,
   className = "",
+  id,
 }: {
   href: string;
   variant?: keyof typeof VARIANTS;
   size?: keyof typeof SIZES;
   children: ReactNode;
   className?: string;
+  id?: string;
 }) {
   return (
-    <Link href={href} className={`${BTN} ${SIZES[size]} ${VARIANTS[variant]} ${className}`}>
+    <Link id={id} href={href} className={`${BTN} ${SIZES[size]} ${VARIANTS[variant]} ${className}`}>
       {children}
     </Link>
   );

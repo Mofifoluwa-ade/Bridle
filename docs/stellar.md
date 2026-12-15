@@ -5,37 +5,106 @@ testnet (`NEXT_PUBLIC_STELLAR_ENABLED=false` to hide it). The policy core stays 
 NEAR; on Stellar the `bridle_policy` Soroban contract enforces the same
 mandate rules on-chain: per-transaction cap, total cap, payee allowlist,
 expiry, review threshold with one-time owner approval, and instant revoke.
-The agent never holds the funds — the owner escrows them in the contract
-and the agent can only draw inside the mandate.
+The agent never holds the funds — the owner deposits them into the
+mandate's own escrow in the contract, and the agent can only draw that
+mandate's escrow, inside its rules.
 
 Honest scope: testnet only, not audited, and the paid-endpoint leg is a
 plain Stellar Asset Contract (SAC) transfer through the policy contract,
 **not** a live x402 facilitator integration. x402 is the intended caller.
 
 Contract source and demo: https://github.com/Mofifoluwa-ade/bridle-stellar
-Testnet deployment: `CDEG2CHCISCL4VL3DO4ANBV6PWOTN3WNGA3EVYWBKXBYPPJZKUCHJELN`
+Testnet deployment: redeploy the per-mandate-escrow contract and set
+`NEXT_PUBLIC_STELLAR_POLICY_CONTRACT`. The first deployment
+(`CDEG2CHCISCL4VL3DO4ANBV6PWOTN3WNGA3EVYWBKXBYPPJZKUCHJELN`) pooled escrow
+per asset, so any account could create a mandate and withdraw other
+owners' funds; it is superseded and must not be used.
 
 ## What is wired in this repo
 
 - `lib/stellar/config.ts` — flag, testnet RPC/Horizon, policy contract id.
+- `lib/stellar/transport.ts` — typed argument encoding (Address/i128/u64/
+  Vec<Address> in contract order) and the submit state machine
+  (building → simulating → simulated → awaiting-signature → submitting →
+  submitted → confirmed/failed; unsigned, submitted and confirmed are
+  distinct, a poll timeout stays submitted).
+- `lib/stellar/sdk.ts` — Soroban RPC transport on `@stellar/stellar-sdk`
+  (dynamically imported, so it stays out of the initial bundle): build,
+  simulate + assemble, submit, poll `getTransaction` to finality.
+- `lib/stellar/wallet.ts` — signer interface + Stellar Wallets Kit
+  implementation (`@creit.tech/stellar-wallets-kit`, dynamically imported,
+  browser-only). Connect opens the kit's picker listing every wallet in
+  `defaultModules()` (Varial, formerly Freighter; xBull, Albedo, Lobstr, Rabet, Hana,
+  Klever, OneKey, Bitget, MetaMask and more; ones not installed show an
+  install link). The kit remembers the picked wallet in localStorage, so
+  returning owners reconnect silently. States: not-connected / connected /
+  wrong-network (only for wallets that report their network) / error;
+  signing is refused off testnet or with the wrong account. Message
+  signing (SEP-53, for Telegram linking) needs a wallet that supports it;
+  Albedo does not, and the app says so. Hex signatures (Bitget) are
+  normalised to base64.
+- `lib/stellar/events.ts` + `scripts/stellar-watcher.mts`
+  (`npm run watcher:stellar`, `--once` variant) — executor/watcher polling
+  of RPC `getEvents` for the policy contract: mandate_created /
+  payment_made / payment_approved / mandate_revoked / deposited /
+  withdrawn, dedupe by event id,
+  cursor persisted in `.stellar-watcher-state.json`, alerts shaped as the
+  existing `WatcherAlert` (`stellar_event` kind) for the same
+  Telegram/Discord/webhook dispatcher as the NEAR watcher. Read-only.
 - `lib/stellar/mandate.ts` — TypeScript mirror of the contract checks
   (same error names/codes, same check order) plus invocation builders
-  (`create_mandate`, `propose_payment`, `approve_payment`, `revoke`,
-  `withdraw_unspent`) with exact contract argument names and signer role.
+  (`create_mandate`, `deposit`, `propose_payment`, `approve_payment`,
+  `revoke`, `withdraw_unspent`) with exact contract argument names and signer role.
 - `scripts/stellar.test.mts` — `npm run test:stellar`.
-- App UI: chain switch on `/app/mandates/new` (Base · Robinhood · NEAR
-  vs Stellar · testnet, also `?chain=stellar`), Stellar pill in Enabled
-  networks, sidebar "Stellar testnet", and `/app/stellar`.
-  `components/app/StellarMandateForm.tsx` validates owner/agent/payee and
-  caps against the contract rules, tests a payment locally, and previews
-  the exact `create_mandate` invocation JSON.
+- App UI: a chain switcher in the sidebar (NEAR | Stellar, replacing the
+  static "NEAR testnet · v0.1" line; `?chain=stellar` deep link; choice
+  saved per browser) reconfigures the whole app
+  (`components/app/ChainRail.tsx`). On Stellar the sidebar shows
+  Dashboard, Spending rules, Create new rule and Watch; the header shows
+  "Stellar testnet" and a Connect wallet button (wallet name, change and disconnect once connected); NEAR-only pages (send,
+  request, agent testing, connect, proposals) show a "switch to NEAR"
+  notice.
+  - `/app`: Stellar dashboard: wallet, mandate/escrow/spent totals, mandate
+    cards, recent contract activity.
+  - `/app/mandates`: Stellar mandate cards (status, spent vs cap, escrow,
+    caps, expiry) with Manage and track-by-id.
+  - `/app/mandates/new`: `components/app/StellarMandateForm.tsx`: validates
+    owner/agent/payee and caps, tests a payment locally, previews the
+    `create_mandate` JSON and, with a Stellar wallet on testnet, signs & submits
+    create_mandate, deposit and withdraw_unspent (owner), propose_payment
+    (agent), approve_payment and revoke (owner). Without a wallet it stays
+    preview + CLI, and says so.
+  - `/app/watch`: live contract events, for your mandates and the whole
+    contract.
+  - `lib/stellar/read.ts`: read-only `get_mandate` simulations (null
+    source account, no wallet needed), mandate scan for the connected
+    wallet, recent events. `lib/stellar/saved.ts`: mandate ids tracked in
+    this browser (the contract has no by-owner index).
+  - `/app/stellar` now just switches to Stellar and opens the rule form.
+  - The rest of the app follows the chain too:
+    - `/app/settings`: Stellar testnet banner; Telegram alerts linked with
+      the connected Stellar wallet (SEP-53 signed message; the bot then messages the owner on
+      each payment from their Stellar rules); connection (policy
+      contract, Soroban RPC, wallet with change/disconnect, account, explorer links); status
+      (RPC reachable, latest ledger, escrow model, rules tracked here).
+    - Getting-started guide and spotlight tour: Stellar steps (connect
+      a Stellar wallet, create a rule, fund its escrow, watch payments) from
+      `lib/tour.ts`, with checklist progress kept per chain.
+    - Stellar dashboard: a "Your first run" checklist like the NEAR one.
+    - Sidebar Docs and `/app/docs` open `/docs#stellar`, a Stellar page in
+      the public docs (escrow, methods, error codes, alerts, limits). The
+      Status page lists the Stellar rail.
+    - Every Stellar page warns while the configured contract is still the
+      superseded first deployment (`usingSupersededContract()`).
+  - User-facing pages carry no developer instructions (env vars, CLI,
+    scripts); those belong in the MCP / SDK docs and this file.
+  - Any new page or copy must handle both chains: add it to
+    `lib/rail.ts` if it has a Stellar version, or it gets the
+    "switch to NEAR" notice.
 
-Not wired yet: a transport/signer (stellar-sdk or wallet) that submits
-invocations from the app, and executor polling of Stellar events. The UI
-is honest about this: preview only, owner signs via wallet/CLI. Stellar
-is deliberately not in the NEAR contract's Chain enum — its mandate
-lives in the Soroban contract. The contract re-checks every rule on-chain regardless of what
-this client code previews.
+Stellar is deliberately not in the NEAR contract's Chain enum — its
+mandate lives in the Soroban contract. The contract re-checks every rule
+on-chain regardless of what this client code previews or simulates.
 
 ## Deploy runbook (owner deploys; testnet only)
 
@@ -55,12 +124,17 @@ stellar contract deploy \
 # NEXT_PUBLIC_STELLAR_ENABLED=true   (default; false hides the rail)
 ```
 
-Then fund escrow by transferring the asset (e.g. native XLM SAC
-`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`) to the
-contract address, create a mandate, and run the demo script in
-bridle-stellar (`scripts/demo.sh`) to verify caps/payee/threshold/revoke
-revert as expected before enabling the flag anywhere public.
+Then create a mandate and fund it with `deposit --mandate_id <id>
+--amount <stroops>` (from the app: "Deposit into escrow (owner)"). Never
+transfer the asset to the contract address directly: only `deposit`
+credits a mandate, and a direct transfer is stuck. Run the demo script
+in bridle-stellar (`scripts/demo.sh`) to verify caps/payee/threshold/
+revoke revert as expected, and that a stranger cannot withdraw another
+mandate's escrow, before enabling the flag anywhere public.
 
-Known MVP limits: escrow is pooled per asset (`withdraw_unspent` is
-bounded by the mandate's unspent cap, not segregated accounting), one
-asset per mandate, signing from the app not wired yet.
+Known MVP limits: one asset per mandate. A new mandate pays nothing
+until its owner deposits; the owner can `withdraw_unspent` from its
+escrow at any time, including after revoke or expiry. Mandates are
+persistent entries kept alive ~30 days from last use. Hardware wallets
+(Ledger, Trezor) and WalletConnect are not in the picker yet: they need
+extra kit configuration.

@@ -3,7 +3,7 @@
  * Dispatches to Telegram, Discord, and custom webhooks without external SDKs.
  */
 
-export type AlertKind = "waiting_proposal" | "flagged_proposal" | "limits_loosening";
+export type AlertKind = "waiting_proposal" | "flagged_proposal" | "limits_loosening" | "stellar_event";
 
 export type WatcherAlert = {
   kind: AlertKind;

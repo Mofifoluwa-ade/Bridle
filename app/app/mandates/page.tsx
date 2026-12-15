@@ -17,6 +17,8 @@ import {
   Stat,
 } from "@/components/app/ui";
 import { useWallet } from "@/components/app/WalletProvider";
+import { RailView } from "@/components/app/ChainRail";
+import { StellarRules } from "@/components/app/stellar/StellarViews";
 import { useMyMandates } from "@/hooks/useMyData";
 import { useNow } from "@/hooks/usePoll";
 import { CONFIG } from "@/lib/config";
@@ -35,6 +37,10 @@ function NewRuleBanner() {
 }
 
 export default function MandatesPage() {
+  return <RailView near={<NearMandates />} stellar={<StellarRules />} />;
+}
+
+function NearMandates() {
   const { accountId, signIn, ready } = useWallet();
   const now = useNow(5000);
   const liveMandates = useMyMandates();

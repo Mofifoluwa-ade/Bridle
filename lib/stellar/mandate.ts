@@ -29,6 +29,7 @@ export const StellarPolicyError = {
   PayeeNotAllowed: 11,
   NeedsReview: 12,
   NotOwner: 13,
+  InsufficientEscrow: 14,
 } as const;
 export type StellarPolicyErrorName = keyof typeof StellarPolicyError;
 
@@ -49,6 +50,12 @@ export interface StellarMandateInput {
 export interface StellarMandate extends StellarMandateInput {
   spent: bigint;
   revoked: boolean;
+  /**
+   * Funds escrowed for this mandate only (deposits minus payments and
+   * withdrawals). The contract pays and withdraws from this, never from
+   * other mandates' deposits.
+   */
+  escrow: bigint;
 }
 
 export interface StellarApproval {
@@ -109,6 +116,7 @@ export function evaluatePayment(
       return fail("NeedsReview");
     }
   }
+  if (amount > mandate.escrow) return fail("InsufficientEscrow");
   return { ok: true };
 }
 
@@ -125,12 +133,14 @@ export interface StellarInvocation {
   contractId: string;
   method:
     | "create_mandate"
+    | "deposit"
     | "propose_payment"
     | "approve_payment"
     | "revoke"
     | "withdraw_unspent"
     | "get_mandate"
-    | "remaining";
+    | "remaining"
+    | "escrow";
   args: Record<string, string | number | string[]>;
   /** Who must authorize (require_auth in the contract). */
   signer: "owner" | "agent" | "none";
@@ -154,6 +164,20 @@ export function createMandateInvocation(
       expiry: input.expiry,
       review_threshold: input.reviewThreshold.toString(),
     },
+  };
+}
+
+/** Owner moves `amount` from their account into this mandate's escrow. */
+export function depositInvocation(
+  contractId: string,
+  mandateId: number,
+  amount: bigint,
+): StellarInvocation {
+  return {
+    contractId,
+    method: "deposit",
+    signer: "owner",
+    args: { mandate_id: mandateId, amount: amount.toString() },
   };
 }
 

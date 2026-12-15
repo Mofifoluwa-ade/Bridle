@@ -11,6 +11,8 @@ import { useWallet } from "./WalletProvider";
 import { GettingStartedModal } from "./GettingStartedModal";
 import { useTour } from "./SpotlightTour";
 import { useAccountBalance } from "@/hooks/useNearBalance";
+import { RailSwitcher, railSupportsPath, useRail, useStellarAddress, type Rail } from "./ChainRail";
+import { StellarWalletButton, SupersededContractNotice } from "./stellar/StellarParts";
 
 type SubNavItem = {
   href: string;
@@ -77,12 +79,6 @@ const NAV_ITEMS: NavItem[] = [
         href: "/app/mandates/new",
         label: "Create new rule",
         id: "tour-nav-new-mandate",
-        exact: true,
-      },
-      {
-        href: "/app/stellar",
-        label: "Stellar testnet",
-        id: "nav-stellar",
         exact: true,
       },
     ],
@@ -165,6 +161,11 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+/** Pages that have a Stellar version; the rest of the app is NEAR only. */
+const STELLAR_NAV_ITEMS: NavItem[] = NAV_ITEMS.filter((item) =>
+  ["/app", "/app/mandates", "/app/watch"].includes(item.href),
+);
+
 const ADMIN_ITEM: NavItem = {
   href: "/app/admin",
   label: "Monitor",
@@ -245,8 +246,22 @@ export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const { accountId } = useWallet();
+  const { rail } = useRail();
+  const stellar = rail === "stellar";
+  const stellarAddress = useStellarAddress();
+  // Docs open on the page for the chain you are on.
+  const docsHref = stellar ? "/docs#stellar" : "/docs";
   // The owner monitor only shows in the nav for the contract account itself.
-  const navItems = accountId && accountId === CONFIG.contractId ? [...NAV_ITEMS, ADMIN_ITEM] : NAV_ITEMS;
+  const navItems = stellar
+    ? STELLAR_NAV_ITEMS
+    : accountId && accountId === CONFIG.contractId
+      ? [...NAV_ITEMS, ADMIN_ITEM]
+      : NAV_ITEMS;
+  const tabs = stellar ? TABS.filter((t) => t.href !== "/app/send") : TABS;
+  // Switching chain keeps you on the same page when the other chain has it.
+  const onRailSwitch = (next: Rail) => {
+    if (!railSupportsPath(next, path)) router.push("/app");
+  };
   const {
     isGuideModalOpen,
     openGuideModal,
@@ -350,13 +365,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
             </div>
 
-            {/* Testnet notice just below the logo */}
-            <div className="px-1 flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-              <span className="font-mono text-[11px] text-mute dark:text-dark-mute">
-                NEAR testnet · v0.1
-              </span>
-            </div>
+            {/* Chain switcher just below the logo: reconfigures the whole app */}
+            <RailSwitcher onSwitch={onRailSwitch} />
           </div>
 
           {/* Navigation Links */}
@@ -473,7 +483,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           {/* Documentation Trigger */}
           <Link
-            href="/docs"
+            href={docsHref}
             className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs text-mute dark:text-dark-mute hover:text-ink dark:hover:text-white hover:bg-paper dark:hover:bg-dark-card-hover transition-colors"
           >
             <div className="flex items-center gap-3">
@@ -564,12 +574,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </button>
                 </div>
 
-                <div className="px-1 flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-                  <span className="font-mono text-[11px] text-mute dark:text-dark-mute">
-                    NEAR testnet · v0.1
-                  </span>
-                </div>
+                <RailSwitcher onSwitch={onRailSwitch} />
               </div>
 
               <nav className="space-y-1">
@@ -669,7 +674,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <span className="font-mono text-[10.5px] text-accent">Guide</span>
               </button>
               <Link
-                href="/docs"
+                href={docsHref}
                 onClick={() => setMobileMenuOpen(false)}
                 className="w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-xs text-mute dark:text-dark-mute"
               >
@@ -695,7 +700,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* 3. Main Workspace Area: Top Nav Bar + Content */}
       <div className="md:ml-64 flex flex-col min-h-screen min-w-0">
-        {/* Top Nav Header: Only "NEAR testnet" together with "Connect wallet" (+ mobile menu trigger) */}
+        {/* Top Nav Header: chain badge together with the wallet for that chain (+ mobile menu trigger) */}
         <header className="sticky top-0 z-20 flex h-14 w-full items-center justify-between border-b border-line dark:border-dark-border bg-paper/90 dark:bg-dark-bg/90 px-3.5 sm:px-7 backdrop-blur transition-colors">
           {/* Left: logo on mobile (navigation lives in the bottom tab bar) */}
           <div className="flex items-center gap-2 sm:gap-3">
@@ -705,28 +710,35 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
           </div>
 
-          {/* Right: "NEAR testnet" badge + non-real funds notice and "Connect wallet" */}
+          {/* Right: chain testnet badge + non-real funds notice and the chain's wallet */}
           <div className="flex items-center gap-2 sm:gap-2.5">
             <div
               className="inline-flex flex-none items-center gap-1.5 whitespace-nowrap rounded-full bg-paper dark:bg-dark-card border border-line dark:border-dark-border px-2 sm:px-3 py-1 font-mono text-[10px] sm:text-[10.5px] uppercase tracking-wider text-mute dark:text-dark-mute font-medium transition-colors"
-              title="NEAR Testnet: all tokens, caps, and bonds have zero real monetary value"
+              title={`${stellar ? "Stellar" : "NEAR"} Testnet: all tokens, caps, and bonds have zero real monetary value`}
             >
               <span className="h-1.5 w-1.5 rounded-full bg-accent dark:bg-[#46D9A4]" />
-              <span className="hidden xs:inline">NEAR {CONFIG.network}</span>
+              <span className="hidden xs:inline">{stellar ? "Stellar testnet" : `NEAR ${CONFIG.network}`}</span>
               <span className="xs:hidden">Testnet</span>
               <span className="hidden lg:inline text-dim dark:text-dark-dim">·</span>
               <span className="hidden lg:inline text-[10px] text-amber-600 dark:text-amber-400 font-sans normal-case font-medium">
                 Test tokens only
               </span>
             </div>
-            <WalletButton />
+            {stellar ? (
+              <div id="tour-wallet-btn">
+                <StellarWalletButton />
+              </div>
+            ) : (
+              <WalletButton />
+            )}
           </div>
         </header>
 
         {/* Content Body */}
         <main className="flex-1 w-full max-w-page mx-auto px-3.5 sm:px-7 py-4 sm:py-5 pb-28 md:pb-5 animate-fade-in min-w-0">
-          {!CONFIG.contractId && <SetupNotice />}
-          {children}
+          {!stellar && !CONFIG.contractId && <SetupNotice />}
+          {stellar && <SupersededContractNotice />}
+          {stellar && !railSupportsPath("stellar", path) ? <NearOnlyPage /> : children}
         </main>
       </div>
 
@@ -737,7 +749,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         <ul className="mx-auto flex max-w-[520px] items-stretch justify-around px-1">
-          {TABS.map((t) => {
+          {tabs.map((t) => {
             const active = t.href === "/app" ? path === "/app" : path.startsWith(t.href);
             return (
               <li key={t.href} className="flex-1">
@@ -771,11 +783,33 @@ export function AppShell({ children }: { children: ReactNode }) {
         isOpen={isGuideModalOpen}
         onClose={closeGuideModal}
         onStartTour={(stepId) => startTour(stepId)}
-        accountId={accountId}
-        onOpenMandateBuilder={() => router.push("/app/mandates/new")}
-        onOpenManualProposal={() => router.push("/app/agent")}
-        onRunStressTest={() => router.push("/app/agent")}
+        accountId={stellar ? stellarAddress : accountId}
+        onNavigate={(href) => router.push(href)}
       />
+    </div>
+  );
+}
+
+/** Shown on the Stellar rail for pages that only exist for NEAR. */
+function NearOnlyPage() {
+  const { setRail } = useRail();
+  return (
+    <div className="mx-auto max-w-xl py-10">
+      <Notice tone="warn" title="This page is for the NEAR chain">
+        You are on Stellar. This page only exists on the NEAR chain for now: NEAR rule and payment pages, sending,
+        requesting, agent testing, agent connections and the monitor all run on the NEAR policy core.
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Btn size="sm" onClick={() => setRail("near")}>
+            Switch to NEAR
+          </Btn>
+          <Link
+            href="/app"
+            className="inline-flex items-center px-3 text-[13px] font-semibold text-mute underline underline-offset-4 hover:text-ink dark:text-dark-mute dark:hover:text-white"
+          >
+            Stellar dashboard
+          </Link>
+        </div>
+      </Notice>
     </div>
   );
 }
@@ -788,7 +822,7 @@ function SetupNotice() {
       <div className="flex items-center gap-2 min-w-0">
         <span className="font-semibold flex-none">Notice:</span>
         <span className="truncate">
-          Contract address not set in configuration. Running in testnet mode.
+          Live data is not available on this version of Bridle yet.
         </span>
       </div>
       <button
