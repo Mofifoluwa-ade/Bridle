@@ -1,11 +1,28 @@
-/** Server-side check that a request really comes from the owner of a NEAR account. */
+/**
+ * Server-side check that a request really comes from whoever controls an account,
+ * on any chain Bridle runs on. Each wallet signs the same short text
+ * (see nep413.ts proofMessage) in its own standard:
+ *   NEAR     NEP-413, and the key must be a full-access key of the account
+ *   EVM      EIP-191 personal_sign, recovered to the address
+ *   Stellar  SEP-53 signed message, by the account's own ed25519 key
+ */
 import { CONFIG } from "../config";
+import { isChain, linkKey, validId, type AlertChain } from "./identity";
+import { recoverEvmSigner, verifyStellarMessage } from "./sigs";
 import { LINK_RECIPIENT, proofMessageValid, verifyNep413, type ProofAction } from "./nep413";
 
-export type Proof = { account: string; message: string; nonce: string; publicKey: string; signature: string };
+export type Proof = {
+  chain?: AlertChain;
+  account: string;
+  message: string;
+  signature: string;
+  /** NEAR only. */
+  nonce?: string;
+  publicKey?: string;
+};
 
-const NEAR_ACCOUNT = /^([a-z\d]+[-_])*[a-z\d]+(\.([a-z\d]+[-_])*[a-z\d]+)*$/;
-export const validAccount = (a: unknown): a is string => typeof a === "string" && a.length >= 2 && a.length <= 64 && NEAR_ACCOUNT.test(a);
+/** Kept for callers that only know NEAR accounts. */
+export const validAccount = (a: unknown): a is string => validId("near", a);
 
 async function hasFullAccessKey(account: string, publicKey: string): Promise<boolean> {
   const res = await fetch(CONFIG.rpc, {
@@ -41,20 +58,34 @@ export async function checkSigned(p: Partial<Proof>, messageOk: (message: string
   return null;
 }
 
-/** Returns an error message, or null when the proof is good. */
-export async function checkProof(action: ProofAction, p: Partial<Proof>): Promise<string | null> {
-  if (!validAccount(p.account) || typeof p.message !== "string" || typeof p.nonce !== "string" || typeof p.publicKey !== "string" || typeof p.signature !== "string") {
-    return "Missing or invalid fields.";
+/** The storage key for a good proof, or the reason it was refused. */
+export async function checkProof(action: ProofAction, p: Partial<Proof>): Promise<{ key: string } | { error: string }> {
+  const chain: AlertChain = p.chain === undefined ? "near" : isChain(p.chain) ? p.chain : ("?" as AlertChain);
+  if (!isChain(chain) || !validId(chain, p.account) || typeof p.message !== "string" || typeof p.signature !== "string") {
+    return { error: "Missing or invalid fields." };
   }
-  if (!proofMessageValid(action, p.message, p.account, Date.now())) return "The signed message is wrong or too old. Try again.";
+  if (!proofMessageValid(action, p.message, p.account, Date.now())) return { error: "The signed message is wrong or too old. Try again." };
+
+  if (chain === "evm") {
+    const signer = recoverEvmSigner(p.message, p.signature);
+    if (!signer || signer !== p.account.toLowerCase()) return { error: "The signature does not match." };
+    return { key: linkKey("evm", p.account) };
+  }
+
+  if (chain === "stellar") {
+    if (!verifyStellarMessage(p.account, p.message, p.signature)) return { error: "The signature does not match." };
+    return { key: linkKey("stellar", p.account) };
+  }
+
+  if (typeof p.nonce !== "string" || typeof p.publicKey !== "string") return { error: "Missing or invalid fields." };
   const nonce = new Uint8Array(Buffer.from(p.nonce, "base64"));
   if (!verifyNep413({ message: p.message, nonce, recipient: LINK_RECIPIENT, publicKey: p.publicKey, signature: p.signature })) {
-    return "The signature does not match.";
+    return { error: "The signature does not match." };
   }
   try {
-    if (!(await hasFullAccessKey(p.account, p.publicKey))) return "That key does not belong to this account.";
+    if (!(await hasFullAccessKey(p.account, p.publicKey))) return { error: "That key does not belong to this account." };
   } catch {
-    return "Could not check the key on NEAR right now. Try again.";
+    return { error: "Could not check the key on NEAR right now. Try again." };
   }
-  return null;
+  return { key: linkKey("near", p.account) };
 }
