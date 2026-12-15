@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { getRuleName } from "@/lib/ruleNames";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { useRuleName } from "@/hooks/useRuleName";
 import { duration, formatNear, money, nsToMs, spentToday, unitOfMandate } from "@/lib/format";
 import type { Mandate } from "@/lib/types";
 import { Card, Label, Pill } from "./ui";
@@ -92,8 +92,8 @@ export function MandateCard({
   viewer: string;
   compact?: boolean;
 }) {
-  const [name, setName] = useState("");
-  useEffect(() => setName(getRuleName(m.id)), [m.id]);
+  const isAdmin = useIsAdmin();
+  const name = useRuleName(m.id);
   return (
     <Link href={`/app/mandates/${m.id}`} className="block group">
       <Card
@@ -103,7 +103,7 @@ export function MandateCard({
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <Label>Rule #{m.id}</Label>
+            <Label>{isAdmin ? `Rule #${m.id}` : "Spending rule"}</Label>
             <p className={`mt-1 text-[14.5px] sm:text-[15px] font-semibold text-ink dark:text-white truncate max-w-[200px] sm:max-w-[280px] ${name ? "" : "font-mono"}`}>
               {name || m.agent}
             </p>

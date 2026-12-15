@@ -1,6 +1,7 @@
 "use client";
 
 import { ChainTag } from "@/components/app/ChainSelect";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
@@ -26,6 +27,7 @@ export default function ProposalPage() {
 }
 
 function Body({ id }: { id: number }) {
+  const isAdmin = useIsAdmin();
   const now = useNow();
   const raw = useSearchParams()?.get("do");
   const intent = raw === "approve" || raw === "block" ? raw : null;
@@ -121,7 +123,7 @@ function Body({ id }: { id: number }) {
           )}
           <Card className="p-5 sm:p-6">
             <Label>Spending rule</Label>
-            <p className="mt-3 text-sm sm:text-[15px]"><Link className="font-semibold underline" href={`/app/mandates/${m.id}`}>Rule #{m.id}</Link></p>
+            <p className="mt-3 text-sm sm:text-[15px]"><Link className="font-semibold underline" href={`/app/mandates/${m.id}`}>{isAdmin ? `Rule #${m.id}` : "View rule"}</Link></p>
             <p className="mt-1 font-mono text-xs sm:text-[13px] text-mute [overflow-wrap:anywhere]">Owner: {m.owner}<br />Agent: {m.agent}</p>
           </Card>
           <Card className="p-5 sm:p-6">
