@@ -127,7 +127,7 @@ function StellarNewMandate() {
       </div>
       <PageHeader
         title="New spending rule"
-        lead="Give your agent a limit on Stellar, enforced on-chain and paid in XLM."
+        lead="Set your rules once. Your AI agent can only spend within these limits, enforced on Stellar in XLM."
         action={
           <span className="inline-flex items-center gap-2 self-start rounded-full border border-accent/25 bg-accent-tint px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-accent dark:bg-accent-tint/15 dark:text-[#46D9A4] sm:self-end">
             <span className="h-1.5 w-1.5 rounded-full bg-accent dark:bg-[#46D9A4]" />
