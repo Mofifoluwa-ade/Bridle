@@ -2,12 +2,17 @@ import Link from "next/link";
 import { Container, Eyebrow } from "./Container";
 import { TimelineScroller } from "./TimelineScroller";
 
+type Item = { text: string; done: boolean };
+
 type Stage = {
   tag: string;
   title: string;
   state: "live" | "next" | "later";
-  items: string[];
+  items: Item[];
 };
+
+const done = (text: string): Item => ({ text, done: true });
+const todo = (text: string): Item => ({ text, done: false });
 
 const stages: Stage[] = [
   {
@@ -15,12 +20,10 @@ const stages: Stage[] = [
     title: "Live on testnet",
     state: "live",
     items: [
-      "Spending rules enforced by a NEAR contract",
-      "Native NEAR, USDC on Base Sepolia, and USDG on Robinhood Chain",
-      "Stellar rules enforced by a Soroban contract, paid in XLM",
-      "Telegram alerts on every chain",
-      "Payment-request links, claim links and one-click Pay",
-      "bridle-mcp for agents",
+      done("Spending rules enforced on-chain, on NEAR and Stellar"),
+      done("NEAR, USDC on Base Sepolia, USDG on Robinhood Chain and XLM"),
+      done("Pay links, claim links and Telegram alerts"),
+      done("bridle-mcp for agents"),
     ],
   },
   {
@@ -28,46 +31,35 @@ const stages: Stage[] = [
     title: "Hardening",
     state: "next",
     items: [
-      "Self-audit findings fixed and published in the docs",
-      "Deploy the fixed contract and verify end to end",
-      "A separate executor account",
-      "On-chain payment requests",
+      done("Self-audit findings fixed and published"),
+      todo("Deploy the fixed contract and verify end to end"),
+      todo("A separate executor account"),
+      todo("On-chain payment requests"),
     ],
   },
   {
     tag: "Then",
     title: "Mainnet",
     state: "next",
-    items: [
-      "Launch on NEAR and Stellar mainnet once testnet holds up",
-      "Real assets, with limits kept small at first",
-    ],
+    items: [todo("NEAR and Stellar mainnet once testnet holds up"), todo("Real assets, with small limits at first")],
   },
   {
     tag: "Later",
     title: "More chains",
     state: "later",
-    items: [
-      "Solana signing",
-      "More chains and assets behind the same rule",
-    ],
+    items: [todo("Solana signing"), todo("More chains and assets behind the same rule")],
   },
   {
     tag: "Exploring",
     title: "Agent to agent",
     state: "later",
-    items: [
-      "Agents paying other agents, each under its own rule",
-    ],
+    items: [todo("Agents paying other agents, each under its own rule")],
   },
   {
     tag: "Always",
     title: "In the open",
-    state: "later",
-    items: [
-      "Source on GitHub, built in public",
-      "Tell us what to build next",
-    ],
+    state: "live",
+    items: [done("Source on GitHub, built in public"), done("Tell us what to build next")],
   },
 ];
 
@@ -100,9 +92,29 @@ export function Roadmap() {
                     <span aria-hidden className={`absolute left-0 top-1 h-[23px] w-[23px] rounded-full border-2 md:top-0 ${dot[s.state]}`} />
                     <p className="font-mono text-[10px] uppercase tracking-[0.13em] text-accent dark:text-accent-dark">{s.tag}</p>
                     <h3 className="mt-1.5 text-[19px] font-semibold tracking-heading text-ink dark:text-white">{s.title}</h3>
+                    <Progress items={s.items} />
                     <ul className="mt-3 space-y-2">
                       {s.items.map((it) => (
-                        <li key={it} className="text-[14px] leading-[1.55] text-mute dark:text-dark-mute">{it}</li>
+                        <li key={it.text} className="flex gap-2 text-[14px] leading-[1.55]">
+                          <span
+                            aria-hidden
+                            className={`mt-[5px] flex h-3.5 w-3.5 flex-none items-center justify-center rounded-full border ${
+                              it.done
+                                ? "border-accent bg-accent text-white dark:border-accent-dark dark:bg-accent-dark dark:text-ink"
+                                : "border-line dark:border-dark-border"
+                            }`}
+                          >
+                            {it.done && (
+                              <svg viewBox="0 0 12 12" className="h-2 w-2" fill="none" stroke="currentColor" strokeWidth="2.2">
+                                <path d="M2.5 6.2 5 8.5l4.5-5" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            )}
+                          </span>
+                          <span className={it.done ? "text-ink dark:text-white" : "text-mute dark:text-dark-mute"}>
+                            <span className="sr-only">{it.done ? "Done: " : "To do: "}</span>
+                            {it.text}
+                          </span>
+                        </li>
                       ))}
                     </ul>
                   </li>
@@ -118,5 +130,31 @@ export function Roadmap() {
         </div>
       </section>
     </Container>
+  );
+}
+
+/** "2 of 4 done" with a thin bar, so each stage shows how far along it is. */
+function Progress({ items }: { items: Item[] }) {
+  const n = items.filter((i) => i.done).length;
+  const pct = Math.round((n / items.length) * 100);
+  return (
+    <div className="mt-2.5">
+      <div className="flex items-center justify-between font-mono text-[10.5px] uppercase tracking-[0.1em] text-mute dark:text-dark-mute">
+        <span>
+          {n} of {items.length} done
+        </span>
+        <span>{pct}%</span>
+      </div>
+      <div
+        role="progressbar"
+        aria-valuenow={n}
+        aria-valuemin={0}
+        aria-valuemax={items.length}
+        aria-label={`${n} of ${items.length} done`}
+        className="mt-1.5 h-1 overflow-hidden rounded-full bg-line dark:bg-dark-border"
+      >
+        <div className="h-full rounded-full bg-accent dark:bg-accent-dark" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
   );
 }
