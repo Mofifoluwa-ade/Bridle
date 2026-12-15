@@ -7,6 +7,7 @@ import { SetupStep } from "@/components/app/SetupStep";
 import { TelegramPrompt } from "@/components/app/TelegramPrompt";
 import { useRail } from "@/components/app/ChainRail";
 import { useNow, usePoll } from "@/hooks/usePoll";
+import { useXlmBalance } from "@/hooks/useXlmBalance";
 import { STELLAR } from "@/lib/stellar/config";
 import { shortAddr } from "@/lib/format";
 import { mandateStatus, roleOf, type StellarMandateView } from "@/lib/stellar/read";
@@ -148,20 +149,6 @@ function FirstRun({ rows, address }: { rows: StellarMandateView[]; address: stri
 }
 
 /** Native XLM balance from Horizon. Null while unknown; 0 for an account that is not funded yet. */
-function useXlmBalance(address: string | null) {
-  return usePoll(
-    address ? `xlm-balance:${address}` : null,
-    async () => {
-      const res = await fetch(`${STELLAR.horizon}/accounts/${address}`);
-      if (res.status === 404) return "0";
-      if (!res.ok) throw new Error(`Horizon answered ${res.status}`);
-      const body = (await res.json()) as { balances?: { asset_type: string; balance: string }[] };
-      return body.balances?.find((b) => b.asset_type === "native")?.balance ?? "0";
-    },
-    30_000,
-  );
-}
-
 const statCls = "text-[10px] font-mono uppercase tracking-wider text-mute dark:text-dark-mute";
 const statValueCls = "mt-1 text-xl font-semibold tracking-tight text-ink tabular-nums dark:text-white";
 const statSubCls = "mt-0.5 text-[11px] text-mute dark:text-dark-mute";
@@ -251,16 +238,24 @@ export function StellarDashboard() {
                   <div className="text-2xl font-semibold tracking-[-0.03em] text-bad sm:text-3xl">Switch to testnet</div>
                 ) : (
                   <div className="text-4xl font-semibold leading-none tracking-[-0.045em] text-ink tabular-nums dark:text-white sm:text-5xl">
-                    {balance.data === null ? "Loading…" : `${Number(balance.data).toLocaleString(undefined, { maximumFractionDigits: 2 })} XLM`}
+                    {balance.loading ? "Loading…" : balance.usd}
                   </div>
                 )}
                 <p className="mt-2 text-xs text-mute dark:text-dark-mute">
                   {w.status === "wrong-network"
                     ? `${w.walletName} is on another network. Switch it to Testnet to sign.`
-                    : balance.data === "0"
+                    : balance.raw === "0"
                       ? "This account has no test XLM yet. Fund it with Friendbot to create and fund rules."
-                      : "Testnet tokens have no real monetary value"}
+                      : `≈ ${balance.xlmFormatted} · Testnet tokens have no real monetary value`}
                 </p>
+                {balance.stale && (
+                  <p className="mt-1 text-[11px] text-warn">
+                    Showing an older balance.{" "}
+                    <button type="button" onClick={balance.refresh} className="underline hover:no-underline">
+                      Retry
+                    </button>
+                  </p>
+                )}
               </div>
               <div className="mt-5 flex flex-wrap items-center gap-2">
                 <Btn size="sm" variant="outline" onClick={() => void copyAddress()}>

@@ -8,6 +8,7 @@ import { STELLAR, usingSupersededContract } from "@/lib/stellar/config";
 import { mandateStatus, roleOf, type MandateStatus, type StellarMandateView } from "@/lib/stellar/read";
 import { forgetMandateId, saveMandateId } from "@/lib/stellar/saved";
 import { shortAddr } from "@/lib/format";
+import { useXlmBalance } from "@/hooks/useXlmBalance";
 
 export const STATUS_TONE: Record<MandateStatus, "ok" | "warn" | "bad" | "neutral"> = {
   Active: "ok",
@@ -27,6 +28,7 @@ export const xlm = (v: bigint | null) => (v === null ? "n/a" : `${formatStroops(
 export function StellarWalletButton() {
   const { stellarWalletState: s, connectStellarWallet, disconnectStellarWallet } = useRail();
   const pick = () => connectStellarWallet();
+  const balance = useXlmBalance(s.status === "connected" ? s.address : null);
   if (s.status === "connected" || s.status === "wrong-network") {
     const ok = s.status === "connected";
     return (
@@ -36,11 +38,12 @@ export function StellarWalletButton() {
             type="button"
             onClick={() => void pick()}
             className="hidden sm:inline-flex flex-none items-center gap-2 whitespace-nowrap rounded-full border border-line dark:border-dark-border bg-white dark:bg-dark-card px-3 py-1.5 font-mono text-[12px] text-ink dark:text-white shadow-2xs hover:border-ink/30 dark:hover:border-white/30"
-            title={`${s.address} · ${s.walletName} on Stellar testnet. Click to change wallet.`}
+            title={`${s.address} · ${balance.xlmFormatted} ≈ ${balance.usd}${balance.stale ? " (balance may be out of date)" : balance.priceKnown ? " (Market rate)" : " (price unavailable)"} · ${s.walletName} on Stellar testnet. Click to change wallet.`}
           >
             {shortAddr(s.address, 6, 4)}
             <span className="text-dim dark:text-dark-dim">·</span>
-            <span className="font-semibold text-accent dark:text-[#46D9A4]">{s.walletName}</span>
+            <span className="font-semibold text-accent dark:text-[#46D9A4]">{balance.loading ? "…" : balance.xlmFormatted}</span>
+            <span className="hidden text-mute dark:text-dark-mute text-[11px] font-sans lg:inline">({balance.usd})</span>
           </button>
         ) : (
           <Pill tone="bad">{s.walletName} not on testnet</Pill>
