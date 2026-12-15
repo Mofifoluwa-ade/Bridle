@@ -53,7 +53,9 @@ export function MandatePolicySummary({ m }: { m: Mandate }) {
   const cap = BigInt(m.daily_cap);
   const spent = spentToday(m);
   const remaining = cap > spent ? cap - spent : BigInt(0);
-  const pct = cap === BigInt(0) ? 0 : Number((spent * BigInt(1000)) / cap) / 10;
+  // The bar shows what is left today, matching its "Available today" label:
+  // full when nothing has been spent, empty once the daily cap is used up.
+  const pct = cap === BigInt(0) ? 0 : Number((remaining * BigInt(1000)) / cap) / 10;
 
   return (
     <div className="mt-4 rounded-xl border border-line dark:border-dark-border bg-paper/60 dark:bg-dark-bg/50 p-3.5">
@@ -61,7 +63,7 @@ export function MandatePolicySummary({ m }: { m: Mandate }) {
         <span className="text-[11px] font-medium text-mute dark:text-dark-mute">Available today</span>
         <span className="font-mono text-[12px] font-semibold text-ink dark:text-white">{money(remaining, unit)}</span>
       </div>
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-white dark:bg-dark-card border border-line dark:border-dark-border" role="progressbar" aria-valuenow={Math.min(100, Math.round(pct))} aria-valuemin={0} aria-valuemax={100} aria-label="Daily allowance used">
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-white dark:bg-dark-card border border-line dark:border-dark-border" role="progressbar" aria-valuenow={Math.min(100, Math.round(pct))} aria-valuemin={0} aria-valuemax={100} aria-label="Daily allowance left">
         <div className="h-full rounded-full bg-accent dark:bg-[#46D9A4]" style={{ width: `${Math.min(100, pct)}%` }} />
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3 text-[11px]">
