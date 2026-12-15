@@ -1,9 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Btn, Card, Field, Label, Notice, Pill, monoInputCls } from "@/components/app/ui";
+import { Btn, Card, Field, HelpButton, HelpDropdown, HelpGuideMenu, Label, Notice, monoInputCls } from "@/components/app/ui";
 import { stellarErrorText } from "@/lib/stellar/errorText";
-import { ChainLogo } from "@/components/ChainLogo";
 import { STELLAR } from "@/lib/stellar/config";
 import { formatStroops } from "@/lib/stellar/events";
 import {
@@ -62,6 +61,30 @@ const PHASE_LABEL: Record<TxState["phase"], string> = {
   failed: "did not go through, nothing changed",
 };
 
+type Step = 0 | 1 | 2;
+
+const STEPS = [
+  { title: "Agent & recipients", description: "Choose who can request payments and where funds may go." },
+  { title: "Spending limits", description: "Set hard caps that constrain every payment." },
+  { title: "Review & test", description: "Try sample payments, inspect the policy, then sign when ready." },
+];
+
+const STEP_GUIDES = [
+  [
+    { title: "Owner", description: <p>Your connected Stellar wallet. It creates the rule and is the only account that can fund, approve or revoke it.</p> },
+    { title: "Agent Stellar account", description: <p>The Stellar testnet account your AI agent pays from. It can only request payments that satisfy this rule.</p> },
+    { title: "Approved recipient", description: <p>The only account the agent may pay. Payments to any other account are blocked on-chain.</p> },
+  ],
+  [
+    { title: "Spending caps", description: <p>The per-payment cap limits any single payment. The total cap limits everything the agent spends under this rule.</p> },
+    { title: "Review pause", description: <p>Payments above your threshold wait for your one-time approval before they can go through.</p> },
+  ],
+  [
+    { title: "Sample payment", description: <p>Checks a payment against your draft in the browser. Nothing is sent.</p> },
+    { title: "Sign and fund", description: <p>Sign with your wallet to create the rule, then deposit XLM into its escrow so the agent can pay.</p> },
+  ],
+];
+
 /** What each step is called on screen. */
 const ACTION_LABEL: Record<string, string> = {
   create_mandate: "Create rule",
@@ -72,7 +95,6 @@ const ACTION_LABEL: Record<string, string> = {
   revoke: "Revoke",
 };
 export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId?: string } = {}) {
-  const [owner, setOwner] = useState("");
   const [agent, setAgent] = useState("");
   const [payee, setPayee] = useState("");
   const [perTx, setPerTx] = useState("10");
@@ -82,6 +104,9 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
   const [testAmount, setTestAmount] = useState("5");
   const [escrowAmount, setEscrowAmount] = useState("100");
   const [mandateId, setMandateId] = useState(initialMandateId);
+  const [step, setStep] = useState<Step>(0);
+  const [touched, setTouched] = useState(false);
+  const [manageOpen, setManageOpen] = useState(!!initialMandateId);
   // One Stellar wallet connection for the whole app (header, dashboard, this form).
   const { stellarWallet: wallet, stellarWalletState: walletState, connectStellarWallet } = useRail();
   const [tx, setTx] = useState<TxState>({ phase: "idle" });
@@ -92,11 +117,14 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
 
   const connectedAddress =
     walletState.status === "connected" ? walletState.address : null;
+  // The owner is always the connected wallet: it is the account that signs to
+  // create, fund, approve and revoke, so there is nothing to type.
+  const owner = connectedAddress ?? "";
+  const showManage = manageOpen || mandateId !== "";
   const busy = !["idle", "confirmed", "failed", "submitted"].includes(tx.phase);
 
   async function connectWallet() {
-    const w = await connectStellarWallet();
-    if (w.status === "connected" && !owner) setOwner(w.address);
+    await connectStellarWallet();
   }
 
   async function runInvocation(inv: StellarInvocation, expectedSigner: string, role: string) {
@@ -172,239 +200,453 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
     );
   }, [input, testAmount, escrowAmount, payee]);
 
+  const step0Done = isStellarAccount(agent) && isStellarAccount(payee);
+  const step1Done = (() => {
+    const per = parseXlm(perTx);
+    const tot = parseXlm(total);
+    const thr = threshold.trim() === "" ? 0n : parseXlm(threshold);
+    const d = Number(days);
+    return per !== null && tot !== null && thr !== null && per > 0n && tot > 0n && per <= tot && Number.isInteger(d) && d > 0;
+  })();
+  const canContinue = step === 0 ? step0Done : step === 1 ? step1Done : true;
+  const isStepAccessible = (i: Step) => i === 0 || (i === 1 && step0Done) || (i === 2 && step0Done && step1Done);
+  const next = () => {
+    setTouched(true);
+    if (canContinue) setStep((s) => (s + 1) as Step);
+  };
+
+  const show = (field: "agent" | "payee" | "perTx" | "total" | "threshold" | "days"): string | null => {
+    if (!touched) return null;
+    switch (field) {
+      case "agent":
+        return isStellarAccount(agent) ? null : "Enter the agent's Stellar account (G…, 56 characters).";
+      case "payee":
+        if (!isStellarAccount(payee)) return "Enter a Stellar account (G…, 56 characters).";
+        return payee === agent ? "The payee cannot be the agent itself." : null;
+      case "perTx": {
+        const v = parseXlm(perTx);
+        if (v === null || v <= 0n) return "Enter an XLM amount above 0.";
+        const t = parseXlm(total);
+        return t !== null && v > t ? "Cannot be more than the total cap." : null;
+      }
+      case "total": {
+        const v = parseXlm(total);
+        return v === null || v <= 0n ? "Enter an XLM amount above 0." : null;
+      }
+      case "threshold":
+        return threshold.trim() === "" || parseXlm(threshold) !== null ? null : "Enter an XLM amount, or leave it blank.";
+      case "days": {
+        const d = Number(days);
+        return Number.isInteger(d) && d > 0 ? null : "Enter a whole number of days.";
+      }
+    }
+  };
+
+  const thr = threshold.trim() === "" ? 0n : parseXlm(threshold);
+  const xlm = (v: bigint | null) => (v === null ? "—" : `${formatStroops(v.toString())} XLM`);
+  const testResult = !test
+    ? { tone: "neutral" as const, text: "Fill in the limits to try a payment." }
+    : test.ok
+      ? { tone: "neutral" as const, text: "Allowed: within every limit." }
+      : test.error === "NeedsReview"
+        ? { tone: "warn" as const, text: "Needs your approval first: it is above the review threshold." }
+        : test.error === "InsufficientEscrow"
+          ? { tone: "bad" as const, text: "Blocked: this rule's escrow does not cover it. Deposit more first." }
+          : { tone: "bad" as const, text: `Blocked. ${stellarErrorText(test.error)}` };
+
+  const createBtn = (size: "lg" | "md", full: boolean) =>
+    connectedAddress ? (
+      <Btn
+        variant="accent"
+        size={size}
+        className={full ? "w-full" : undefined}
+        disabled={!invocation || busy}
+        busy={busy && tx.method === "create_mandate"}
+        onClick={() => invocation && void runInvocation(invocation, owner, "owner")}
+      >
+        Save and activate rule
+      </Btn>
+    ) : (
+      <Btn
+        variant="accent"
+        size={size}
+        className={full ? "w-full" : undefined}
+        disabled={walletState.status === "unknown"}
+        onClick={() => void connectWallet()}
+      >
+        {walletState.status === "unknown" ? "Checking wallet…" : walletState.status === "wrong-network" ? "Switch wallet to Testnet" : "Connect wallet to create rule"}
+      </Btn>
+    );
+
   return (
-    <div className="space-y-5">
-      <Card className="space-y-4 p-5 sm:p-7">
-        <div className="flex flex-wrap items-center gap-3">
-          <ChainLogo chain="stellar" size={28} />
-          <div className="min-w-0">
-            <p className="text-[17px] font-semibold text-ink dark:text-white">Stellar testnet</p>
-            <p className="text-sm text-mute dark:text-dark-mute">
-              Your agent&apos;s limits are enforced on-chain on Stellar, paid in XLM.
-            </p>
-          </div>
-          <span className="ml-auto flex gap-2">
-            <Pill tone="warn">Testnet only</Pill>
-          </span>
-        </div>
-        <Notice tone="warn" title="Test tokens only">
-          You sign each step in your Stellar wallet. A step only shows as done once Stellar testnet confirms it.
-        </Notice>
-      </Card>
-
-      <Card className="space-y-5 p-5 sm:p-7">
-        <Label>Spending rule</Label>
-        <Field label="Your Stellar account (owner)" help="You sign to create, fund, approve and revoke this rule.">
-          <input className={monoInputCls} value={owner} onChange={(e) => setOwner(e.target.value.trim())} placeholder="G…" spellCheck={false} autoCapitalize="none" />
-        </Field>
-        <Field label="Agent Stellar account" help="The account your agent pays from. It can only pay inside these limits.">
-          <input className={monoInputCls} value={agent} onChange={(e) => setAgent(e.target.value.trim())} placeholder="G…" spellCheck={false} autoCapitalize="none" />
-        </Field>
-        <Field label="Approved payee" help="The only account the agent may pay under this rule.">
-          <input className={monoInputCls} value={payee} onChange={(e) => setPayee(e.target.value.trim())} placeholder="G…" spellCheck={false} autoCapitalize="none" />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Max per payment (XLM)">
-            <input className={monoInputCls} inputMode="decimal" value={perTx} onChange={(e) => setPerTx(e.target.value)} />
-          </Field>
-          <Field label="Total cap (XLM)">
-            <input className={monoInputCls} inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} />
-          </Field>
-          <Field label="Review threshold (XLM)" help="Payments above this need your one-time approval. Leave blank to turn it off.">
-            <input className={monoInputCls} inputMode="decimal" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
-          </Field>
-          <Field label="Expires in (days)">
-            <input className={monoInputCls} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} />
-          </Field>
-        </div>
-        {addressErrors.map((e) => (
-          <p key={e} className="text-sm text-bad">{e}</p>
-        ))}
-        {validation && !validation.ok && (
-          <p className="text-sm text-bad" role="status">
-            {stellarErrorText(validation.error)}
-          </p>
-        )}
-        {ready && (
-          <p className="text-sm text-accent dark:text-[#46D9A4]" role="status">
-            This rule passes every check.
-          </p>
-        )}
-      </Card>
-
-      <Card className="space-y-4 p-5 sm:p-7">
-        <Label>Try a payment against this rule</Label>
-        <Field label="Test amount (XLM)" help="Checked here, the same way Stellar would, as if the escrow amount below were deposited. Nothing is sent.">
-          <input className={monoInputCls} inputMode="decimal" value={testAmount} onChange={(e) => setTestAmount(e.target.value)} />
-        </Field>
-        {test && (
-          <p className={`text-sm font-medium ${test.ok ? "text-accent dark:text-[#46D9A4]" : "text-bad"}`} role="status">
-            {test.ok
-              ? "Allowed: within every limit."
-              : test.error === "NeedsReview"
-                ? "Needs owner approval first (above review threshold)."
-                : test.error === "InsufficientEscrow"
-                  ? "Blocked: this rule's escrow does not cover it. Deposit more first."
-                  : `Blocked. ${stellarErrorText(test.error)}`}
-          </p>
-        )}
-      </Card>
-
-
-      <Card className="space-y-4 p-5 sm:p-7">
-        <Label>Create on Stellar</Label>
-        {walletState.status === "unknown" && (
-          <p className="text-sm text-mute dark:text-dark-mute" role="status">Checking for a connected wallet…</p>
-        )}
-        {walletState.status === "not-connected" && (
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-sm text-mute dark:text-dark-mute">
-              Connect a Stellar wallet to sign. Pick from Varial (Freighter), xBull, Lobstr, Albedo and more.
-            </p>
-            <Btn size="sm" onClick={() => void connectWallet()}>Connect wallet</Btn>
+    <div className="grid gap-6 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="min-w-0 space-y-5">
+        {walletState.status !== "connected" && (
+          <div className="rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div>
+              <p className={`font-semibold ${walletState.status === "wrong-network" || walletState.status === "error" ? "text-bad" : "text-ink dark:text-white"}`}>
+                {walletState.status === "wrong-network" ? "Wallet is not on Stellar testnet" : walletState.status === "error" ? "Wallet error" : "Preview mode"}
+              </p>
+              <p className="text-mute dark:text-dark-mute mt-0.5">
+                {walletState.status === "wrong-network"
+                  ? `${walletState.walletName} is on another network. Switch it to Testnet to sign this rule.`
+                  : walletState.status === "error"
+                    ? walletState.error
+                    : "Configure your rule limits, payee, and safety settings below. Connect a Stellar wallet when you are ready to sign and activate this rule on-chain."}
+              </p>
+            </div>
+            <Btn size="sm" onClick={() => void connectWallet()} disabled={walletState.status === "unknown"} className="shrink-0">
+              {walletState.status === "unknown" ? "Checking wallet…" : walletState.status === "error" ? "Try again" : walletState.status === "wrong-network" ? "Change wallet" : "Connect wallet"}
+            </Btn>
           </div>
         )}
-        {walletState.status === "wrong-network" && (
-          <Notice tone="bad" title="Wallet is not on Stellar testnet">
-            Connected as <span className="font-mono">{short(walletState.address)}</span>, but
-            {walletState.walletName} is on another network. Switch it to Testnet to sign.
-          </Notice>
-        )}
-        {walletState.status === "error" && (
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-sm text-bad" role="status">Wallet error: {walletState.error}</p>
-            <Btn size="sm" variant="outline" onClick={() => void connectWallet()}>Retry connect</Btn>
+
+        <Card className="p-4 sm:p-5">
+          <div className="grid grid-cols-3 gap-2">
+            {STEPS.map((item, i) => {
+              const isCurrent = step === i;
+              const isAccessible = isStepAccessible(i as Step);
+              const isCompleted = (i === 0 && step0Done) || (i === 1 && step1Done);
+              return (
+                <button
+                  key={item.title}
+                  type="button"
+                  onClick={() => (isAccessible ? setStep(i as Step) : setTouched(true))}
+                  className={`rounded-xl border p-3 text-left transition-all ${
+                    isCurrent
+                      ? "border-ink bg-ink text-white dark:border-white dark:bg-white dark:text-ink shadow-sm"
+                      : isAccessible
+                        ? "border-line bg-white text-ink hover:border-ink/50 dark:border-dark-border dark:bg-dark-card dark:text-white"
+                        : "border-line/60 bg-paper/50 text-mute/60 dark:border-dark-border/50 dark:bg-dark-card/30 dark:text-dark-mute/50 cursor-not-allowed opacity-60"
+                  }`}
+                  aria-disabled={!isAccessible}
+                  title={!isAccessible ? `Complete Step 0${i} to unlock ${item.title}` : item.title}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="block font-mono text-[10px] uppercase tracking-wider opacity-75">Step 0{i + 1}</span>
+                    <span className="font-mono text-[9px] uppercase tracking-wider font-semibold">
+                      {isCurrent ? "Active" : isCompleted ? "Done" : !isAccessible ? "Locked" : ""}
+                    </span>
+                  </div>
+                  <span className="mt-1 block text-xs sm:text-sm font-semibold truncate">{item.title}</span>
+                </button>
+              );
+            })}
           </div>
-        )}
-        {walletState.status === "connected" && (
-          <p className="text-sm text-ink dark:text-white" role="status">
-            Connected <span className="font-mono">{short(walletState.address)}</span> on Stellar
-            testnet. Sign with the owner account to create, fund, approve or revoke, and with the
-            agent account to send a test payment.
-          </p>
-        )}
-        <div className="flex flex-wrap gap-3">
-          <Btn
-            disabled={!invocation || !connectedAddress || busy}
-            busy={busy && tx.method === "create_mandate"}
-            onClick={() => invocation && void runInvocation(invocation, owner.trim(), "owner")}
-          >
-            Create rule
-          </Btn>
-          {!connectedAddress && (
-            <p className="self-center text-sm text-mute dark:text-dark-mute">
-              Connect a Stellar wallet to create this rule.
-            </p>
+          <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm text-mute dark:text-dark-mute">
+            <p>{STEPS[step].description}</p>
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              <HelpGuideMenu buttonLabel={`Step 0${step + 1} Guide`} guides={STEP_GUIDES[step]} />
+            </div>
+          </div>
+          {step === 0 && !step0Done && touched && (
+            <p className="mt-2 text-bad font-medium text-xs">Complete the agent & payee accounts to unlock Step 02</p>
           )}
-        </div>
-        {tx.phase !== "idle" && (
-          <div className="space-y-1 text-sm" role="status">
-            <p className={tx.phase === "failed" ? "font-medium text-bad" : "font-medium text-ink dark:text-white"}>
-              {tx.method ? `${ACTION_LABEL[tx.method] ?? "Transaction"}: ` : ""}
-              {PHASE_LABEL[tx.phase]}
-            </p>
-            {tx.hash && (
-              <p className="text-mute dark:text-dark-mute">
-                Transaction{" "}
-                <a className="font-mono underline" href={STELLAR.explorerTx(tx.hash)} target="_blank" rel="noreferrer">
-                  {short(tx.hash)}
-                </a>
+          {step === 1 && !step1Done && touched && (
+            <p className="mt-2 text-bad font-medium text-xs">Fill in valid spending limits to unlock Step 03</p>
+          )}
+        </Card>
+
+        {step === 0 && (
+          <>
+            <Card className="space-y-5 p-5 sm:p-7">
+              <div className="flex items-center justify-between">
+                <Label>01 · Agent account</Label>
+              </div>
+              <Field label="Your Stellar account (owner)" help="Your connected wallet. It signs to create, fund, approve and revoke this rule.">
+                {walletState.status === "connected" || walletState.status === "wrong-network" ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-paper px-4 py-3 dark:border-dark-border dark:bg-dark-bg">
+                    <div className="min-w-0">
+                      <p className="font-mono text-[13px] text-ink [overflow-wrap:anywhere] dark:text-white">{walletState.address}</p>
+                      <p className={`mt-0.5 text-xs ${walletState.status === "connected" ? "text-mute dark:text-dark-mute" : "text-bad"}`}>
+                        {walletState.status === "connected"
+                          ? `From ${walletState.walletName}, your connected wallet`
+                          : `${walletState.walletName} is not on Stellar testnet. Switch it to Testnet to sign.`}
+                      </p>
+                    </div>
+                    <Btn size="sm" variant="outline" onClick={() => void connectWallet()}>
+                      Change wallet
+                    </Btn>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-line px-4 py-3 dark:border-dark-border">
+                    <p className="text-sm text-mute dark:text-dark-mute">
+                      {walletState.status === "unknown" ? "Checking for a connected wallet…" : "Connect your Stellar wallet. Its account becomes the owner."}
+                    </p>
+                    <Btn size="sm" disabled={walletState.status === "unknown"} onClick={() => void connectWallet()}>
+                      Connect wallet
+                    </Btn>
+                  </div>
+                )}
+              </Field>
+              <Field label="Agent Stellar account" help="The account your AI agent pays from. It can only request payments that satisfy this rule." error={show("agent")}>
+                <input className={monoInputCls} value={agent} onChange={(e) => setAgent(e.target.value.trim())} placeholder="G…" spellCheck={false} autoCapitalize="none" />
+              </Field>
+              <p className="text-xs text-mute dark:text-dark-mute">
+                Need a rule on Base, Robinhood Chain or NEAR? Switch chain to NEAR in the sidebar.
               </p>
-            )}
-            {tx.phase === "confirmed" && tx.returnValue && (
-              <p className="text-mute dark:text-dark-mute">
-                {tx.method === "create_mandate"
-                  ? `Rule #${tx.returnValue} created. Deposit into its escrow below before the agent can pay.`
-                  : tx.method === "deposit" || tx.method === "withdraw_unspent"
-                    ? `Escrow now: ${formatStroops(tx.returnValue)} XLM.`
-                    : null}
-              </p>
-            )}
-            {tx.error && <p className="text-bad">{tx.error}</p>}
-          </div>
+            </Card>
+
+            <Card className="space-y-4 p-5 sm:p-7">
+              <div className="flex items-center gap-2">
+                <Label>02 · Approved recipient</Label>
+                <HelpButton
+                  content="Your agent can only send XLM to the account on this list. Any other destination is blocked by the Stellar contract."
+                  title="Recipient Whitelist"
+                />
+              </div>
+              <Field label="Payee Stellar account" help="The only account the agent may pay under this rule." error={show("payee")}>
+                <input className={monoInputCls} value={payee} onChange={(e) => setPayee(e.target.value.trim())} placeholder="G…" spellCheck={false} autoCapitalize="none" />
+              </Field>
+            </Card>
+          </>
         )}
-      </Card>
 
-      <Card className="space-y-4 p-5 sm:p-7">
-        <span id="manage" className="block scroll-mt-24" aria-hidden />
-        <Label>Manage a rule</Label>
-        <Field label="Rule number" help="Shown when the rule was created, and on its card. Deposit, withdraw, approve and revoke are signed by the owner; a test payment is signed by the agent, using the test amount and payee above.">
-          <input className={monoInputCls} inputMode="numeric" value={mandateId} onChange={(e) => setMandateId(e.target.value.trim())} placeholder="0" />
-        </Field>
-        <Field label="Escrow amount (XLM)" help="A new rule starts with an empty escrow: the agent can pay nothing until you deposit. The escrow belongs to this rule only, and you can withdraw what is left at any time.">
-          <input className={monoInputCls} inputMode="decimal" value={escrowAmount} onChange={(e) => setEscrowAmount(e.target.value)} />
-        </Field>
-        <div className="flex flex-wrap gap-3">
-          <Btn
-            size="sm"
-            disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId) || !parseXlm(escrowAmount)}
-            onClick={() =>
-              void runInvocation(
-                depositInvocation(STELLAR.policyContract, Number(mandateId), parseXlm(escrowAmount) ?? 0n),
-                owner.trim(),
-                "owner",
-              )
-            }
-          >
-            Deposit into escrow
-          </Btn>
-          <Btn
-            size="sm"
-            variant="outline"
-            disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId) || !parseXlm(escrowAmount)}
-            onClick={() =>
-              void runInvocation(
-                withdrawUnspentInvocation(STELLAR.policyContract, Number(mandateId), parseXlm(escrowAmount) ?? 0n),
-                owner.trim(),
-                "owner",
-              )
-            }
-          >
-            Withdraw from escrow
-          </Btn>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Btn
-            size="sm"
-            variant="outline"
-            disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId) || parseXlm(testAmount) === null || !isStellarAccount(payee)}
-            onClick={() =>
-              void runInvocation(
-                proposePaymentInvocation(STELLAR.policyContract, Number(mandateId), payee.trim(), parseXlm(testAmount) ?? 0n),
-                agent.trim(),
-                "agent",
-              )
-            }
-          >
-            Send test payment (agent)
-          </Btn>
-          <Btn
-            size="sm"
-            variant="outline"
-            disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId) || parseXlm(testAmount) === null || !isStellarAccount(payee)}
-            onClick={() =>
-              void runInvocation(
-                approvePaymentInvocation(STELLAR.policyContract, Number(mandateId), payee.trim(), parseXlm(testAmount) ?? 0n),
-                owner.trim(),
-                "owner",
-              )
-            }
-          >
-            Approve this payment
-          </Btn>
-          <Btn
-            size="sm"
-            variant="outline"
-            disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId)}
-            onClick={() =>
-              void runInvocation(revokeInvocation(STELLAR.policyContract, Number(mandateId)), owner.trim(), "owner")
-            }
-          >
-            Revoke rule
-          </Btn>
-        </div>
-      </Card>
+        {step === 1 && (
+          <>
+            <Card className="space-y-5 p-5 sm:p-7">
+              <div className="flex items-center justify-between">
+                <Label>03 · Spending limits</Label>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Max per payment (XLM)" help="The largest single payment the agent can make." error={show("perTx")}>
+                  <input className={monoInputCls} inputMode="decimal" value={perTx} onChange={(e) => setPerTx(e.target.value)} />
+                </Field>
+                <Field label="Total cap (XLM)" help="The most the agent can spend under this rule, in total." error={show("total")}>
+                  <input className={monoInputCls} inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} />
+                </Field>
+              </div>
+              <HelpDropdown title="How spending caps work">
+                <p>
+                  <strong>Per-payment cap:</strong> Limits the size of any single payment.
+                </p>
+                <p className="mt-1">
+                  <strong>Total cap:</strong> Limits everything the agent spends under this rule. Both limits must pass for a payment to go through.
+                </p>
+                <p className="mt-1">
+                  <strong>Escrow:</strong> The agent pays from XLM you deposit into this rule after creating it. It can never spend more than what is in escrow.
+                </p>
+              </HelpDropdown>
+            </Card>
 
+            <Card className="space-y-5 p-5 sm:p-7">
+              <div className="flex items-center justify-between">
+                <Label>04 · Safety & Review time</Label>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Pause payments above (XLM)" help="Payments above this need your one-time approval. Leave blank to turn it off." error={show("threshold")}>
+                  <input className={monoInputCls} inputMode="decimal" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
+                </Field>
+                <Field label="Rule duration (days)" help="How many days this rule stays active." error={show("days")}>
+                  <input className={monoInputCls} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} />
+                </Field>
+              </div>
+              <HelpDropdown title="Understand review pauses">
+                <p>
+                  <strong>Review pause:</strong> A payment above your threshold is blocked until you approve that exact payment from your wallet. Each approval works once.
+                </p>
+              </HelpDropdown>
+            </Card>
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <Card className="space-y-5 p-5 sm:p-7">
+              <div className="flex items-center justify-between">
+                <Label>Try a sample payment</Label>
+                <HelpButton
+                  content="This preview checks your draft rule in the browser, the same way Stellar would, as if the escrow amount were deposited. Nothing is sent."
+                  title="Simulation Preview"
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Payment amount (XLM)">
+                  <input className={`${monoInputCls} !h-12 !py-0`} inputMode="decimal" value={testAmount} onChange={(e) => setTestAmount(e.target.value)} />
+                </Field>
+                <Field label="Escrow deposited (XLM)">
+                  <input className={`${monoInputCls} !h-12 !py-0`} inputMode="decimal" value={escrowAmount} onChange={(e) => setEscrowAmount(e.target.value)} />
+                </Field>
+              </div>
+              <Notice tone={testResult.tone} title="Draft policy result">{testResult.text}</Notice>
+            </Card>
+            <Card className="space-y-4 p-5 sm:p-7">
+              <Label>Final review</Label>
+              <div className="space-y-3 text-sm">
+                <ReviewRow label="Owner" value={owner ? short(owner) : "Connect a wallet"} />
+                <ReviewRow label="Agent" value={agent ? short(agent) : "Not set"} />
+                <ReviewRow label="Network" value="Stellar testnet" />
+                <ReviewRow label="Approved recipient" value={payee ? short(payee) : "Not set"} />
+                <ReviewRow label="Max per payment" value={xlm(parseXlm(perTx))} />
+                <ReviewRow label="Total cap" value={xlm(parseXlm(total))} />
+                <ReviewRow label="Pause payments above" value={thr === 0n ? "Off" : xlm(thr)} />
+                <ReviewRow label="Rule duration" value={Number(days) > 0 ? `${days} days` : "Invalid"} />
+              </div>
+              {validation && !validation.ok && step0Done && (
+                <p className="text-sm text-bad" role="status">{stellarErrorText(validation.error)}</p>
+              )}
+            </Card>
+          </>
+        )}
+
+        {tx.phase !== "idle" && tx.method === "create_mandate" && <TxStatus tx={tx} />}
+
+        <div className="flex items-center justify-between gap-3 lg:hidden">
+          <Btn variant="outline" disabled={step === 0 || busy} onClick={() => setStep((s) => (s - 1) as Step)}>Back</Btn>
+          {step < 2 ? <Btn onClick={next}>Continue to {step === 0 ? "spending limits" : "review"} →</Btn> : createBtn("md", false)}
+        </div>
+
+        {showManage ? (
+          <Card className="space-y-4 p-5 sm:p-7">
+            <span id="manage" className="block scroll-mt-24" aria-hidden />
+            <Label>Manage rule{/^\d+$/.test(mandateId) ? ` #${mandateId}` : ""}</Label>
+            <Field label="Rule number" help="Shown when the rule was created, and on its card. Deposit, withdraw, approve and revoke are signed by you; a test payment is signed by the agent, using the amount and payee above.">
+              <input className={monoInputCls} inputMode="numeric" value={mandateId} onChange={(e) => setMandateId(e.target.value.trim())} placeholder="0" />
+            </Field>
+            <Field label="Escrow amount (XLM)" help="A new rule starts with an empty escrow: the agent can pay nothing until you deposit. The escrow belongs to this rule only, and you can withdraw what is left at any time.">
+              <input className={monoInputCls} inputMode="decimal" value={escrowAmount} onChange={(e) => setEscrowAmount(e.target.value)} />
+            </Field>
+            <div className="flex flex-wrap gap-3">
+              <Btn
+                size="sm"
+                disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId) || !parseXlm(escrowAmount)}
+                onClick={() => void runInvocation(depositInvocation(STELLAR.policyContract, Number(mandateId), parseXlm(escrowAmount) ?? 0n), owner, "owner")}
+              >
+                Deposit into escrow
+              </Btn>
+              <Btn
+                size="sm"
+                variant="outline"
+                disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId) || !parseXlm(escrowAmount)}
+                onClick={() => void runInvocation(withdrawUnspentInvocation(STELLAR.policyContract, Number(mandateId), parseXlm(escrowAmount) ?? 0n), owner, "owner")}
+              >
+                Withdraw from escrow
+              </Btn>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Btn
+                size="sm"
+                variant="outline"
+                disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId) || parseXlm(testAmount) === null || !isStellarAccount(payee)}
+                onClick={() => void runInvocation(proposePaymentInvocation(STELLAR.policyContract, Number(mandateId), payee.trim(), parseXlm(testAmount) ?? 0n), agent.trim(), "agent")}
+              >
+                Send test payment (agent)
+              </Btn>
+              <Btn
+                size="sm"
+                variant="outline"
+                disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId) || parseXlm(testAmount) === null || !isStellarAccount(payee)}
+                onClick={() => void runInvocation(approvePaymentInvocation(STELLAR.policyContract, Number(mandateId), payee.trim(), parseXlm(testAmount) ?? 0n), owner, "owner")}
+              >
+                Approve this payment
+              </Btn>
+              <Btn
+                size="sm"
+                variant="outline"
+                disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId)}
+                onClick={() => void runInvocation(revokeInvocation(STELLAR.policyContract, Number(mandateId)), owner, "owner")}
+              >
+                Revoke rule
+              </Btn>
+            </div>
+            {tx.phase !== "idle" && tx.method !== "create_mandate" && <TxStatus tx={tx} />}
+          </Card>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setManageOpen(true)}
+            className="text-xs font-medium text-mute underline underline-offset-4 hover:text-ink dark:text-dark-mute dark:hover:text-white"
+          >
+            Already have a rule? Fund, approve or revoke it
+          </button>
+        )}
+      </div>
+
+      <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+        <Card dark className="p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-mono text-xs uppercase tracking-wider text-dim">Summary of your rule</p>
+            <span className="rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] uppercase text-amber-300">Testnet mode</span>
+          </div>
+          <p className="mt-4 text-lg leading-relaxed text-white [overflow-wrap:anywhere]">
+            <b>{agent ? short(agent) : "Your agent"}</b> can pay <b>XLM</b> on <b>Stellar</b>, only to <b>{isStellarAccount(payee) ? 1 : 0}</b> approved address.
+          </p>
+          <div className="mt-5 space-y-3 border-t border-night pt-5 text-sm leading-relaxed text-dim">
+            <SummaryLine label="Max per payment" value={xlm(parseXlm(perTx))} />
+            <SummaryLine label="Total cap" value={xlm(parseXlm(total))} />
+            <SummaryLine label="Pause above" value={thr === 0n ? "Off" : xlm(thr)} />
+            <SummaryLine label="Rule duration" value={Number(days) > 0 ? `${days} days` : "—"} />
+            <SummaryLine label="Escrow" value="Deposit after creating" />
+          </div>
+          <div className="mt-5 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-200">
+            <b className="text-amber-300">Testnet mode</b>
+            <p className="mt-1">Values here are a draft. Nothing is submitted until you connect a wallet and sign a transaction.</p>
+          </div>
+          <div className="mt-6 hidden space-y-3 lg:block">
+            {step > 0 && (
+              <Btn variant="outline" size="sm" className="w-full" disabled={busy} onClick={() => setStep((s) => (s - 1) as Step)}>
+                Back
+              </Btn>
+            )}
+            {step < 2 ? (
+              <>
+                <Btn variant="accent" size="lg" className="w-full" onClick={next}>
+                  Continue to {step === 0 ? "spending limits" : "review"} →
+                </Btn>
+                {!canContinue && touched && (
+                  <p className="text-center text-xs text-amber-300">
+                    {step === 0 ? "Complete agent & payee accounts to continue." : "Fill in spending limits to continue."}
+                  </p>
+                )}
+              </>
+            ) : (
+              createBtn("lg", true)
+            )}
+            <p className="text-xs text-dim text-center">
+              {connectedAddress
+                ? `Signed with ${short(connectedAddress)} on Stellar testnet. No real money is spent.`
+                : "Connect your Stellar wallet to sign and submit this rule on-chain."}
+            </p>
+          </div>
+        </Card>
+      </aside>
     </div>
   );
+}
+
+function TxStatus({ tx }: { tx: TxState }) {
+  return (
+    <div className="space-y-1 rounded-2xl border border-line bg-white p-4 text-sm dark:border-dark-border dark:bg-dark-card" role="status">
+      <p className={tx.phase === "failed" ? "font-medium text-bad" : "font-medium text-ink dark:text-white"}>
+        {tx.method ? `${ACTION_LABEL[tx.method] ?? "Transaction"}: ` : ""}
+        {PHASE_LABEL[tx.phase]}
+      </p>
+      {tx.hash && (
+        <p className="text-mute dark:text-dark-mute">
+          Transaction{" "}
+          <a className="font-mono underline" href={STELLAR.explorerTx(tx.hash)} target="_blank" rel="noreferrer">
+            {short(tx.hash)}
+          </a>
+        </p>
+      )}
+      {tx.phase === "confirmed" && tx.returnValue && (
+        <p className="text-mute dark:text-dark-mute">
+          {tx.method === "create_mandate"
+            ? `Rule #${tx.returnValue} created. Deposit into its escrow below before the agent can pay.`
+            : tx.method === "deposit" || tx.method === "withdraw_unspent"
+              ? `Escrow now: ${formatStroops(tx.returnValue)} XLM.`
+              : null}
+        </p>
+      )}
+      {tx.error && <p className="text-bad">{tx.error}</p>}
+    </div>
+  );
+}
+
+function SummaryLine({ label, value }: { label: string; value: string }) {
+  return <div className="flex items-start justify-between gap-3"><span className="flex-none">{label}</span><span className="min-w-0 text-right font-mono text-white [overflow-wrap:anywhere]">{value}</span></div>;
+}
+
+function ReviewRow({ label, value }: { label: string; value: string }) {
+  return <div className="flex items-start justify-between gap-4 border-b border-line pb-2 last:border-0 dark:border-dark-border"><span className="flex-none text-mute dark:text-dark-mute">{label}</span><span className="min-w-0 text-right font-medium text-ink dark:text-white [overflow-wrap:anywhere]">{value}</span></div>;
 }

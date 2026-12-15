@@ -9,7 +9,7 @@ import { mandateStatus, roleOf, type MandateStatus, type StellarMandateView } fr
 import { forgetMandateId, saveMandateId } from "@/lib/stellar/saved";
 import { shortAddr } from "@/lib/format";
 
-const STATUS_TONE: Record<MandateStatus, "ok" | "warn" | "bad" | "neutral"> = {
+export const STATUS_TONE: Record<MandateStatus, "ok" | "warn" | "bad" | "neutral"> = {
   Active: "ok",
   Unfunded: "warn",
   Spent: "neutral",
@@ -165,21 +165,32 @@ export function StellarEventRow({ ev }: { ev: StellarPolicyEvent }) {
     explorerTx: STELLAR.explorerTx,
     nowMs: 0,
   });
+  // Same row as NEAR activity: a status dot, a title, a short detail.
+  const tone =
+    ev.kind === "mandate_revoked"
+      ? "bg-bad"
+      : ev.kind === "payment_approved"
+        ? "bg-warn"
+        : ev.kind === "unknown"
+          ? "bg-line dark:bg-dark-border"
+          : "bg-accent dark:bg-[#46D9A4]";
   return (
-    <li className="flex flex-wrap items-start justify-between gap-3 py-3.5">
-      <div className="min-w-0">
-        <p className="text-[14.5px] font-semibold text-ink dark:text-white">
-          {alert?.title ?? `Contract event${ev.mandateId !== null ? ` (mandate #${ev.mandateId})` : ""}`}
-        </p>
-        {alert?.summary && <p className="mt-0.5 text-[13.5px] text-mute dark:text-dark-mute">{alert.summary}</p>}
-      </div>
-      <a
-        href={STELLAR.explorerTx(ev.txHash)}
-        target="_blank"
-        rel="noreferrer"
-        className="flex-none font-mono text-[12px] text-mute underline underline-offset-4 hover:text-ink dark:text-dark-mute dark:hover:text-white"
-      >
-        Ledger {ev.ledger} · {shortAddr(ev.txHash, 6, 4)}
+    <li>
+      <a href={STELLAR.explorerTx(ev.txHash)} target="_blank" rel="noreferrer" className="group flex gap-3 py-3.5">
+        <span className={`mt-1.5 h-2.5 w-2.5 flex-none rounded-full ${tone}`} aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <span className="text-xs font-semibold text-ink group-hover:underline dark:text-white">
+              {alert?.title ?? `Contract event${ev.mandateId !== null ? ` (rule #${ev.mandateId})` : ""}`}
+            </span>
+            <span className="font-mono text-[10px] text-mute dark:text-dark-mute">
+              Ledger {ev.ledger} · {shortAddr(ev.txHash, 6, 4)}
+            </span>
+          </span>
+          {alert?.summary && (
+            <span className="mt-1 block break-words text-[11px] leading-relaxed text-mute dark:text-dark-mute">{alert.summary}</span>
+          )}
+        </span>
       </a>
     </li>
   );
