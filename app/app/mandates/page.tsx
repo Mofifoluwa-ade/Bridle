@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { Suspense, useState, useMemo } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { MandateCard } from "@/components/app/MandateCard";
 import {
@@ -23,6 +24,17 @@ import { useNow } from "@/hooks/usePoll";
 import { CONFIG } from "@/lib/config";
 import { nsToMs, spentToday, unitOfMandate, usdc } from "@/lib/format";
 import type { Mandate } from "@/lib/types";
+
+/** After creating a rule the wallet returns here with ?transactionHashes=. Confirm it plainly. */
+function NewRuleBanner() {
+  const created = useSearchParams()?.get("transactionHashes");
+  if (!created) return null;
+  return (
+    <Notice tone="ok" title="Rule created">
+      It appears below in a moment.
+    </Notice>
+  );
+}
 
 export default function MandatesPage() {
   return <RailView near={<NearMandates />} stellar={<StellarRules />} />;
@@ -105,6 +117,9 @@ function NearMandates() {
 
   return (
     <div className="space-y-5 animate-fade-in">
+      <Suspense fallback={null}>
+        <NewRuleBanner />
+      </Suspense>
       {/* Header with New Rule Action */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, type ReactNode } from "react";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
 import Link from "next/link";
 import { Btn, LinkBtn, Notice, Skeleton, STATUS } from "@/components/app/ui";
 import { useWallet } from "@/components/app/WalletProvider";
@@ -60,6 +61,7 @@ export default function Dashboard() {
 
 function NearDashboard() {
   const { accountId, nearAccountId, evmAddress, walletKind, signIn, ready } = useWallet();
+  const isAdmin = useIsAdmin();
   // NEAR RPC only understands NEAR accounts. An EVM signer has no NEAR balance to show.
   const walletBalance = useAccountBalance(nearAccountId);
   const now = useNow(5000);
@@ -135,7 +137,7 @@ function NearDashboard() {
         timestamp: nsToMs(p.created_at),
         href: `/app/proposals/${p.id}`,
         title: `Payment request · ${amountOf(p)}`,
-        detail: `${p.chain} · to ${shortAddr(p.recipient, 12, 8)}${mandate ? ` · Rule #${mandate.id}` : ""}${outcome ? ` · ${outcome}` : ""}`,
+        detail: `${p.chain} · to ${shortAddr(p.recipient, 12, 8)}${mandate && isAdmin ? ` · Rule #${mandate.id}` : ""}${outcome ? ` · ${outcome}` : ""}`,
         statusLabel: status.label,
         tone: status.tone,
       };
@@ -556,7 +558,7 @@ function NearDashboard() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <span className="font-mono text-[9.5px] uppercase tracking-wider text-mute dark:text-dark-mute">
-                        Rule #{m.id}
+                        {isAdmin ? `Rule #${m.id}` : "Spending rule"}
                       </span>
                       <span className="mt-0.5 block truncate text-xs font-semibold text-ink group-hover:underline dark:text-white">
                         {m.agent}

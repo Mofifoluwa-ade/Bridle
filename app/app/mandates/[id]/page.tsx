@@ -1,6 +1,7 @@
 "use client";
 
 import { ChainSelect, ChainTag } from "@/components/app/ChainSelect";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BaseAccountCard } from "@/components/app/BaseAccountCard";
@@ -15,7 +16,8 @@ import { useNow, usePoll } from "@/hooks/usePoll";
 import { CONFIG } from "@/lib/config";
 import { countdown, duration, formatNear, formatNearWithUsd, money, nsToMs, parseNear, parseUnits, unitDecimals, unitOfMandate } from "@/lib/format";
 import { api } from "@/lib/near";
-import { getRuleName, setRuleName } from "@/lib/ruleNames";
+import { useRuleName } from "@/hooks/useRuleName";
+import { getRuleName, saveRuleName } from "@/lib/ruleNames";
 import type { Chain } from "@/lib/types";
 
 function RecipientRow({ chain, address }: { chain: Chain; address: string }) {
@@ -69,7 +71,8 @@ export default function MandatePage() {
 }
 
 function Body({ id }: { id: number }) {
-  const { accountId, call, signIn } = useWallet();
+  const { accountId, nearAccountId, call, signIn, signMessageFull } = useWallet();
+  const isAdmin = useIsAdmin();
   const now = useNow();
   const m = usePoll(Number.isInteger(id) ? `m${id}` : null, () => api.mandate(id));
   const evmOwner = usePoll(Number.isInteger(id) ? `mevm${id}` : null, () => api.evmOwner(id));
@@ -82,7 +85,10 @@ function Body({ id }: { id: number }) {
   const [confirmStop, setConfirmStop] = useState(false);
   const [name, setName] = useState("");
   const [renaming, setRenaming] = useState(false);
-  useEffect(() => setName(getRuleName(id)), [id]);
+  const savedName = useRuleName(id);
+  useEffect(() => setName(savedName), [savedName]);
+  const [nameBusy, setNameBusy] = useState(false);
+  const [nameNote, setNameNote] = useState<string | null>(null);
 
   if (!Number.isInteger(id) || id <= 0)
     return (
@@ -157,29 +163,40 @@ function Body({ id }: { id: number }) {
     <>
       <TxBanner what="Transaction" />
       <PageHeader
-        title={name || `Rule #${mandate.id}`}
-        lead={`${name ? `Rule #${mandate.id}. ` : ""}Created by ${mandate.owner} for AI agent ${mandate.agent}.`}
+        title={name || (isAdmin ? `Rule #${mandate.id}` : "Spending rule")}
+        lead={`${name && isAdmin ? `Rule #${mandate.id}. ` : ""}Created by ${mandate.owner} for AI agent ${mandate.agent}.`}
         action={<MandateStatePill m={mandate} now={now} />}
       />
+      {nameNote && <p className="mb-3 text-[13px] text-mute dark:text-dark-mute">{nameNote}</p>}
       {err && <div className="mb-6"><Notice tone="bad" title="That did not go through">{err}</Notice></div>}
 
       <div className="mb-5 -mt-2">
         {renaming ? (
           <form
             className="flex flex-wrap items-center gap-2"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              setName(setRuleName(id, name));
-              setRenaming(false);
+              setNameBusy(true);
+              setNameNote(null);
+              try {
+                const out = await saveRuleName(nearAccountId, id, name, nearAccountId ? signMessageFull : null);
+                setName(out.name);
+                setNameNote(out.synced ? null : "Saved on this browser only.");
+                setRenaming(false);
+              } catch (e2) {
+                setNameNote(e2 instanceof Error ? e2.message : "Could not save that name.");
+              } finally {
+                setNameBusy(false);
+              }
             }}
           >
             <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="e.g. Rent agent" aria-label="Name for this rule" className="w-56 rounded-lg border border-line bg-white px-3 py-1.5 text-[14px] dark:border-dark-border dark:bg-dark-card" />
-            <Btn size="sm" type="submit">Save name</Btn>
-            <Btn size="sm" variant="outline" type="button" onClick={() => { setName(getRuleName(id)); setRenaming(false); }}>Cancel</Btn>
+            <Btn size="sm" type="submit" busy={nameBusy}>Save name</Btn>
+            <Btn size="sm" variant="outline" type="button" onClick={() => { setName(getRuleName(id, nearAccountId)); setRenaming(false); }}>Cancel</Btn>
           </form>
         ) : (
           <button type="button" onClick={() => setRenaming(true)} className="text-[13px] text-mute underline underline-offset-4 hover:text-ink dark:text-dark-mute dark:hover:text-white">
-            {name ? "Rename" : "Give this rule a name"} <span className="no-underline">(only you see it, on this browser)</span>
+            {name ? "Rename" : "Give this rule a name"} <span className="no-underline">(saved to your wallet)</span>
           </button>
         )}
       </div>
