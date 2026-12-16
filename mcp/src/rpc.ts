@@ -1,6 +1,6 @@
 import type { Config } from "./config.js";
 
-async function rpcCall(cfg: Config, method: string, params: unknown): Promise<any> {
+async function rpcCall(cfg: Pick<Config, "rpc">, method: string, params: unknown): Promise<any> {
   const res = await fetch(cfg.rpc, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -32,4 +32,17 @@ export async function view<T>(cfg: Config, method: string, args: Record<string, 
 export async function chainTimeNs(cfg: Config): Promise<bigint> {
   const block = await rpcCall(cfg, "block", { finality: "optimistic" });
   return BigInt(block.header.timestamp_nanosec ?? block.header.timestamp);
+}
+
+/** Read-only call on any account (the claim-links contract, for example). Needs no key. */
+export async function viewOn<T>(rpc: string, account: string, method: string, args: Record<string, unknown> = {}): Promise<T> {
+  const result = await rpcCall({ rpc }, "query", {
+    request_type: "call_function",
+    finality: "optimistic",
+    account_id: account,
+    method_name: method,
+    args_base64: Buffer.from(JSON.stringify(args)).toString("base64"),
+  });
+  if (result?.error) throw new Error(String(result.error));
+  return JSON.parse(Buffer.from(result.result).toString("utf8")) as T;
 }

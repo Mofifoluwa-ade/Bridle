@@ -897,6 +897,16 @@ function ContractOverviewPage() {
                         <td className="p-3.5 text-mute dark:text-dark-mute">&#123; mandate_id, from, limit &#125;</td>
                         <td className="p-3.5 text-ink dark:text-white">Array of Proposals</td>
                       </tr>
+                      <tr>
+                        <td className="p-3.5 text-accent dark:text-[#46D9A4]">get_claim_link</td>
+                        <td className="p-3.5 text-mute dark:text-dark-mute">&#123; link: string &#125;</td>
+                        <td className="p-3.5 text-ink dark:text-white">What happened to a claim link (read-only)</td>
+                      </tr>
+                      <tr>
+                        <td className="p-3.5 text-accent dark:text-[#46D9A4]">list_claim_links</td>
+                        <td className="p-3.5 text-mute dark:text-dark-mute">&#123; sender, limit? &#125;</td>
+                        <td className="p-3.5 text-ink dark:text-white">An account&apos;s claim links and outcomes</td>
+                      </tr>
                     </tbody>
                   </table>
                 </div>
@@ -929,7 +939,7 @@ function StatusPage() {
                     <li>A NEAR contract that enforces recipients, caps, review thresholds and a veto.</li>
                     <li>Native NEAR payments from a balance the owner funds and can take back.</li>
                     <li>USDC on Base Sepolia and USDG on Robinhood Chain testnet through NEAR Chain Signatures, verified end to end.</li>
-                    <li>Claim links held by the Bridle contract, expiring after 2 days with refund to the sender.</li>
+                    <li>Claim links on their own Bridle contract (links.bridle.testnet), expiring after 2 days with refund to the sender. Every link stays on record after it closes, including the ones made before the move.</li>
                     <li>Payment-request links and one-click Pay for native NEAR.</li>
                     <li>bridle-mcp on npm: read-only without a key, proposals with a restricted one.</li>
                     <li>A Stellar testnet rail: the bridle_policy Soroban contract with per-rule escrow, signed with any Stellar wallet. See <a href="#stellar" className="underline text-accent dark:text-[#46D9A4]">Stellar rail</a>.</li>

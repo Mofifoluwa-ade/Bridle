@@ -5,7 +5,7 @@ import { formatNear } from "@/lib/format";
 import { CONFIG } from "@/lib/config";
 import { api } from "@/lib/near";
 import { useWallet } from "./WalletProvider";
-import { claimLink, claimToAccount, keyBalance, loadDrops, markCancelled, removeDrop } from "@/lib/linkdrop";
+import { claimLink, claimToAccount, keyBalance, linksBy, loadDrops, markCancelled, removeDrop, type LinkRecord } from "@/lib/linkdrop";
 import { Btn, Label } from "./ui";
 
 type Row = {
@@ -19,7 +19,23 @@ type Row = {
   waiting: boolean | null;
   /** The sender took it back from this browser. */
   cancelled?: boolean;
+  /** Where the link lives: the links contract, the rules contract, or only this browser knows it. */
+  home: "links" | "rules" | "local";
+  /** What the links contract recorded once the link closed. */
+  closed?: { label: string; tone: "done" | "muted" | "bad"; at: number | null };
 };
+
+const NS_PER_MS = BigInt(1_000_000);
+const ms = (ns: string | null) => (ns ? Math.floor(Number(BigInt(ns) / NS_PER_MS)) : null);
+
+/** A closed link on the links contract, in plain words. */
+function closedFrom(l: LinkRecord): Row["closed"] {
+  const at = ms(l.closed_at);
+  if (l.state === "Claimed") return { label: l.claimed_by ? `Claimed by ${l.claimed_by}` : "Claimed", tone: "done", at };
+  if (l.state === "Cancelled") return { label: "Taken back", tone: "muted", at };
+  if (l.state === "Failed") return { label: "Not made, refunded", tone: "bad", at };
+  return undefined;
+}
 
 const LINK_TTL_MS = 2 * 24 * 3_600_000;
 
@@ -51,6 +67,30 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
     // The contract is the source of truth for this wallet's links: it survives a cleared
     // browser or another device. This browser adds the secret, so the link can be copied again.
     const local = loadDrops();
+    // History and open links on the links contract (empty until it is deployed).
+    let history: LinkRecord[] = [];
+    if (accountId) {
+      try {
+        history = await linksBy(accountId);
+      } catch {
+        history = [];
+      }
+    }
+    const linkRows: Row[] = history.map((l) => {
+      const d = local.find((x) => x.publicKey === l.key);
+      const open = l.state === "Pending" || l.state === "Open" || l.state === "Claiming" || l.state === "Cancelling";
+      return {
+        publicKey: l.key,
+        amount: l.amount,
+        memo: d?.memo ?? "",
+        createdAt: ms(l.created_at),
+        secret: d?.secret ?? null,
+        expiresAt: open ? ms(l.expires_at) : null,
+        waiting: open,
+        home: "links",
+        closed: open ? undefined : closedFrom(l),
+      };
+    });
     let onChain: Awaited<ReturnType<typeof api.claimsBy>> | null = null;
     if (accountId) {
       try {
@@ -71,16 +111,18 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
           secret: d?.secret ?? null,
           expiresAt: Math.floor(Number(BigInt(e.expires_at) / BigInt(1_000_000))),
           waiting: true,
+          home: "rules" as const,
         };
-      });
-    const seen = new Set(chainRows.map((r) => r.publicKey));
+      })
+      .filter((r) => !linkRows.some((l) => l.publicKey === r.publicKey));
+    const seen = new Set([...linkRows, ...chainRows].map((r) => r.publicKey));
     // Links this browser made that the contract does not list: older links on the legacy
     // linkdrop, or ones already claimed. Only this wallet's (or unattributed) ones show.
     const rest = local.filter((d) => !seen.has(d.publicKey) && (!accountId || !d.from || d.from === accountId));
     // A failed check must not read as "Claimed": keep the last known answer, or show "Checking".
     const checked = await Promise.all(
       rest.map(async (d) => {
-        const base = { publicKey: d.publicKey, amount: d.amount, memo: d.memo, createdAt: d.createdAt, secret: d.secret, expiresAt: null, cancelled: d.cancelled };
+        const base = { publicKey: d.publicKey, amount: d.amount, memo: d.memo, createdAt: d.createdAt, secret: d.secret, expiresAt: null, cancelled: d.cancelled, home: "local" as const };
         try {
           return { ...base, waiting: (await keyBalance(d.publicKey)) !== null } as Row;
         } catch {
@@ -88,7 +130,8 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
         }
       }),
     );
-    setRows((prev) => [...chainRows, ...checked.map((c) => (c.waiting === undefined ? { ...c, waiting: prev.find((r) => r.publicKey === c.publicKey)?.waiting ?? null } : c))]);
+    const byNewest = (a: Row, b: Row) => (b.createdAt ?? 0) - (a.createdAt ?? 0);
+    setRows((prev) => [...linkRows, ...chainRows, ...checked.map((c) => (c.waiting === undefined ? { ...c, waiting: prev.find((r) => r.publicKey === c.publicKey)?.waiting ?? null } : c))].sort(byNewest).slice(0, 30));
   }, [accountId]);
 
   useEffect(() => {
@@ -114,8 +157,10 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
     setNote(null);
     markCancelled(d.publicKey);
     try {
-      if (d.expiresAt !== null) {
-        // The contract holds this link: the sender cancels it with the wallet, no secret needed.
+      if (d.home === "links") {
+        // The links contract holds this link: the sender cancels it with the wallet, no secret needed.
+        await call({ to: CONFIG.linksContract, method: "cancel_link", args: { public_key: d.publicKey }, deposit: "0", gas: "80000000000000" });
+      } else if (d.home === "rules") {
         await call({ to: CONFIG.contractId, method: "cancel_claim", args: { public_key: d.publicKey }, deposit: "0", gas: "80000000000000" });
       } else if (d.secret) {
         await claimToAccount(d.secret, accountId);
@@ -146,10 +191,10 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`rounded-full px-2.5 py-1 text-[12px] font-medium ${d.waiting ? "bg-warn/15 text-warn" : d.waiting === false && d.cancelled ? "bg-black/[0.06] text-mute dark:bg-white/10 dark:text-dark-mute" : "bg-accent-tint text-accent"}`}>
-                {d.waiting === null ? "Checking" : d.waiting ? "Waiting to be claimed" : closedLabel(d, Date.now())}
+              <span className={`rounded-full px-2.5 py-1 text-[12px] font-medium ${d.waiting ? "bg-warn/15 text-warn" : d.closed ? (d.closed.tone === "done" ? "bg-accent-tint text-accent" : d.closed.tone === "bad" ? "bg-bad/10 text-bad" : "bg-black/[0.06] text-mute dark:bg-white/10 dark:text-dark-mute") : d.waiting === false && d.cancelled ? "bg-black/[0.06] text-mute dark:bg-white/10 dark:text-dark-mute" : "bg-accent-tint text-accent"}`}>
+                {d.waiting === null ? "Checking" : d.waiting ? (d.expiresAt && d.expiresAt <= Date.now() ? "Expired, take it back" : "Waiting to be claimed") : d.closed ? d.closed.label : closedLabel(d, Date.now())}
               </span>
-              {d.waiting === false && (
+              {d.waiting === false && d.home === "local" && (
                 <Btn size="sm" variant="outline" onClick={() => { removeDrop(d.publicKey); load(); }}>Remove</Btn>
               )}
               {d.waiting && (
@@ -164,7 +209,7 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
       </ul>
       {note && <p className="mt-3 text-[13.5px] text-mute dark:text-dark-mute">{note}</p>}
       <p className="mt-3 text-[12.5px] leading-relaxed text-mute dark:text-dark-mute">
-        Links last 2 days. After that the money goes back to the wallet that made them. Your wallet's links are listed here on any device, but the link itself can only be copied from the browser that made it, so copy it before you leave. Anyone with a link can claim the money.
+        Links last 2 days. After that, take the money back with the button above; it can only go back to the wallet that made the link. Your wallet's links and their history are listed here on any device, but the link itself can only be copied from the browser that made it, so copy it before you leave. Anyone with a link can claim the money.
       </p>
     </section>
   );

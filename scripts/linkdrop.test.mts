@@ -16,4 +16,12 @@ assert.equal(failedWithoutFunding("User closed the window"), false);
 assert.equal(explainLinkError("User closed the window"), "User closed the window");
 assert.equal(explainLinkError(""), "Could not create the link.");
 
+// Shared links: the claim subdomain when set, the site's /claim otherwise. The key stays in the # part.
+{
+  const { claimLink } = await import("../lib/claimUrl.ts");
+  assert.equal(claimLink("https://usebridle.xyz", "ed25519:abc", "", ""), "https://usebridle.xyz/claim#ed25519:abc");
+  assert.equal(claimLink("https://usebridle.xyz", "ed25519:abc", "for lunch", "https://claim.usebridle.xyz/"), "https://claim.usebridle.xyz/?m=for%20lunch#ed25519:abc");
+}
+
+
 console.log("linkdrop tests passed");

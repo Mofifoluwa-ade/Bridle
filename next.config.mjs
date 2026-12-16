@@ -8,6 +8,8 @@ const nextConfig = {
         { source: "/mcp", has: [{ type: "header", key: "content-type", value: "application/json.*" }], destination: "/api/mcp" },
         { source: "/mcp", has: [{ type: "header", key: "accept", value: ".*text/event-stream.*" }], destination: "/api/mcp" },
         { source: "/mcp", has: [{ type: "header", key: "access-control-request-method" }], destination: "/api/mcp" },
+        // claim.usebridle.xyz opens the claim page at its root; the link's key stays in the # part.
+        { source: "/", has: [{ type: "host", value: "claim.usebridle.xyz" }], destination: "/claim" },
       ],
     };
   },

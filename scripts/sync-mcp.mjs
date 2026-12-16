@@ -3,7 +3,7 @@
 // Run: node scripts/sync-mcp.mjs
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-const files = ["tools", "policy", "units", "types", "rpc", "config"];
+const files = ["tools", "policy", "units", "types", "rpc", "config", "links"];
 mkdirSync("lib/agentmcp", { recursive: true });
 for (const f of files) {
   const src = readFileSync(`mcp/src/${f}.ts`, "utf8").replace(/(from\s+"\.\/[a-z]+)\.js"/g, '$1"');

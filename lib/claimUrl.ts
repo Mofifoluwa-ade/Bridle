@@ -1,0 +1,12 @@
+// Kept apart from lib/linkdrop.ts so it loads without the wallet and crypto imports.
+
+/**
+ * The link to share. With NEXT_PUBLIC_CLAIM_ORIGIN set (https://claim.usebridle.xyz), links use that
+ * address, whose root is the claim page; otherwise `${origin}/claim`. Both open the same page. The
+ * link's key is in the # part, which browsers never send to a server.
+ */
+export function claimLink(origin: string, secret: string, memo: string, claimOrigin = process.env.NEXT_PUBLIC_CLAIM_ORIGIN ?? ""): string {
+  const q = memo ? `?m=${encodeURIComponent(memo)}` : "";
+  const base = claimOrigin.trim().replace(/\/+$/, "");
+  return base ? `${base}/${q}#${secret}` : `${origin}/claim${q}#${secret}`;
+}
