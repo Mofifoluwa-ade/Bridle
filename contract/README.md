@@ -37,7 +37,7 @@ Migrations make one pass over mandates/proposals, so run while there are few. Ma
 ## Test it
 
 ```bash
-cargo test            # 170 tests: policy rules, EVM transaction bytes (checked against viem), signing guards, audit regressions
+cargo test            # 173 tests: policy rules, EVM transaction bytes (checked against viem), signing guards, audit regressions
 ```
 
 (`rust-toolchain.toml` adds the wasm target. If you run plain `cargo check`, use `cargo check --tests`.)
@@ -67,7 +67,15 @@ You need an **owner** and an **agent** account (both `*.testnet`, free from the 
 | Watcher | `flag` (payable) |
 | Anyone | `execute`, `expire_flag`, `apply_pending_limits`, `timeout_signing`, views (`get_signing`, `get_derivation_path`) |
 | Executor | `request_signature`, `report_execution`, `report_failure`, `pause` |
-| Contract account | `set_executor`, `set_fees`, `pause`, `unpause` |
+| Contract account | `set_executor`, `set_fees`, `pause`, `unpause`, `refresh_link_keys` |
+
+## Refreshing claim-link keys
+
+Each claim link's key carries a 0.1 NEAR gas allowance. NEAR checks a key's allowance at about 10x the current gas price, so links made while it was 0.005 NEAR cannot be claimed. After deploying this version, call `refresh_link_keys` from the contract account with each sender that has open links. It gives every open link from that sender a fresh allowance on the same key, so the links people already hold start working. It needs no migration.
+
+```bash
+near contract call-function as-transaction bridle.testnet refresh_link_keys json-args '{"sender":"bridle.testnet"}' prepaid-gas '100.0 Tgas' attached-deposit '0 NEAR' sign-as bridle.testnet network-config testnet sign-with-keychain send
+```
 
 ## Emergency pause
 

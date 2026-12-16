@@ -254,7 +254,7 @@ refuses new links ("Linkdrop creation and top-ups are disabled").
 
 - `create_linkdrop(public_key, max_claim_fee)` stores `{sender, amount, state}` under the key and adds
   that key to the contract account as a function-call key limited to `claim` /
-  `create_account_and_claim` (0.01 NEAR gas allowance, equal to the overhead, so failed attempts can never burn more than the link paid in). Payout = attached - claim fee -
+  `create_account_and_claim` (0.1 NEAR gas allowance; NEAR checks the allowance at about 10x the current gas price, so 0.005 could not cover even a `claim`, while the real gas burned stays near the 0.01 overhead). Payout = attached - claim fee -
   `CLAIM_OVERHEAD` (0.01 NEAR, kept for storage and key gas), so no other user's funds pay for a link.
   If adding the key fails the record is dropped and everything is refunded through the claimable
   ledger. `max_claim_fee` caps the fee the sender agreed to, so a fee change between the app's read
@@ -334,3 +334,13 @@ network would give, including regression tests for H1, M1, M2, L1, L2 and L6.
 `list_claims_by(sender)` returns amounts, state and deadline for a wallet on any device. Secrets are never on chain, so the
 list cannot rebuild a link; the sender can still cancel any listed link with the wallet alone. The field is part of the
 same new layout, so the migration sequence above is unchanged.
+
+## Link key refresh
+
+Links created while the key allowance was 0.005 NEAR cannot be claimed: NEAR prices the
+allowance check at about 10x the current gas price, so even a 10 TGas `claim` exceeds it.
+`refresh_link_keys(sender)` (contract account only, `#[private]` plus an explicit check) deletes
+and re-adds the key of every Open link from `sender` with the current allowance, in one batch per
+link. It is owner-only because refilling an allowance is what H1 forbids anyone else from doing;
+links that are Pending, Claiming or Cancelling are skipped.
+

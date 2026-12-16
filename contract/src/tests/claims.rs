@@ -518,9 +518,37 @@ fn a_failed_creation_leaves_no_entry_in_the_list() {
 }
 
 #[test]
-fn the_link_key_allowance_covers_a_one_step_new_account_but_never_exceeds_the_overhead() {
-    // 80 TGas at the testnet gas price (1e8 yocto per gas) is what create_account_and_claim prepays.
-    let one_step = 80_000_000_000_000u128 * 100_000_000u128;
+fn the_link_key_allowance_covers_a_one_step_new_account_at_the_charged_gas_price() {
+    // NEAR charges the allowance at about 10x the reported testnet price (1e8 yocto per gas).
+    let charged_price = 1_000_000_000u128;
+    let one_step = 71_000_000_000_000u128 * charged_price; // 70 TGas prepaid plus ~1 TGas of fees
     assert!(CLAIM_KEY_ALLOWANCE >= one_step);
-    assert!(CLAIM_KEY_ALLOWANCE <= CLAIM_OVERHEAD);
+}
+
+fn as_contract() {
+    testing_env!(VMContextBuilder::new().current_account_id(acct("bridle.testnet")).predecessor_account_id(acct("bridle.testnet")).block_timestamp(T0).build());
+}
+
+#[test]
+#[should_panic(expected = "only the contract account can refresh link keys")]
+fn only_the_contract_account_refreshes_link_keys() {
+    let mut c = fresh();
+    live_link(&mut c, 2 * NEAR);
+    testing_env!(VMContextBuilder::new().current_account_id(acct("bridle.testnet")).predecessor_account_id(acct("mallory.testnet")).build());
+    c.refresh_link_keys(acct("sender.testnet"));
+}
+
+#[test]
+fn refreshing_gives_each_open_link_a_new_key_and_skips_the_rest() {
+    let mut c = fresh();
+    live_link(&mut c, 2 * NEAR);
+    as_contract();
+    assert_eq!(c.refresh_link_keys(acct("sender.testnet")), 1);
+    assert_eq!(receipts(), 1);
+    assert_eq!(c.get_claim(pk(KEY)).unwrap().state, ClaimState::Open);
+    // A link mid-claim is left alone.
+    as_link_key(KEY, "bridle.testnet");
+    let _ = c.claim(acct("bob.testnet"));
+    as_contract();
+    assert_eq!(c.refresh_link_keys(acct("sender.testnet")), 0);
 }

@@ -115,11 +115,13 @@ const LINKDROP_GAS: Gas = Gas::from_tgas(30);
 /// key, and the gas allowance the link key spends when it claims. The payout is what is left
 /// after this and the claim fee, so no other user's funds ever pay for a link.
 pub const CLAIM_OVERHEAD: u128 = 10_000_000_000_000_000_000_000; // 0.01 NEAR
-/// Gas the link key may spend in total. Enough for `create_account_and_claim` (about 80 TGas
-/// prepaid, 0.008 NEAR at the testnet price) in one step, and never more than `CLAIM_OVERHEAD`,
-/// so failed attempts cannot burn more gas than the link paid in. Unused gas is refunded, and
-/// what the overhead does not spend on gas stays as protocol fees.
-pub const CLAIM_KEY_ALLOWANCE: u128 = CLAIM_OVERHEAD; // 0.01 NEAR
+/// Gas budget of a link key. NEAR checks it against the prepaid gas priced at about 10x the
+/// current gas price (measured on testnet: 30.9 TGas cost 0.0309 NEAR of allowance while the
+/// reported price was 0.0001 NEAR/TGas), so 0.005 NEAR could not cover even a `claim`. 0.1 NEAR
+/// covers `create_account_and_claim` at 70 TGas with room for the price to rise. Real gas is
+/// burned at the real price, so the gas a link can ever cost stays near `CLAIM_OVERHEAD`, and
+/// what the overhead does not spend stays as protocol fees.
+pub const CLAIM_KEY_ALLOWANCE: u128 = 100_000_000_000_000_000_000_000; // 0.1 NEAR
 const MIN_CLAIM_PAYOUT: u128 = 10_000_000_000_000_000_000_000; // 0.01 NEAR
 const CLAIM_METHODS: &str = "claim,create_account_and_claim";
 const WD_BALANCE: u8 = 0;
@@ -1793,6 +1795,37 @@ impl Bridle {
             event("claim_link_failed", format!("{{\"sender\":\"{}\",\"refunded\":\"{}\"}}", sender, attached.0));
             self.pay_or_claim(sender, attached.0);
         }
+    }
+
+    /// Contract account only. Gives every open link from `sender` a fresh key with the current
+    /// `CLAIM_KEY_ALLOWANCE`, for links made while the allowance was too small to claim. The key
+    /// is deleted and re-added in one batch, so it stays the same key and the link keeps working.
+    /// Owner-only because refilling a key's allowance is exactly what audit H1 forbids anyone
+    /// else from doing. Returns how many links were refreshed.
+    #[private]
+    pub fn refresh_link_keys(&mut self, sender: AccountId) -> u32 {
+        require!(env::predecessor_account_id() == env::current_account_id(), "only the contract account can refresh link keys");
+        let keys = self.claims_by_sender.get(&sender).cloned().unwrap_or_default();
+        let mut n = 0u32;
+        for key in keys {
+            let open = self.claims.get(&key).map(|c| c.state == ClaimState::Open).unwrap_or(false);
+            if !open {
+                continue;
+            }
+            let pk: PublicKey = key.parse().unwrap_or_else(|_| env::panic_str("stored link key does not parse"));
+            Promise::new(env::current_account_id())
+                .delete_key(pk.clone())
+                .add_access_key_allowance(
+                    pk,
+                    Allowance::limited(NearToken::from_yoctonear(CLAIM_KEY_ALLOWANCE)).unwrap(),
+                    env::current_account_id(),
+                    CLAIM_METHODS,
+                )
+                .detach();
+            n += 1;
+        }
+        event("link_keys_refreshed", format!("{{\"sender\":\"{}\",\"count\":{}}}", sender, n));
+        n
     }
 
     /// Claim links hold `amount` for the claimer while Pending or Open. 0 when the key has

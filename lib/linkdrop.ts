@@ -19,20 +19,16 @@ export const LEGACY_LINKDROP_FEE = BigInt("1000000000000000000000000");
 /** Kept by the Bridle contract per link (storage and the link key's gas). Must equal CLAIM_OVERHEAD in the contract. */
 export const CLAIM_OVERHEAD = BigInt("10000000000000000000000");
 /**
- * Gas for a claim. A Bridle link key may only spend its allowance on gas, and NEAR checks the whole
- * prepaid amount against it up front. Links made now carry 0.01 NEAR (CLAIM_KEY_ALLOWANCE), enough
- * for create_account_and_claim at 80 TGas. Links made before that carry 0.005 NEAR, which fits a
- * plain `claim` (30 TGas) but not a new account, so those go through the two-step route below.
- * Legacy `testnet` links carry a 1 NEAR allowance.
+ * Gas for a claim, paid from the link key's allowance. NEAR checks the whole prepaid amount
+ * against the allowance at about 10x the reported gas price, so the gas asked for must stay well
+ * inside it: Bridle link keys carry 0.1 NEAR (CLAIM_KEY_ALLOWANCE in the contract), legacy
+ * `testnet` links 1 NEAR. `claim` needs a transfer plus a 15 TGas callback; create_account_and_claim
+ * adds the registrar's 30 TGas.
  */
 const TGAS = BigInt("1000000000000");
-const BRIDLE_CLAIM_GAS = BigInt(30) * TGAS;
-const BRIDLE_CREATE_GAS = BigInt(80) * TGAS;
-const LEGACY_CLAIM_GAS = BigInt(100) * TGAS;
-/** Gas for the new account's own transactions (paid from its balance, unused gas is refunded). */
-const ACCOUNT_TX_GAS = BigInt(100) * TGAS;
-/** Left in the temporary account while it registers the name: storage plus gas for the last step. */
-const IMPLICIT_RESERVE = BigInt("20000000000000000000000"); // 0.02 NEAR
+const CLAIM_GAS = BigInt(30) * TGAS;
+const CREATE_GAS = BigInt(70) * TGAS;
+const LEGACY_GAS = BigInt(100) * TGAS;
 
 export type Drop = { secret: string; publicKey: string };
 
@@ -70,9 +66,9 @@ async function rpc<T = any>(method: string, params: unknown): Promise<T> {
       throw new ContractViewError(`${msg} ${info}`.trim());
     // "Server error" alone says nothing; the reason is in the cause (for example NotEnoughAllowance).
     if (cause === "INVALID_TRANSACTION" || /InvalidTxError|NotEnoughAllowance|InvalidNonce|Expired/i.test(info)) {
-      const reason = /NotEnoughAllowance/.test(info)
-        ? "the link key cannot cover the gas"
-        : /InvalidNonce/.test(info)
+      if (/NotEnoughAllowance/.test(info))
+        throw new Error("This link was made before an update and needs a quick refresh from Bridle before it can be claimed. The money is safe in the link. Ask the sender, or try again later.");
+      const reason = /InvalidNonce/.test(info)
           ? "it was already sent"
           : /Expired/.test(info)
             ? "it took too long"
@@ -188,137 +184,32 @@ async function sendTx(kp: KeyPair, signer: string, receiver: string, actions: Re
 const anyFailed = (out: any) => failed(out.status) || (out.receipts_outcome ?? []).some((o: any) => failed(o.outcome?.status));
 
 /** Sign a claim call with the link's own key (an access key on the account that holds the money) and send it. */
-async function claimCall(secret: string, method: string, args: Record<string, unknown>, bridleGas = BRIDLE_CLAIM_GAS): Promise<string> {
+async function claimCall(secret: string, method: string, args: Record<string, unknown>, gas: bigint): Promise<string> {
   const kp = KeyPair.fromString(secret as KeyPairString);
   const held = await locate(kp.getPublicKey().toString());
   if (!held) throw new Error("This link has already been claimed, or it was cancelled.");
-  const gas = held.account === LEGACY_LINKDROP_ACCOUNT ? LEGACY_CLAIM_GAS : bridleGas;
-  const out = await sendTx(kp, held.account, held.account, [actionCreators.functionCall(method, args, gas, BigInt(0))]);
+  const out = await sendTx(kp, held.account, held.account, [
+    actionCreators.functionCall(method, args, held.account === LEGACY_LINKDROP_ACCOUNT ? LEGACY_GAS : gas, BigInt(0)),
+  ]);
   if (anyFailed(out)) throw new Error("The claim was rejected. The link may already have been used.");
   return out.transaction.hash as string;
 }
 
-/**
- * True when a Bridle link's key can pay for create_account_and_claim itself, so the new account
- * gets the full amount in one step. False for links made before the allowance was raised, or when
- * the check cannot be made (the two-step route works either way).
- */
-async function canCreateInOneStep(account: string, publicKey: string): Promise<boolean> {
-  try {
-    const [ak, gp] = await Promise.all([
-      rpc<{ permission: { FunctionCall?: { allowance: string | null } } | string }>("query", {
-        request_type: "view_access_key",
-        finality: "optimistic",
-        account_id: account,
-        public_key: publicKey,
-      }),
-      rpc<{ gas_price: string }>("gas_price", [null]),
-    ]);
-    const fc = typeof ak.permission === "object" ? ak.permission.FunctionCall : undefined;
-    if (!fc) return false;
-    if (fc.allowance === null) return true;
-    return BigInt(fc.allowance) >= BRIDLE_CREATE_GAS * BigInt(gp.gas_price);
-  } catch {
-    return false;
-  }
-}
-
-/** Whether claiming this link into a new name costs the claimer nothing (the link pays the gas). */
-export async function newAccountIsFree(secret: string): Promise<boolean> {
-  const pk = KeyPair.fromString(secret as KeyPairString).getPublicKey().toString();
-  const held = await locate(pk);
-  if (!held) return true;
-  return held.account === LEGACY_LINKDROP_ACCOUNT || canCreateInOneStep(held.account, pk);
-}
-
 /** Claim into an account that already exists. */
 export function claimToAccount(secret: string, accountId: string) {
-  return claimCall(secret, "claim", { account_id: accountId });
+  return claimCall(secret, "claim", { account_id: accountId }, CLAIM_GAS);
 }
 
-/** The implicit account a key controls: the hex of its 32 public key bytes. */
-export function implicitAccountOf(kp: KeyPair): string {
-  return Array.from(kp.getPublicKey().data, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-async function accountBalance(accountId: string): Promise<bigint | null> {
-  try {
-    const a = await rpc<{ amount: string }>("query", { request_type: "view_account", finality: "optimistic", account_id: accountId });
-    return BigInt(a.amount);
-  } catch {
-    return null;
-  }
-}
-
-export type NewAccountClaim = {
-  hash: string;
-  recoveryKey: string;
-  /** The account that holds the money: the chosen name, or the key's own account if naming failed. */
-  account: string;
-  /** True when the chosen name could not be registered; the money is safe in `account`. */
-  nameFailed: boolean;
-};
-
-/**
- * Create a new account and claim into it. The new account gets its own, separate key.
- *
- * Legacy links, and Bridle links whose key can pay for it, use create_account_and_claim: one step,
- * gas paid by the link, the full amount lands in the new account. Older Bridle links (0.005 NEAR
- * allowance) cannot cover that call, so the link pays out to the implicit account of a fresh key
- * (a plain transfer, well within the allowance), and that account, signing with the fresh key and
- * paying its own gas, registers the chosen name with the same key, then closes and sends what is
- * left to it. If naming fails the money stays in the implicit account, which the same recovery key
- * controls.
- */
-export async function claimToNewAccount(secret: string, newAccountId: string): Promise<NewAccountClaim> {
+/** Create a new account and claim into it in one step. The new account gets its own, separate key. */
+export async function claimToNewAccount(secret: string, newAccountId: string): Promise<{ hash: string; recoveryKey: string }> {
   const fresh = KeyPair.fromRandom("ed25519");
-  const recoveryKey = fresh.toString();
-  const linkKey = KeyPair.fromString(secret as KeyPairString).getPublicKey().toString();
-  const held = await locate(linkKey);
-  if (!held) throw new Error("This link has already been claimed, or it was cancelled.");
-
-  if (held.account === LEGACY_LINKDROP_ACCOUNT || (await canCreateInOneStep(held.account, linkKey))) {
-    const hash = await claimCall(
-      secret,
-      "create_account_and_claim",
-      { new_account_id: newAccountId, new_public_key: fresh.getPublicKey().toString() },
-      BRIDLE_CREATE_GAS,
-    );
-    return { hash, recoveryKey, account: newAccountId, nameFailed: false };
-  }
-
-  const implicit = implicitAccountOf(fresh);
-  const hash = await claimCall(secret, "claim", { account_id: implicit });
-  const fallback = { hash, recoveryKey, account: implicit, nameFailed: true };
-
-  // The payout lands in the implicit account; give the network a moment if it is not visible yet.
-  let bal: bigint | null = null;
-  for (let i = 0; i < 6 && (bal === null || bal === BigInt(0)); i++) {
-    bal = await accountBalance(implicit);
-    if (bal === null || bal === BigInt(0)) await new Promise((res) => setTimeout(res, 1500));
-  }
-  if (bal === null || bal <= IMPLICIT_RESERVE) return fallback;
-
-  try {
-    const create = await sendTx(fresh, implicit, LEGACY_LINKDROP_ACCOUNT, [
-      actionCreators.functionCall(
-        "create_account",
-        { new_account_id: newAccountId, new_public_key: fresh.getPublicKey().toString() },
-        ACCOUNT_TX_GAS,
-        bal - IMPLICIT_RESERVE,
-      ),
-    ]);
-    if (anyFailed(create) || (await accountBalance(newAccountId)) === null) return fallback;
-  } catch {
-    return fallback;
-  }
-
-  // Close the temporary account and move what is left to the named one. If this fails, the
-  // remainder simply stays in the implicit account under the same key.
-  try {
-    await sendTx(fresh, implicit, implicit, [actionCreators.deleteAccount(newAccountId)]);
-  } catch {}
-  return { hash, recoveryKey, account: newAccountId, nameFailed: false };
+  const hash = await claimCall(
+    secret,
+    "create_account_and_claim",
+    { new_account_id: newAccountId, new_public_key: fresh.getPublicKey().toString() },
+    CREATE_GAS,
+  );
+  return { hash, recoveryKey: fresh.toString() };
 }
 
 /** A valid top-level name under the linkdrop account, such as `maya` for `maya.testnet`. */
