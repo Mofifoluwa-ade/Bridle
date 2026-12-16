@@ -264,8 +264,10 @@ async function claimCall(secret: string, method: string, args: Record<string, un
 
 /** A receipt in the claim failed. The payout may still have landed (a failing callback), so callers check. */
 class ClaimRejected extends Error {
-  constructor(readonly hash: string) {
+  readonly hash: string;
+  constructor(hash: string) {
     super("The claim was rejected. The link may already have been used.");
+    this.hash = hash;
   }
 }
 
@@ -353,7 +355,4 @@ export function removeDrop(publicKey: string) {
   } catch {}
 }
 
-export function claimLink(origin: string, secret: string, memo: string): string {
-  const q = memo ? `?m=${encodeURIComponent(memo)}` : "";
-  return `${origin}/claim${q}#${secret}`;
-}
+export { claimLink } from "./claimUrl";
