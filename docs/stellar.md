@@ -185,3 +185,32 @@ id, so re-runs and overlaps are harmless. `/api/stellar/history`
 admin Stellar monitor merge them with live RPC events, so activity older
 than a week stays visible. With storage unset everything falls back to live
 RPC only.
+
+## Claim links
+
+Stellar claim links use no contract. `lib/stellar/links.ts` builds the
+transactions and `lib/stellar/linkFlow.ts` signs and submits them through
+Horizon.
+
+- **Make.** The app generates a fresh keypair in the browser. The sender's
+  wallet signs one transaction with the memo `Bridle claim link`. It opens
+  that account with the amount plus a 2 XLM deposit (`LINK_RESERVE`). It
+  adds the sender as a second signer and sets the account's home domain to
+  `usebridle.xyz`. The link's own key co-signs, since the transaction
+  changes its account. The secret key goes in the link after the `#`, and a
+  copy is saved in the browser (`bridle.stellar.links`).
+- **Claim.** The link's key signs. It pays the amount to the claimer's
+  address, or opens that account if it is new, which needs at least 1 XLM.
+  It then removes the sender as a signer and merges the link account back
+  into the sender. The claimer needs no wallet and no XLM.
+- **Take back.** The sender's wallet signs as the link account's signer:
+  remove that signer, then merge the account back into the sender. There is
+  no expiry.
+- **History.** Open links are the accounts the sender signs for with that
+  home domain (Horizon `/accounts?signer=`). Past links are the sender's
+  `create_account` operations under the memo. How each one closed comes
+  from the link account's last merge.
+
+The sender's cost is the amounts sent plus network fees: the deposit comes
+back each time. The minimum link is 1 XLM, so the recipient can always open
+a new account.

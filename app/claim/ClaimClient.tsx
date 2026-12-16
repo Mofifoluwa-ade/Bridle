@@ -6,6 +6,8 @@ import { Btn, LinkBtn, Notice } from "@/components/app/ui";
 import { formatNear, validNearAccount } from "@/lib/format";
 import { claimToAccount, claimToNewAccount, keyBalance, publicKeyOf, validNewName } from "@/lib/linkdrop";
 import { accountExists } from "@/lib/near";
+import { StellarClaim } from "@/components/app/stellar/StellarClaim";
+import { isStellarSecret } from "@/lib/stellar/links";
 
 type Done = { hash: string; account: string; recoveryKey?: string };
 
@@ -46,6 +48,17 @@ function RecoveryKey({ value, saved, onSaved }: { value: string; saved: boolean;
 }
 
 export default function ClaimClient() {
+  // A Stellar key (S…) gets the Stellar claim; anything else is a NEAR link.
+  const [stellar, setStellar] = useState<{ secret: string; memo: string } | null>(null);
+  useEffect(() => {
+    const h = window.location.hash.slice(1);
+    if (isStellarSecret(h)) setStellar({ secret: h.trim(), memo: (new URLSearchParams(window.location.search).get("m") ?? "").slice(0, 140) });
+  }, []);
+  if (stellar) return <StellarClaim secret={stellar.secret} memo={stellar.memo} />;
+  return <NearClaim />;
+}
+
+function NearClaim() {
   const [secret, setSecret] = useState<string | null | undefined>(undefined);
   const [memo, setMemo] = useState("");
   const [bal, setBal] = useState<bigint | null | undefined>(undefined);
