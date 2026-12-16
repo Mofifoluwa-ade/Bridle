@@ -297,4 +297,42 @@ const KEY = "ed25519:3D4YudUahN1nawWogh8pAKSj92sUNMdbZGjn7kERKzYoTy8tnFQuwoGUC51
   assert.equal(needsStepUp({ method: "rename_rule" }), false, "renaming does not");
 }
 
+// Final review fixes.
+{
+  // A proof refused because the new key is not final on NEAR yet can be sent again with the same passkey response.
+  const { handleRegister, handleOptions } = await import("../lib/passkey/server.ts");
+  const { passkeyProofMessage } = await import("../lib/passkey/proof.ts");
+  const rows = new Map<string, any>();
+  const used = new Set<string>();
+  let proofTries = 0;
+  const t = 1_800_000_000_000;
+  const deps: any = {
+    now: () => t, ip: "1.1.1.1", rpId: "usebridle.xyz",
+    store: {
+      getPasskeys: async () => [], getPasskey: async () => null, putPasskey: async (r: any) => void rows.set(r.credentialId, r),
+      deletePasskey: async () => {}, touchPasskey: async () => {},
+      useNonce: async (n: string) => (used.has(n) ? false : (used.add(n), true)), hitLimit: async () => true,
+    },
+    seal: (x: string) => x, open: (x: string) => x,
+    verifyProof: async () => ++proofTries > 1,
+    verifyRegistration: async (a: any) => ({ credentialId: a.id, publicKey: "pk", counter: 0 }),
+    verifyAssertion: async () => null,
+  };
+  const c = ((await handleOptions({ purpose: "register", account: "new.testnet" }, deps)).body as any).challenge;
+  const body = {
+    account: "new.testnet",
+    attestation: { id: "c1", response: { clientDataJSON: Buffer.from(JSON.stringify({ challenge: c })).toString("base64url") } },
+    blob: "B",
+    proof: { account: "new.testnet", publicKey: "ed25519:x", message: passkeyProofMessage("new.testnet", new Date(t).toISOString()), nonce: "AA==", signature: "s" },
+  };
+  assert.equal((await handleRegister(body, deps)).status, 400);
+  assert.equal((await handleRegister(body, deps)).status, 200, "register can be retried after a proof that was not final yet");
+  assert.equal((await handleRegister(body, deps)).status, 400, "but the challenge is still single use once it registers");
+
+  // The step-up prompt only accepts the signed-in account's passkeys.
+  const { presenceAllow } = await import("../lib/passkey/client.ts");
+  assert.deepEqual(presenceAllow(["a", "b"]), [{ id: "a", type: "public-key" }, { id: "b", type: "public-key" }]);
+  assert.throws(() => presenceAllow([]), "no known passkey means no step-up");
+}
+
 console.log("passkey tests passed");

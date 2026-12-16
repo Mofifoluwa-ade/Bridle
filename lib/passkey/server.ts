@@ -63,14 +63,23 @@ function carriedChallenge(r: WebAuthnResponse): string | null {
   }
 }
 
-/** Check the challenge a response carries is ours, fresh, for this purpose and account, then spend it. */
-async function spend(r: WebAuthnResponse, purpose: ChallengePurpose, account: string, deps: PasskeyDeps): Promise<string | null> {
+/** The challenge a response carries, if it is ours, fresh, and for this purpose and account. Not spent yet. */
+function validChallenge(r: WebAuthnResponse, purpose: ChallengePurpose, account: string, deps: PasskeyDeps): string | null {
   const wc = carriedChallenge(r);
   if (!wc) return null;
+  return checkChallenge(Buffer.from(wc, "base64url").toString("utf8"), purpose, account, deps.now()) ? wc : null;
+}
+
+/** Spend a valid challenge so it can never be used again. */
+async function spendChallenge(wc: string, deps: PasskeyDeps): Promise<boolean> {
   const ours = Buffer.from(wc, "base64url").toString("utf8");
-  if (!checkChallenge(ours, purpose, account, deps.now())) return null;
-  if (!(await deps.store.useNonce(challengeNonce(ours), challengeExpiry(ours)))) return null;
-  return wc;
+  return deps.store.useNonce(challengeNonce(ours), challengeExpiry(ours));
+}
+
+/** Check the challenge a response carries, then spend it. */
+async function spend(r: WebAuthnResponse, purpose: ChallengePurpose, account: string, deps: PasskeyDeps): Promise<string | null> {
+  const wc = validChallenge(r, purpose, account, deps);
+  return wc && (await spendChallenge(wc, deps)) ? wc : null;
 }
 
 /** Prove the caller holds one of the account's passkeys. Returns that passkey's row. */
@@ -104,9 +113,12 @@ export function handleRegister(body: unknown, deps: PasskeyDeps): Promise<Result
     if (!validAccount(b.account) || !isResponse(b.attestation) || !validBlob(b.blob) || !b.proof || typeof b.proof.publicKey !== "string") return NOPE;
     const account = b.account;
     if (!(await deps.store.hitLimit(`ip:${deps.ip}`, 30, HOUR))) return SLOW;
-    const expected = await spend(b.attestation, "register", account, deps);
+    // The proof is checked before the challenge is spent: right after a claim the new key may not be
+    // final on NEAR for a few seconds, and the browser retries with the same passkey response.
+    const expected = validChallenge(b.attestation, "register", account, deps);
     if (!expected) return NOPE;
     if (!(await deps.verifyProof(b.proof, account))) return NOPE;
+    if (!(await spendChallenge(expected, deps))) return NOPE;
     if ((await deps.store.getPasskeys(account)).length >= MAX_PASSKEYS) return { status: 409, body: { error: "This account has too many passkeys. Remove one first." } };
     const cred = await deps.verifyRegistration(b.attestation, expected);
     if (!cred) return NOPE;

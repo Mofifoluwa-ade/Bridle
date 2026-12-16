@@ -158,13 +158,23 @@ export async function backUpWithPasskey(account: string, secretKey: string): Pro
   const { challenge, rpId } = await options("register", account);
   const { attestation, secret } = await create(account, challenge, rpId);
   const blob = await wrapKey(secret, secretKey, account);
-  const { credentialId } = await post<{ credentialId: string }>("register", { account, attestation: withoutPrf(attestation), blob, proof: signProof(account, secretKey) });
+  const body = { account, attestation: withoutPrf(attestation), blob, proof: signProof(account, secretKey) };
+  // A brand-new account's key can take a few seconds to be final on NEAR: try again before giving up.
+  let credentialId: string | undefined;
+  for (let i = 0; !credentialId; i++) {
+    try {
+      ({ credentialId } = await post<{ credentialId: string }>("register", body));
+    } catch (e) {
+      if (i >= 2 || !(e instanceof Error) || e.message !== "Could not verify") throw e;
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
   writeLocal(account, { blob, credentialId });
   return { credentialId };
 }
 
 /** Get the account key back with a passkey. One prompt. Uses the copy on this device when it matches, else the server's. */
-export async function restoreWithPasskey(account: string): Promise<{ key: string; keyPublic: string | null }> {
+export async function restoreWithPasskey(account: string): Promise<{ key: string; keyPublic: string | null; credentialId: string }> {
   const local = readLocal(account);
   let opts: { challenge: string; rpId: string } | null = null;
   try {
@@ -178,7 +188,7 @@ export async function restoreWithPasskey(account: string): Promise<{ key: string
   const secret = prfBytes(assertion.clientExtensionResults);
   if (local && local.credentialId === assertion.id) {
     try {
-      return { key: await unwrapKey(secret, local.blob, account), keyPublic: null };
+      return { key: await unwrapKey(secret, local.blob, account), keyPublic: null, credentialId: assertion.id };
     } catch {
       /* stale local copy: ask the server */
     }
@@ -187,7 +197,7 @@ export async function restoreWithPasskey(account: string): Promise<{ key: string
   const got = await post<{ blob: string; credentialId: string; keyPublic: string | null }>("fetch", { account, assertion: withoutPrf(assertion) });
   const key = await unwrapKey(secret, got.blob, account);
   writeLocal(account, { blob: got.blob, credentialId: got.credentialId });
-  return { key, keyPublic: got.keyPublic };
+  return { key, keyPublic: got.keyPublic, credentialId: got.credentialId };
 }
 
 /** Add another passkey (say, on a second device), approved by one the account already has. */
@@ -217,13 +227,22 @@ export async function listPasskeys(account: string): Promise<PasskeyInfo[] | nul
   return j.enabled ? j.passkeys : null;
 }
 
-/** Ask for the passkey again (Face ID, a fingerprint, the device PIN) before a sensitive action. Nothing is sent anywhere. */
-export async function requireUserPresence(): Promise<void> {
+/** The passkeys a step-up prompt may accept: only the signed-in account's own. */
+export function presenceAllow(credentialIds: string[]): { id: string; type: "public-key" }[] {
+  if (!credentialIds.length) throw new Error("Sign in with your passkey again to continue.");
+  return credentialIds.map((id) => ({ id, type: "public-key" as const }));
+}
+
+/** Ask for one of the account's passkeys again (Face ID, a fingerprint, the device PIN) before a sensitive action. Nothing is sent anywhere. */
+export async function requireUserPresence(credentialIds: string[]): Promise<void> {
   const rpId = process.env.NEXT_PUBLIC_PASSKEY_RP_ID ?? location.hostname;
+  const allowCredentials = presenceAllow(credentialIds);
+  let r: { id: string };
   try {
-    await startAuthentication({ optionsJSON: { challenge: randomChallenge(), rpId, userVerification: "required", timeout: 120_000, allowCredentials: [] } });
+    r = await startAuthentication({ optionsJSON: { challenge: randomChallenge(), rpId, userVerification: "required", timeout: 120_000, allowCredentials } });
   } catch (e) {
     if (cancelled(e)) throw new Error("Cancelled. Nothing was sent.");
     throw e;
   }
+  if (!credentialIds.includes(r.id)) throw new Error("Use a passkey of this account. Nothing was sent.");
 }

@@ -145,6 +145,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [signer, setSigner] = useState<Signer>("wallet");
   // The restored account key. A ref, never state or storage: it lives only as long as this page.
   const passkeyKey = useRef(createKeyHolder());
+  // The account's passkeys, so a step-up prompt only accepts one of them.
+  const passkeyIds = useRef<string[]>([]);
   const connectingRef = useRef(false);
   // EVM actions are signed with a sequential nonce, so they run one at a time.
   const evmQueue = useRef<Promise<unknown>>(Promise.resolve());
@@ -395,11 +397,18 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setConnectionError(null);
     try {
       const [{ restoreWithPasskey }, { keyStillWorks }] = await Promise.all([import("@/lib/passkey/client"), import("@/lib/passkey/signer")]);
-      const { key } = await restoreWithPasskey(name);
+      const { key, credentialId } = await restoreWithPasskey(name);
       if (!(await keyStillWorks(name, key))) {
         throw new Error("This passkey backup is out of date: its key is no longer on the account. Sign in with your wallet or recovery key, then back up with a passkey again.");
       }
       passkeyKey.current.set(name, key);
+      passkeyIds.current = [credentialId];
+      void import("@/lib/passkey/client")
+        .then(({ listPasskeys }) => listPasskeys(name))
+        .then((l) => {
+          if (l && passkeyKey.current.get()?.account === name) passkeyIds.current = [...new Set([credentialId, ...l.map((p) => p.credentialId)])];
+        })
+        .catch(() => {});
       setEvmAddress(null);
       activeEvmProvider.current = null;
       window.localStorage.removeItem(EVM_STORAGE_KEY);
@@ -421,7 +430,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     const held = passkeyKey.current.get();
     if (!held) throw new Error("Sign in with your passkey to add another.");
     const { addPasskey } = await import("@/lib/passkey/client");
-    await addPasskey(held.account, held.key);
+    const { credentialId } = await addPasskey(held.account, held.key);
+    passkeyIds.current = [...passkeyIds.current, credentialId];
   }, []);
 
   /** Sign locally with the restored key. Money and safety changes ask for the passkey again first. */
@@ -430,7 +440,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     if (!held) throw new Error("Sign in with your passkey again to continue.");
     if (stepUp) {
       const { requireUserPresence } = await import("@/lib/passkey/client");
-      await requireUserPresence();
+      await requireUserPresence(passkeyIds.current);
     }
     const { signAndSend } = await import("@/lib/passkey/signer");
     return signAndSend({ accountId: held.account, secretKey: held.key, receiverId, actions });
@@ -439,6 +449,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     if (passkeyKey.current.get() || signer === "passkey") {
       passkeyKey.current.clear();
+      passkeyIds.current = [];
       setSigner("wallet");
       setNearAccountId(null);
       return;
