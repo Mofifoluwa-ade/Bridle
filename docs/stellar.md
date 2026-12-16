@@ -29,6 +29,16 @@ id stays fixed. The app reads `is_paused` (`stellarPauseState()` in
 and the admin Stellar monitor shows the pause state. Against version 1 it
 reports "Not in this contract version".
 
+Version 2 also adds fees and watchers. `set_fee` (admin, at most 1%)
+applies to rules created afterwards; each rule stores its `fee_bps`. The
+fee is paid from escrow on top of the payment and is not counted toward the
+caps. Owners can `set_watchers` (up to 5, freeze length 1 minute to 7 days);
+a watcher can `freeze` the rule (status "Frozen", agent payments refused
+with `Frozen`), and the owner can `unfreeze`. The app reads `fee_bps`,
+`watchers`, `hold_secs` and `frozen_until` when present and defaults them
+for version 1 rules. Manage rule has watcher, lift-freeze and freeze
+controls; rule cards show watchers, a freeze end time and the fee rate.
+
 ## What is wired in this repo
 
 - `lib/stellar/config.ts` — flag, testnet RPC/Horizon, policy contract id.

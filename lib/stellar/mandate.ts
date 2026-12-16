@@ -32,6 +32,10 @@ export const StellarPolicyError = {
   InsufficientEscrow: 14,
   Paused: 15,
   NoPendingAdmin: 16,
+  Frozen: 17,
+  NotWatcher: 18,
+  InvalidFee: 19,
+  InvalidWatchers: 20,
 } as const;
 export type StellarPolicyErrorName = keyof typeof StellarPolicyError;
 
@@ -142,10 +146,13 @@ export interface StellarInvocation {
     | "withdraw_unspent"
     | "get_mandate"
     | "remaining"
-    | "escrow";
+    | "escrow"
+    | "set_watchers"
+    | "freeze"
+    | "unfreeze";
   args: Record<string, string | number | string[]>;
   /** Who must authorize (require_auth in the contract). */
-  signer: "owner" | "agent" | "none";
+  signer: "owner" | "agent" | "watcher" | "none";
 }
 
 export function createMandateInvocation(
@@ -235,3 +242,33 @@ export function withdrawUnspentInvocation(
     args: { mandate_id: mandateId, amount: amount.toString() },
   };
 }
+
+/** Owner names up to 5 watchers who can freeze agent payments for `holdSecs`. Empty list removes them. */
+export function setWatchersInvocation(
+  contractId: string,
+  mandateId: number,
+  watchers: string[],
+  holdSecs: number,
+): StellarInvocation {
+  return {
+    contractId,
+    method: "set_watchers",
+    signer: "owner",
+    args: { mandate_id: mandateId, watchers: [...watchers], hold_secs: holdSecs },
+  };
+}
+
+/** A watcher stops agent payments for one hold time. */
+export function freezeInvocation(contractId: string, mandateId: number, watcher: string): StellarInvocation {
+  return { contractId, method: "freeze", signer: "watcher", args: { mandate_id: mandateId, watcher } };
+}
+
+/** Owner lifts a freeze early. */
+export function unfreezeInvocation(contractId: string, mandateId: number): StellarInvocation {
+  return { contractId, method: "unfreeze", signer: "owner", args: { mandate_id: mandateId } };
+}
+
+/** Limits the contract enforces on watchers. */
+export const MAX_WATCHERS = 5;
+export const MIN_HOLD_SECS = 60;
+export const MAX_HOLD_SECS = 7 * 24 * 60 * 60;

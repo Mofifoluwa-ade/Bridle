@@ -12,6 +12,10 @@ import {
   evaluatePayment,
   proposePaymentInvocation,
   revokeInvocation,
+  setWatchersInvocation,
+  freezeInvocation,
+  unfreezeInvocation,
+  MAX_WATCHERS,
   validateMandate,
   withdrawUnspentInvocation,
   type StellarInvocation,
@@ -103,6 +107,8 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
   const [days, setDays] = useState("30");
   const [testAmount, setTestAmount] = useState("5");
   const [escrowAmount, setEscrowAmount] = useState("100");
+  const [watchersText, setWatchersText] = useState("");
+  const [holdHours, setHoldHours] = useState("24");
   const [mandateId, setMandateId] = useState(initialMandateId);
   const [step, setStep] = useState<Step>(0);
   const [touched, setTouched] = useState(false);
@@ -561,6 +567,49 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
                 Revoke rule
               </Btn>
             </div>
+            <div className="space-y-3 border-t border-line pt-4 dark:border-dark-border">
+              <Field
+                label="Watchers (optional)"
+                help={`Up to ${MAX_WATCHERS} Stellar accounts you trust, one per line. A watcher can freeze this rule if something looks wrong: the agent cannot pay until the freeze ends or you lift it. Watchers can never move money. Leave empty and save to remove them.`}
+              >
+                <textarea className={`${monoInputCls} min-h-[72px]`} value={watchersText} onChange={(e) => setWatchersText(e.target.value)} placeholder="G..." />
+              </Field>
+              <Field label="Freeze lasts (hours)" help="How long one freeze stops payments. Between 1 minute and 7 days.">
+                <input className={monoInputCls} inputMode="decimal" value={holdHours} onChange={(e) => setHoldHours(e.target.value)} />
+              </Field>
+              <div className="flex flex-wrap gap-3">
+                <Btn
+                  size="sm"
+                  variant="outline"
+                  disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId) || !watchersValid(watchersText, holdHours)}
+                  onClick={() =>
+                    void runInvocation(
+                      setWatchersInvocation(STELLAR.policyContract, Number(mandateId), parseWatchers(watchersText), holdSeconds(watchersText, holdHours)),
+                      owner,
+                      "owner",
+                    )
+                  }
+                >
+                  Save watchers
+                </Btn>
+                <Btn
+                  size="sm"
+                  variant="outline"
+                  disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId)}
+                  onClick={() => void runInvocation(unfreezeInvocation(STELLAR.policyContract, Number(mandateId)), owner, "owner")}
+                >
+                  Lift freeze
+                </Btn>
+                <Btn
+                  size="sm"
+                  variant="outline"
+                  disabled={!connectedAddress || busy || !/^\d+$/.test(mandateId)}
+                  onClick={() => void runInvocation(freezeInvocation(STELLAR.policyContract, Number(mandateId), connectedAddress ?? ""), connectedAddress ?? "", "watcher")}
+                >
+                  Freeze this rule (watcher)
+                </Btn>
+              </div>
+            </div>
             {tx.phase !== "idle" && tx.method !== "create_mandate" && <TxStatus tx={tx} />}
           </Card>
         ) : (
@@ -569,7 +618,7 @@ export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId
             onClick={() => setManageOpen(true)}
             className="text-xs font-medium text-mute underline underline-offset-4 hover:text-ink dark:text-dark-mute dark:hover:text-white"
           >
-            Already have a rule? Fund, approve or revoke it
+            Already have a rule? Fund, approve, add watchers or revoke it
           </button>
         )}
       </div>
@@ -661,4 +710,21 @@ function SummaryLine({ label, value }: { label: string; value: string }) {
 
 function ReviewRow({ label, value }: { label: string; value: string }) {
   return <div className="flex items-start justify-between gap-4 border-b border-line pb-2 last:border-0 dark:border-dark-border"><span className="flex-none text-mute dark:text-dark-mute">{label}</span><span className="min-w-0 text-right font-medium text-ink dark:text-white [overflow-wrap:anywhere]">{value}</span></div>;
+}
+
+function parseWatchers(text: string): string[] {
+  return [...new Set(text.split(/[\s,]+/).map((v) => v.trim()).filter(Boolean))];
+}
+
+function holdSeconds(text: string, hours: string): number {
+  if (parseWatchers(text).length === 0) return 0;
+  return Math.round(Number(hours) * 3600);
+}
+
+function watchersValid(text: string, hours: string): boolean {
+  const list = parseWatchers(text);
+  if (list.length > MAX_WATCHERS || !list.every(isStellarAccount)) return false;
+  if (list.length === 0) return true;
+  const secs = holdSeconds(text, hours);
+  return Number.isFinite(secs) && secs >= 60 && secs <= 7 * 24 * 3600;
 }

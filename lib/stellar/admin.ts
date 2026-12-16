@@ -140,7 +140,7 @@ export interface StellarStats {
 const SOON_S = 3 * 86_400;
 
 export function stellarStats(o: StellarOverview, nowSeconds = Math.floor(o.readAt / 1000)): StellarStats {
-  const byStatus: Record<MandateStatus, number> = { Active: 0, Unfunded: 0, Revoked: 0, Expired: 0, Spent: 0 };
+  const byStatus: Record<MandateStatus, number> = { Active: 0, Unfunded: 0, Frozen: 0, Revoked: 0, Expired: 0, Spent: 0 };
   const owners = new Set<string>();
   const agents = new Set<string>();
   let escrow = 0n;

@@ -18,6 +18,10 @@ const rule = (id: number, over: Partial<StellarMandateView> = {}): StellarMandat
   spent: 0n,
   revoked: false,
   escrow: 50_0000000n,
+  feeBps: 0,
+  watchers: [],
+  holdSecs: 0,
+  frozenUntil: 0,
   ...over,
 });
 
@@ -106,7 +110,7 @@ assert.equal(ledgerTime(90, 100, 1_000_000), 1_000_000 - 10 * LEDGER_MS);
     truncated: false,
   });
   assert.equal(s.rules, 5);
-  assert.deepEqual(s.byStatus, { Active: 3, Unfunded: 1, Revoked: 1, Expired: 0, Spent: 0 });
+  assert.deepEqual(s.byStatus, { Active: 3, Unfunded: 1, Frozen: 0, Revoked: 1, Expired: 0, Spent: 0 });
   assert.equal(s.owners, 2);
   assert.equal(s.agents, 1);
   assert.equal(s.spent, 20_0000000n);

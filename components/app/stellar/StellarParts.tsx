@@ -13,6 +13,7 @@ import { useXlmBalance } from "@/hooks/useXlmBalance";
 export const STATUS_TONE: Record<MandateStatus, "ok" | "warn" | "bad" | "neutral"> = {
   Active: "ok",
   Unfunded: "warn",
+  Frozen: "warn",
   Spent: "neutral",
   Expired: "neutral",
   Revoked: "bad",
@@ -81,7 +82,7 @@ export function StellarMandateCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="font-mono text-[15px] font-semibold text-ink dark:text-white">Rule #{m.id}</span>
-          {role && <Pill>{role === "owner" ? "You own it" : "You are the agent"}</Pill>}
+          {role && <Pill>{role === "owner" ? "You own it" : role === "agent" ? "You are the agent" : "You are a watcher"}</Pill>}
         </div>
         <Pill tone={STATUS_TONE[status]}>{status}</Pill>
       </div>
@@ -103,6 +104,11 @@ export function StellarMandateCard({
         <Row k="Expires" v={status === "Expired" ? "expired" : `in ${daysLeft} day${daysLeft === 1 ? "" : "s"}`} />
         <Row k="Agent" v={shortAddr(m.agent, 6, 4)} title={m.agent} />
         <Row k="Payees" v={m.payees.length === 1 ? shortAddr(m.payees[0], 6, 4) : `${m.payees.length} accounts`} title={m.payees.join("\n")} />
+        {m.watchers.length > 0 && (
+          <Row k="Watchers" v={m.watchers.length === 1 ? shortAddr(m.watchers[0], 6, 4) : `${m.watchers.length} accounts`} title={m.watchers.join("\n")} />
+        )}
+        {status === "Frozen" && <Row k="Frozen until" v={new Date(m.frozenUntil * 1000).toLocaleString()} />}
+        {m.feeBps > 0 && <Row k="Fee" v={`${(m.feeBps / 100).toFixed(2)}% per payment`} />}
       </dl>
       <div className="flex flex-wrap gap-2">
         <LinkBtn size="sm" href={`/app/mandates/new?mandate=${m.id}#manage`}>

@@ -520,3 +520,26 @@ assert.equal(
 }
 
 console.log("stellar transport tests passed");
+
+// ---- contract v2: watchers / freeze ----
+{
+  const { setWatchersInvocation, freezeInvocation, unfreezeInvocation } = await import("../lib/stellar/mandate.ts");
+  const { mandateFromNative, mandateStatus, roleOf } = await import("../lib/stellar/read.ts");
+  const W = "GA2POIXAR2WZKJDLYFHXCVAKUTIQNQKTF2XZIILVSLX6NWZPESA5NYFF";
+  const enc = encodeInvocationArgs(setWatchersInvocation("C", 3, [W], 600));
+  assert.deepEqual(enc.map((a) => a.type), ["u64", "vec-address", "u64"]);
+  assert.deepEqual(encodeInvocationArgs(freezeInvocation("C", 3, W)).map((a) => a.type), ["u64", "address"]);
+  assert.deepEqual(encodeInvocationArgs(unfreezeInvocation("C", 3)).map((a) => a.type), ["u64"]);
+  const base = { owner: "GO", agent: "GA", asset: "C", per_tx_cap: 10n, total_cap: 100n, payees: ["GP"], expiry: 2_000n, review_threshold: 0n, spent: 0n, revoked: false, escrow: 50n };
+  // v1 struct: no new fields.
+  const v1 = mandateFromNative(0, base);
+  assert.equal(v1.feeBps, 0);
+  assert.deepEqual(v1.watchers, []);
+  assert.equal(v1.frozenUntil, 0);
+  const v2 = mandateFromNative(1, { ...base, fee_bps: 50, watchers: [W], hold_secs: 600n, frozen_until: 1_500n });
+  assert.equal(mandateStatus(v2, 1_000), "Frozen");
+  assert.equal(mandateStatus(v2, 1_500), "Active");
+  assert.equal(roleOf(v2, W), "watcher");
+  assert.equal(contractErrorName("Error(Contract, #17)"), "Frozen");
+  console.log("stellar v2 watcher tests passed");
+}

@@ -1127,6 +1127,9 @@ const STELLAR_METHODS: { name: string; who: string; what: string }[] = [
   { name: "revoke", who: "Owner", what: "Stops the rule at once. No more payments, deposits or approvals." },
   { name: "withdraw_unspent", who: "Owner", what: "Takes back what is left in this rule's escrow, also after revoke or expiry." },
   { name: "get_mandate / escrow", who: "Anyone", what: "Read-only views of a rule and its escrow balance." },
+  { name: "set_watchers", who: "Owner", what: "Names up to 5 trusted accounts who can freeze the rule, and how long a freeze lasts (1 minute to 7 days). From contract version 2." },
+  { name: "freeze", who: "Watcher", what: "Stops agent payments on the rule for one freeze period. Never moves money. From contract version 2." },
+  { name: "unfreeze", who: "Owner", what: "Lifts a freeze early. From contract version 2." },
   { name: "pause / unpause", who: "Bridle", what: "Emergency stop for new rules, deposits, approvals and payments. Revoke and withdraw keep working. From contract version 2." },
   { name: "upgrade", who: "Bridle", what: "Replaces the contract code in place. The contract id, rules and escrow stay the same. From contract version 2." },
   { name: "is_paused / version", who: "Anyone", what: "Whether the emergency stop is on, and the contract version. From contract version 2." },
@@ -1149,6 +1152,10 @@ const STELLAR_ERRORS: [number, string, string][] = [
   [14, "InsufficientEscrow", "This rule's escrow does not cover the amount. Deposit more."],
   [15, "Paused", "Bridle paused the contract. Revoke and withdraw still work."],
   [16, "NoPendingAdmin", "No admin hand-over is waiting to be accepted."],
+  [17, "Frozen", "A watcher froze the rule. Payments wait until the freeze ends or the owner lifts it."],
+  [18, "NotWatcher", "Only a watcher named on the rule can freeze it."],
+  [19, "InvalidFee", "A fee above 1%."],
+  [20, "InvalidWatchers", "More than 5 watchers, or a freeze length outside 1 minute to 7 days."],
 ];
 
 function StellarPage() {

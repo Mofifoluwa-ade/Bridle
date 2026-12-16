@@ -74,6 +74,14 @@ export function encodeInvocationArgs(inv: StellarInvocation): StellarArg[] {
         addr("payee", need("payee")),
         i128("amount", need("amount")),
       ];
+    case "set_watchers": {
+      const w = need("watchers");
+      if (!Array.isArray(w)) throw new Error("watchers must be an array");
+      return [u64("mandate_id", need("mandate_id")), { name: "watchers", type: "vec-address", value: [...w] }, u64("hold_secs", need("hold_secs"))];
+    }
+    case "freeze":
+      return [u64("mandate_id", need("mandate_id")), addr("watcher", need("watcher"))];
+    case "unfreeze":
     case "revoke":
     case "get_mandate":
     case "remaining":

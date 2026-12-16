@@ -18,6 +18,14 @@ export interface StellarMandateView extends Omit<StellarMandate, "escrow"> {
   id: number;
   /** Null when the deployed contract predates per-mandate escrow. */
   escrow: bigint | null;
+  /** Fee rate fixed at creation, in basis points (0 on contracts without fees). */
+  feeBps: number;
+  /** Accounts that can freeze agent payments (empty before contract v2). */
+  watchers: string[];
+  /** How long one freeze lasts, in seconds. */
+  holdSecs: number;
+  /** Unix seconds; agent payments refused until then. 0 = not frozen. */
+  frozenUntil: number;
 }
 
 const big = (v: unknown): bigint => {
@@ -43,24 +51,30 @@ export function mandateFromNative(id: number, v: unknown): StellarMandateView {
     spent: big(m.spent),
     revoked: Boolean(m.revoked),
     escrow: m.escrow === undefined ? null : big(m.escrow),
+    feeBps: m.fee_bps === undefined ? 0 : Number(m.fee_bps),
+    watchers: Array.isArray(m.watchers) ? m.watchers.map(String) : [],
+    holdSecs: m.hold_secs === undefined ? 0 : Number(big(m.hold_secs)),
+    frozenUntil: m.frozen_until === undefined ? 0 : Number(big(m.frozen_until)),
   };
 }
 
-export type MandateStatus = "Active" | "Revoked" | "Expired" | "Spent" | "Unfunded";
+export type MandateStatus = "Active" | "Revoked" | "Expired" | "Frozen" | "Spent" | "Unfunded";
 
 export function mandateStatus(m: StellarMandateView, nowSeconds: number): MandateStatus {
   if (m.revoked) return "Revoked";
   if (nowSeconds >= m.expiry) return "Expired";
+  if (nowSeconds < m.frozenUntil) return "Frozen";
   if (m.spent >= m.totalCap) return "Spent";
   if (m.escrow !== null && m.escrow <= 0n) return "Unfunded";
   return "Active";
 }
 
 /** Role of `address` on a mandate, for "yours" labels and filters. */
-export function roleOf(m: StellarMandateView, address: string | null): "owner" | "agent" | null {
+export function roleOf(m: StellarMandateView, address: string | null): "owner" | "agent" | "watcher" | null {
   if (!address) return null;
   if (m.owner === address) return "owner";
   if (m.agent === address) return "agent";
+  if (m.watchers.includes(address)) return "watcher";
   return null;
 }
 

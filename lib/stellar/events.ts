@@ -21,6 +21,9 @@ export type StellarEventKind =
   | "mandate_revoked"
   | "deposited"
   | "withdrawn"
+  | "rule_frozen"
+  | "rule_unfrozen"
+  | "watchers_set"
   | "unknown";
 
 export interface StellarPolicyEvent {
@@ -68,6 +71,12 @@ const KINDS: Record<string, StellarEventKind> = {
   Deposited: "deposited",
   withdrawn: "withdrawn",
   Withdrawn: "withdrawn",
+  rule_frozen: "rule_frozen",
+  RuleFrozen: "rule_frozen",
+  rule_unfrozen: "rule_unfrozen",
+  RuleUnfrozen: "rule_unfrozen",
+  watchers_set: "watchers_set",
+  WatchersSet: "watchers_set",
 };
 
 function toDataRecord(v: unknown): Record<string, string> {
@@ -172,7 +181,13 @@ export function stellarEventAlert(
         ...base,
         title: `Stellar payment sent (rule #${ev.mandateId})`,
         summary: `The agent paid ${formatStroops(ev.data.amount)} XLM to ${ev.data.payee ?? "an approved payee"} inside rule #${ev.mandateId}.`,
-        details: { Amount: `${formatStroops(ev.data.amount)} XLM`, Payee: ev.data.payee ?? "unknown", Ledger: ev.ledger, Tx: ev.txHash },
+        details: {
+          Amount: `${formatStroops(ev.data.amount)} XLM`,
+          ...(ev.data.fee && ev.data.fee !== "0" ? { Fee: `${formatStroops(ev.data.fee)} XLM` } : {}),
+          Payee: ev.data.payee ?? "unknown",
+          Ledger: ev.ledger,
+          Tx: ev.txHash,
+        },
         actions: [{ label: "View transaction", url: opts.explorerTx(ev.txHash) }],
       };
     case "payment_approved":
@@ -197,6 +212,30 @@ export function stellarEventAlert(
         title: `Stellar escrow withdrawn (rule #${ev.mandateId})`,
         summary: `The owner withdrew ${formatStroops(ev.data.amount)} XLM from rule #${ev.mandateId}'s escrow (${formatStroops(ev.data.escrow)} XLM left).`,
         details: { Amount: `${formatStroops(ev.data.amount)} XLM`, Escrow: `${formatStroops(ev.data.escrow)} XLM`, Ledger: ev.ledger, Tx: ev.txHash },
+        actions: [{ label: "View transaction", url: opts.explorerTx(ev.txHash) }],
+      };
+    case "rule_frozen":
+      return {
+        ...base,
+        title: `Stellar rule #${ev.mandateId} frozen by a watcher`,
+        summary: `A watcher froze agent payments on rule #${ev.mandateId} until ${new Date(Number(ev.data.until ?? 0) * 1000).toUTCString()}. You can lift the freeze or revoke the rule.`,
+        details: { Watcher: ev.data.watcher ?? "unknown", Ledger: ev.ledger, Tx: ev.txHash },
+        actions: [{ label: "View transaction", url: opts.explorerTx(ev.txHash) }],
+      };
+    case "rule_unfrozen":
+      return {
+        ...base,
+        title: `Stellar rule #${ev.mandateId} freeze lifted`,
+        summary: `The owner lifted the freeze on rule #${ev.mandateId}. The agent can pay again.`,
+        details: { Ledger: ev.ledger, Tx: ev.txHash },
+        actions: [{ label: "View transaction", url: opts.explorerTx(ev.txHash) }],
+      };
+    case "watchers_set":
+      return {
+        ...base,
+        title: `Stellar rule #${ev.mandateId} watchers updated`,
+        summary: `The owner changed who can freeze rule #${ev.mandateId}.`,
+        details: { Ledger: ev.ledger, Tx: ev.txHash },
         actions: [{ label: "View transaction", url: opts.explorerTx(ev.txHash) }],
       };
     case "mandate_revoked":

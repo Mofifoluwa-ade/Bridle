@@ -18,7 +18,7 @@ import type { MandateStatus, StellarMandateView } from "@/lib/stellar/read";
 
 const DAYS = 7;
 const TONE_BAR = { ok: "bg-accent dark:bg-accent-dark", warn: "bg-warn", bad: "bg-bad", neutral: "bg-dim dark:bg-dark-dim" } as const;
-const STATUS_ORDER: MandateStatus[] = ["Active", "Unfunded", "Spent", "Expired", "Revoked"];
+const STATUS_ORDER: MandateStatus[] = ["Active", "Unfunded", "Frozen", "Spent", "Expired", "Revoked"];
 
 export const xlmText = (v: bigint) => `${formatStroops(v.toString())} XLM`;
 export function usdOf(xlm: number, price: number | null): string | null {

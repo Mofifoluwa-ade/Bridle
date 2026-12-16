@@ -18,6 +18,10 @@ const TEXT: Record<StellarPolicyErrorName, string> = {
   InsufficientEscrow: "this rule's escrow does not cover it. Deposit more first.",
   Paused: "Bridle has paused Stellar payments for now. You can still revoke a rule or withdraw its escrow.",
   NoPendingAdmin: "there is no admin hand-over waiting to be accepted.",
+  Frozen: "a watcher froze payments on this rule for now. The owner can lift the freeze or revoke the rule.",
+  NotWatcher: "only a watcher named on this rule can freeze it.",
+  InvalidFee: "the fee must be 1% or less.",
+  InvalidWatchers: "a rule can have at most 5 watchers, and a freeze must last between 1 minute and 7 days.",
 };
 
 export function stellarErrorText(name: StellarPolicyErrorName): string {
