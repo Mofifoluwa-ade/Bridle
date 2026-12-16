@@ -390,3 +390,23 @@ fn only_the_contract_account_pauses() {
     ctx("eve.testnet", 0, T0);
     c.pause();
 }
+
+/// The real batch built from bridle.testnet's history imports as written, and lists by sender.
+#[test]
+fn the_bridle_testnet_batch_imports() {
+    #[derive(near_sdk::serde::Deserialize)]
+    #[serde(crate = "near_sdk::serde")]
+    struct Batch {
+        links: Vec<ImportedLink>,
+    }
+    let batch: Batch = near_sdk::serde_json::from_str(include_str!("../history/bridle-testnet-batch-01.json")).unwrap();
+    let mut c = fresh();
+    assert_eq!(c.import_links(batch.links), 6);
+    let mine = c.list_links_by(acct("bridle.testnet"), None, None);
+    assert_eq!(mine.len(), 6);
+    assert!(mine.iter().all(|l| l.link.source == Some(acct("bridle.testnet"))));
+    assert_eq!(mine.iter().filter(|l| l.link.state == LinkState::Claimed).count(), 3);
+    assert_eq!(c.stats().imported, 6);
+    c.close_import();
+    assert!(!c.import_open());
+}

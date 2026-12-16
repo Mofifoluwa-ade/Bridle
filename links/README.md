@@ -24,11 +24,14 @@ UPGRADE=1 ./scripts/deploy-testnet.sh            # new code, no init call
 
 Links made before this contract live on the rules contract (`bridle.testnet`). They stay claimable there until they are claimed, cancelled or expire. Their history is copied here as read-only records (`source: "bridle.testnet"`); they cannot be claimed or cancelled through this contract.
 
+`links/history/` holds the result for `bridle.testnet`: all 6 links ever made there (3 claimed, 1 cancelled, 2 failed and refunded, none open), built on 16 Dec 2026. Every one is closed, so the import is final. From `links/`, as the contract account:
+
 ```bash
-node --experimental-strip-types links/scripts/import-history.mts   # writes batches, prints the commands
+near contract call-function as-transaction links.bridle.testnet import_links file-args history/bridle-testnet-batch-01.json prepaid-gas '300 Tgas' attached-deposit '0 NEAR' sign-as links.bridle.testnet network-config testnet sign-with-keychain send
+near contract call-function as-transaction links.bridle.testnet close_import json-args '{}' prepaid-gas '30 Tgas' attached-deposit '0 NEAR' sign-as links.bridle.testnet network-config testnet sign-with-keychain send
 ```
 
-Run the printed `import_links` commands as the contract account. Re-run the script once the old open links have closed and import again; an imported record is updated in place and a link made here is never overwritten. Then lock it with `close_import`.
+To rebuild the files (read-only, signs nothing): `node --experimental-strip-types links/scripts/import-history.mts`. An imported record is updated in place if imported again, and a link made on this contract is never overwritten.
 
 ## Operator methods (contract account only)
 

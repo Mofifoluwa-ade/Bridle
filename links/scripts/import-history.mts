@@ -3,20 +3,21 @@
 //
 //   node --experimental-strip-types links/scripts/import-history.mts [old-contract] [out-dir]
 //
-// Defaults: bridle.testnet, links/scripts/import-out. Then run the printed `near` commands (signed
+// Defaults: bridle.testnet, links/history. Then run the printed `near` commands (signed
 // by the links contract account). Re-running later is safe: an imported record is updated in
 // place, so links still open now can be imported again once they close. Finish with close_import.
 //
-// Where the facts come from: nearblocks lists the old contract's transactions; the NEAR RPC gives
-// each one's signing key, arguments and logs. Claims are signed by the link's own key, which is how
+// Where the facts come from: nearblocks lists the old contract's link transactions and gives each
+// one's signing key, arguments and logs; the NEAR RPC gives what the old contract still holds. Claims are signed by the link's own key, which is how
 // a claim is matched to its link. The old contract's events give fees and amounts.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 
 const OLD = process.argv[2] ?? "bridle.testnet";
-const OUT = process.argv[3] ?? new URL("./import-out/", import.meta.url).pathname;
+const OUT = process.argv[3] ?? new URL("../history/", import.meta.url).pathname;
 const LINKS = "links.bridle.testnet";
 const NEARBLOCKS = "https://api-testnet.nearblocks.io/v3";
+const NEARBLOCKS_V1 = "https://api-testnet.nearblocks.io/v1";
 const RPC = process.env.NEAR_RPC ?? "https://rpc.testnet.near.org";
 const TTL_NS = 2n * 24n * 3600n * 1_000_000_000n;
 const OVERHEAD = 10_000_000_000_000_000_000_000n; // 0.01 NEAR, the old contract's CLAIM_OVERHEAD
@@ -58,33 +59,62 @@ async function rpc(method: string, params: unknown): Promise<any> {
   return body.result;
 }
 
-async function listTxns(): Promise<any[]> {
-  const out: any[] = [];
-  let cursor: string | undefined;
-  for (;;) {
-    const page = await getJson(`${NEARBLOCKS}/accounts/${OLD}/txns?per_page=25${cursor ? `&cursor=${cursor}` : ""}`);
-    out.push(...page.data);
-    cursor = page.meta?.next_page;
-    process.stderr.write(`\rlisted ${out.length} transactions`);
-    if (!cursor || page.data.length === 0) break;
-    await sleep(1500);
+// One list per link method (the v1 list endpoint filters by method; the account's other
+// transactions are rules activity and would take thousands of pages). The signer comes from
+// the v3 transaction endpoint, which the RPC needs to look a transaction up.
+async function listTxns(): Promise<{ transaction_hash: string; block_timestamp: string }[]> {
+  const out: { transaction_hash: string; block_timestamp: string }[] = [];
+  for (const method of METHODS) {
+    let cursor: string | undefined;
+    for (;;) {
+      const page = await getJson(`${NEARBLOCKS_V1}/account/${OLD}/txns?method=${method}&per_page=100${cursor ? `&cursor=${cursor}` : ""}`);
+      for (const t of page.txns ?? []) {
+        if (t.receiver_account_id !== OLD || t.receipt_outcome?.status === false) continue;
+        out.push({ transaction_hash: t.transaction_hash, block_timestamp: String(t.block_timestamp) });
+      }
+      cursor = page.cursor;
+      if (!cursor || !(page.txns ?? []).length) break;
+      await sleep(1500);
+    }
+    process.stderr.write(`listed ${method}: ${out.length} so far\n`);
   }
-  process.stderr.write("\n");
-  return out.filter((t) => t.receiver_account_id === OLD && t.actions.some((a: any) => METHODS.has(a.method)));
+  return out;
 }
 
-// Every `EVENT_JSON:` log of the transaction's receipts, with the receipt's block hash.
-function events(status: any): { event: string; data: any }[] {
+type Tx = { method: string; args: any; deposit: bigint; signer: string; publicKey: string; logs: string[] };
+
+// The whole receipt tree of a transaction from nearblocks: arguments, the key that signed it and
+// every log. (The public RPC drops transactions after a few days; nearblocks keeps them.)
+async function txDetail(hash: string): Promise<Tx | null> {
+  const body = await getJson(`${NEARBLOCKS}/txns/${hash}/receipts`);
+  const root = body.data;
+  const call = root?.actions?.find((a: any) => METHODS.has(a.method));
+  if (!call) return null;
+  const logs: string[] = [];
+  const walk = (r: any) => {
+    logs.push(...(r.outcome?.logs ?? []));
+    for (const c of r.receipts ?? []) walk(c);
+  };
+  walk(root);
+  return {
+    method: call.method,
+    args: call.args?.args_json ?? (call.args?.args_base64 ? JSON.parse(Buffer.from(call.args.args_base64, "base64").toString("utf8")) : {}),
+    deposit: BigInt(call.args?.deposit ?? "0"),
+    signer: root.predecessor_account_id,
+    publicKey: root.public_key,
+    logs,
+  };
+}
+
+function events(logs: string[]): { event: string; data: any }[] {
   const out: { event: string; data: any }[] = [];
-  for (const r of status.receipts_outcome ?? []) {
-    for (const line of r.outcome.logs ?? []) {
-      if (!line.startsWith("EVENT_JSON:")) continue;
-      try {
-        const e = JSON.parse(line.slice("EVENT_JSON:".length));
-        out.push({ event: e.event, data: Array.isArray(e.data) ? e.data[0] : e.data });
-      } catch {
-        // not one of ours
-      }
+  for (const line of logs) {
+    if (!line.startsWith("EVENT_JSON:")) continue;
+    try {
+      const e = JSON.parse(line.slice("EVENT_JSON:".length));
+      out.push({ event: e.event, data: Array.isArray(e.data) ? e.data[0] : e.data });
+    } catch {
+      // not one of ours
     }
   }
   return out;
@@ -102,11 +132,12 @@ async function main() {
 
   for (const t of txns) {
     const ts = BigInt(t.block_timestamp);
-    const st = await rpc("EXPERIMENTAL_tx_status", { tx_hash: t.transaction_hash, sender_account_id: t.signer_account_id, wait_until: "NONE" });
-    const call = st.transaction.actions.find((a: any) => a.FunctionCall && METHODS.has(a.FunctionCall.method_name))?.FunctionCall;
-    if (!call) continue;
-    const args = call.args ? decode(call.args) : {};
-    const evs = events(st);
+    const tx = await txDetail(t.transaction_hash);
+    await sleep(11_000); // nearblocks' free tier allows about 6 calls a minute
+    if (!tx) continue;
+    const call = { method_name: tx.method, deposit: tx.deposit.toString() };
+    const args = tx.args;
+    const evs = events(tx.logs);
     const has = (name: string) => evs.find((e) => e.event === name);
 
     switch (call.method_name) {
@@ -122,7 +153,7 @@ async function main() {
         const fee = created ? BigInt(created.data.fee ?? "0") : 0n;
         links.set(key, {
           key,
-          sender: st.transaction.signer_id,
+          sender: tx.signer,
           amount: (deposit - fee - OVERHEAD).toString(),
           fee: fee.toString(),
           state: failed ? "Failed" : "Open",
@@ -136,7 +167,7 @@ async function main() {
       }
       case "claim":
       case "create_account_and_claim": {
-        const key = String(st.transaction.public_key);
+        const key = String(tx.publicKey);
         const to = String(args.account_id ?? args.new_account_id);
         lastTarget.set(key, to);
         const rec = links.get(key);
@@ -164,7 +195,6 @@ async function main() {
         break;
       }
     }
-    await sleep(150);
   }
 
   // What the old contract still holds wins over what the logs suggest (a payout or refund that
@@ -190,10 +220,10 @@ async function main() {
 
   const all = [...links.values()].sort((a, b) => (BigInt(a.created_at) < BigInt(b.created_at) ? -1 : 1));
   mkdirSync(OUT, { recursive: true });
-  writeFileSync(`${OUT}/history.json`, JSON.stringify(all, null, 2));
+  writeFileSync(`${OUT}/${OLD.replace(/\./g, "-")}.json`, JSON.stringify(all, null, 2));
   const files: string[] = [];
   for (let i = 0; i < all.length; i += BATCH) {
-    const file = `${OUT}/batch-${String(i / BATCH + 1).padStart(2, "0")}.json`;
+    const file = `${OUT}/${OLD.replace(/\./g, "-")}-batch-${String(i / BATCH + 1).padStart(2, "0")}.json`;
     writeFileSync(file, JSON.stringify({ links: all.slice(i, i + BATCH) }));
     files.push(file);
   }
