@@ -7,7 +7,7 @@ import { formatNear, validNearAccount } from "@/lib/format";
 import { claimToAccount, claimToNewAccount, keyBalance, publicKeyOf, validNewName } from "@/lib/linkdrop";
 import { accountExists } from "@/lib/near";
 
-type Done = { hash: string; account: string; recoveryKey?: string };
+type Done = { hash: string; account: string; recoveryKey?: string; wanted?: string };
 
 const field =
   "w-full min-w-0 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-3 font-mono text-[15px] text-white placeholder:text-white/30 focus:border-accent-dark focus:outline-none";
@@ -121,7 +121,7 @@ export default function ClaimClient() {
     try {
       if (mode === "new") {
         const r = await claimToNewAccount(secret, full);
-        setDone({ hash: r.hash, account: full, recoveryKey: r.recoveryKey });
+        setDone({ hash: r.hash, account: r.account, recoveryKey: r.recoveryKey, wanted: r.nameFailed ? full : undefined });
       } else {
         const hash = await claimToAccount(secret, existing);
         setDone({ hash, account: existing });
@@ -143,7 +143,19 @@ export default function ClaimClient() {
         memo={memo}
         hash={done.hash}
         oneOff={false}
-        extra={done.recoveryKey ? <RecoveryKey value={done.recoveryKey} saved={saved} onSaved={setSaved} /> : undefined}
+        extra={
+          done.recoveryKey ? (
+            <div className="space-y-4">
+              {done.wanted && (
+                <Notice tone="warn" title={`${done.wanted} could not be registered`}>
+                  Your money is safe. It is in an account named after your recovery key instead. Save the key below and
+                  import it into any NEAR wallet to use the money; you can register a name from there later.
+                </Notice>
+              )}
+              <RecoveryKey value={done.recoveryKey} saved={saved} onSaved={setSaved} />
+            </div>
+          ) : undefined
+        }
         actions={
           done.recoveryKey && !saved ? (
             <p className="text-[13.5px] text-mute dark:text-dark-mute">Save your recovery key to continue.</p>
@@ -260,7 +272,7 @@ export default function ClaimClient() {
             {mode === "new" ? "Create account and claim" : "Claim"}
           </Btn>
           <p className="mt-4 text-center text-[12.5px] leading-relaxed text-white/50">
-            Free to claim. No wallet, no gas, nothing to buy first.{mode === "new" ? " You will get a recovery key to save." : ""}
+            {mode === "new" ? "No wallet needed. A tiny network fee comes out of the payout to register your name, and you get a recovery key to save." : "Free to claim. No wallet, no gas, nothing to buy first."}
           </p>
         </div>
       </section>
