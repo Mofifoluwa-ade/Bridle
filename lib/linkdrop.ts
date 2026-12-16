@@ -248,7 +248,16 @@ export function validNewName(name: string): boolean {
 
 // Links the sender has made, kept in this browser so a lost tab does not mean lost money.
 const STORE = "bridle.drops";
-export type SavedDrop = { secret: string; publicKey: string; amount: string; memo: string; createdAt: number; from: string };
+export type SavedDrop = {
+  secret: string;
+  publicKey: string;
+  amount: string;
+  memo: string;
+  createdAt: number;
+  from: string;
+  /** Set when the sender asked to take the link back, so a closed link reads "Taken back", not "Claimed". */
+  cancelled?: boolean;
+};
 
 export function loadDrops(): SavedDrop[] {
   try {
@@ -260,6 +269,13 @@ export function loadDrops(): SavedDrop[] {
 export function saveDrop(d: SavedDrop) {
   try {
     localStorage.setItem(STORE, JSON.stringify([d, ...loadDrops().filter((x) => x.publicKey !== d.publicKey)].slice(0, 50)));
+  } catch {}
+}
+
+/** Remember that the sender took this link back. Set before the cancel is sent: while the link is still open on chain it shows as waiting regardless. */
+export function markCancelled(publicKey: string) {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(loadDrops().map((x) => (x.publicKey === publicKey ? { ...x, cancelled: true } : x))));
   } catch {}
 }
 

@@ -5,7 +5,7 @@ import { formatNear } from "@/lib/format";
 import { CONFIG } from "@/lib/config";
 import { api } from "@/lib/near";
 import { useWallet } from "./WalletProvider";
-import { claimLink, claimToAccount, keyBalance, loadDrops, removeDrop, type SavedDrop } from "@/lib/linkdrop";
+import { claimLink, claimToAccount, keyBalance, loadDrops, markCancelled, removeDrop } from "@/lib/linkdrop";
 import { Btn, Label } from "./ui";
 
 type Row = {
@@ -17,7 +17,19 @@ type Row = {
   /** When the contract stops letting the link be claimed (ms), if it holds the link. */
   expiresAt: number | null;
   waiting: boolean | null;
+  /** The sender took it back from this browser. */
+  cancelled?: boolean;
 };
+
+const LINK_TTL_MS = 2 * 24 * 3_600_000;
+
+/** What a link that is no longer waiting turned into, as far as this browser can tell. */
+function closedLabel(d: Row, now: number): string {
+  if (d.cancelled) return "Taken back";
+  // After the 2 days anyone can trigger the refund, so an old closed link may have gone back to you.
+  if (d.createdAt && now - d.createdAt > LINK_TTL_MS) return "Claimed or refunded";
+  return "Claimed";
+}
 
 function leftLabel(ms: number, now: number): string {
   const left = ms - now;
@@ -68,7 +80,7 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
     // A failed check must not read as "Claimed": keep the last known answer, or show "Checking".
     const checked = await Promise.all(
       rest.map(async (d) => {
-        const base = { publicKey: d.publicKey, amount: d.amount, memo: d.memo, createdAt: d.createdAt, secret: d.secret, expiresAt: null };
+        const base = { publicKey: d.publicKey, amount: d.amount, memo: d.memo, createdAt: d.createdAt, secret: d.secret, expiresAt: null, cancelled: d.cancelled };
         try {
           return { ...base, waiting: (await keyBalance(d.publicKey)) !== null } as Row;
         } catch {
@@ -100,6 +112,7 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
     if (!accountId) return;
     setBusy(d.publicKey);
     setNote(null);
+    markCancelled(d.publicKey);
     try {
       if (d.expiresAt !== null) {
         // The contract holds this link: the sender cancels it with the wallet, no secret needed.
@@ -133,8 +146,8 @@ export function ClaimLinks({ accountId, refreshKey }: { accountId: string | null
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`rounded-full px-2.5 py-1 text-[12px] font-medium ${d.waiting ? "bg-warn/15 text-warn" : "bg-accent-tint text-accent"}`}>
-                {d.waiting === null ? "Checking" : d.waiting ? "Waiting to be claimed" : "Claimed"}
+              <span className={`rounded-full px-2.5 py-1 text-[12px] font-medium ${d.waiting ? "bg-warn/15 text-warn" : d.waiting === false && d.cancelled ? "bg-black/[0.06] text-mute dark:bg-white/10 dark:text-dark-mute" : "bg-accent-tint text-accent"}`}>
+                {d.waiting === null ? "Checking" : d.waiting ? "Waiting to be claimed" : closedLabel(d, Date.now())}
               </span>
               {d.waiting === false && (
                 <Btn size="sm" variant="outline" onClick={() => { removeDrop(d.publicKey); load(); }}>Remove</Btn>
