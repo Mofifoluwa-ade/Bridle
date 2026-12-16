@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { railSupportsPath } from "../lib/rail.ts";
 import { NEAR_TOUR_STEPS, STELLAR_TOUR_STEPS, tourStepsFor } from "../lib/tour.ts";
-import { STELLAR, SUPERSEDED_POLICY_CONTRACT, usingSupersededContract } from "../lib/stellar/config.ts";
+import { POLICY_CONTRACT, STELLAR } from "../lib/stellar/config.ts";
 import {
   NULL_ACCOUNT,
   mandateFromNative,
@@ -37,7 +37,9 @@ for (const s of STELLAR_TOUR_STEPS) {
 }
 
 // --- the unsafe first deployment is flagged while it is still configured ---
-assert.equal(usingSupersededContract(), STELLAR.policyContract === SUPERSEDED_POLICY_CONTRACT);
+// Without the env override the app uses the per-rule escrow contract.
+if (!process.env.NEXT_PUBLIC_STELLAR_POLICY_CONTRACT) assert.equal(STELLAR.policyContract, POLICY_CONTRACT);
+assert.notEqual(POLICY_CONTRACT, "CDEG2CHCISCL4VL3DO4ANBV6PWOTN3WNGA3EVYWBKXBYPPJZKUCHJELN");
 
 // --- get_mandate struct mapping ---
 assert.match(NULL_ACCOUNT, /^G[A-Z2-7]{55}$/);
