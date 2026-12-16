@@ -14,17 +14,20 @@ plain Stellar Asset Contract (SAC) transfer through the policy contract,
 **not** a live x402 facilitator integration. x402 is the intended caller.
 
 Contract source and demo: https://github.com/Mofifoluwa-ade/bridle-stellar
-Testnet deployment: `CDJA762DJFS2QSP3634CTGHCC6NGLXZKZE5WFCQUH4PTQXEVSHQOORJZ`,
-with per-mandate escrow (each rule holds only its own deposits). It is the
+Testnet deployment (version 2): `CCZRQSU3XTSUMBQSOMHYRJOEW5VCL5XR3OWWUM4A237ZDSW5HFL5IQHM`,
+admin `GBU2SQRGJ3UGKANUFYCRNTVSVBBSHBQ7GCR7JGWFUAVDGJCHD5GV7YM7`, deployed
+16 Dec 2026 from `bridle-stellar` main at `1323bd3` (wasm hash
+`f566449ded833ced0e3883f99027309e8c0ee5792ddfa81c1ebbbdc2d4f7cbdd`). It is the
 default in `lib/stellar/config.ts`; `NEXT_PUBLIC_STELLAR_POLICY_CONTRACT`
-overrides it. The first deployment (`CDEG2CH…`) pooled escrow and is retired;
-the app no longer points at it.
+overrides it. Code changes now go through `upgrade`, so the id stays fixed.
 
-Contract version 2 (branch `feat/admin-upgrade-pause` in bridle-stellar)
-adds an admin set at deploy, `pause` / `unpause` (revoke and withdraw keep
-working), in-place `upgrade`, and two-step admin hand-over. It needs one
-new deploy and id; after that, code changes go through `upgrade` and the
-id stays fixed. The app reads `is_paused` (`stellarPauseState()` in
+Retired deployments, which the app no longer points at:
+- `CDJA762…ORJZ` (version 1, per-rule escrow). Its rules stay on chain; an
+  owner can still `revoke` and `withdraw` them with the Stellar CLI.
+- `CDEG2CH…` (first deployment, pooled escrow).
+
+Contract version 2 adds an admin set at deploy, `pause` / `unpause` (revoke and withdraw keep
+working), in-place `upgrade`, and two-step admin hand-over. The app reads `is_paused` (`stellarPauseState()` in
 `lib/stellar/read.ts`): every Stellar page shows a notice while paused,
 and the admin Stellar monitor shows the pause state. Against version 1 it
 reports "Not in this contract version".

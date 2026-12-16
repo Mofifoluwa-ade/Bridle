@@ -11,10 +11,15 @@
  * facilitator integration. Do not claim otherwise in UI copy.
  */
 /**
- * The live bridle_policy deployment: per-rule escrow (each rule holds only
- * its own deposits). Deployed 15 Dec 2026 from the Stellar deployer account.
+ * The live bridle_policy deployment, version 2: per-rule escrow, admin pause
+ * and upgrade, fees and watchers. Deployed 16 Dec 2026 from the Stellar
+ * deployer account, which is its admin. Later code changes go through
+ * `upgrade`, so this id stays fixed.
  */
-export const POLICY_CONTRACT = "CDJA762DJFS2QSP3634CTGHCC6NGLXZKZE5WFCQUH4PTQXEVSHQOORJZ";
+export const POLICY_CONTRACT = "CCZRQSU3XTSUMBQSOMHYRJOEW5VCL5XR3OWWUM4A237ZDSW5HFL5IQHM";
+
+/** Version 1 (15 Dec 2026), retired. Its rules can still be revoked and withdrawn on chain. */
+export const RETIRED_POLICY_CONTRACT = "CDJA762DJFS2QSP3634CTGHCC6NGLXZKZE5WFCQUH4PTQXEVSHQOORJZ";
 
 export const STELLAR = {
   enabled: process.env.NEXT_PUBLIC_STELLAR_ENABLED !== "false",
