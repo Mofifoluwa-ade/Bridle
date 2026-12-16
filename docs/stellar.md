@@ -155,3 +155,18 @@ escrow at any time, including after revoke or expiry. Mandates are
 persistent entries kept alive ~30 days from last use. Hardware wallets
 (Ledger, Trezor) and WalletConnect are not in the picker yet: they need
 extra kit configuration.
+
+## History store
+
+Soroban RPC keeps contract events for about 7 days. `lib/stellar/history.ts`
+copies every `bridle_policy` event into Supabase (`supabase/stellar_events.sql`:
+`bridle_stellar_events` plus a per-contract cursor in `bridle_stellar_cursor`).
+`/api/stellar/index` (Bearer `CRON_SECRET`) runs the copy; the scheduled
+workflow `.github/workflows/telegram-alerts.yml` calls it every 5 minutes.
+It resumes from the saved RPC cursor and, if RPC has dropped that cursor,
+restarts from the oldest ledger RPC still holds. Rows are keyed by event
+id, so re-runs and overlaps are harmless. `/api/stellar/history`
+(`?mandate=&limit=&before=`) serves stored events; the Watch page and the
+admin Stellar monitor merge them with live RPC events, so activity older
+than a week stays visible. With storage unset everything falls back to live
+RPC only.

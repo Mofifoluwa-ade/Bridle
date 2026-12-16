@@ -1,4 +1,4 @@
-# Runs the Telegram alert check every 5 minutes. Needs two repository secrets:
+# Runs the Telegram alert check and the Stellar history indexer every 5 minutes. Needs two repository secrets:
 #   BRIDLE_APP_URL  e.g. https://usebridle.xyz
 #   CRON_SECRET     the same value as CRON_SECRET in Vercel
 # With either missing, the job exits quietly. Delete this file if you schedule the call another way
@@ -20,3 +20,11 @@ jobs:
         run: |
           if [ -z "$APP" ] || [ -z "$SECRET" ]; then echo "Not configured, skipping."; exit 0; fi
           curl -fsS --max-time 25 -H "Authorization: Bearer $SECRET" "$APP/api/telegram/alerts"
+      - name: Copy new Stellar contract events into storage
+        if: always()
+        env:
+          APP: ${{ secrets.BRIDLE_APP_URL }}
+          SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP" ] || [ -z "$SECRET" ]; then echo "Not configured, skipping."; exit 0; fi
+          curl -fsS --max-time 25 -H "Authorization: Bearer $SECRET" "$APP/api/stellar/index"
