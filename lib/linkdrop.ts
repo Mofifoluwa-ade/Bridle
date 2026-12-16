@@ -62,14 +62,22 @@ async function rpc<T = any>(method: string, params: unknown): Promise<T> {
   if (body.error) {
     const e = body.error;
     const cause = e.cause?.name as string | undefined;
-    const info = e.cause?.info ? JSON.stringify(e.cause.info) : "";
+    // The specific reason (InvalidTxError, NotEnoughAllowance, ...) is in `data`; `cause.info` is often empty.
+    const info = [e.cause?.info, e.data].filter((x) => x && typeof x === "object" && Object.keys(x).length).map((x) => JSON.stringify(x)).join(" ");
     const msg = typeof e.data === "string" ? e.data : e.message ?? "RPC error";
     // Newer nodes report a contract panic as a top-level error instead of inside the result.
     if ((cause && CONTRACT_CAUSES.has(cause)) || /wasm execution failed|Smart contract panicked|MethodNotFound|MethodResolveError/i.test(`${msg} ${info}`))
       throw new ContractViewError(`${msg} ${info}`.trim());
     // "Server error" alone says nothing; the reason is in the cause (for example NotEnoughAllowance).
     if (cause === "INVALID_TRANSACTION" || /InvalidTxError|NotEnoughAllowance|InvalidNonce|Expired/i.test(info)) {
-      throw new Error(`The network refused the transaction (${/NotEnoughAllowance/.test(info) ? "the link key cannot cover the gas" : /InvalidNonce/.test(info) ? "it was already sent" : /Expired/.test(info) ? "it took too long" : "invalid transaction"}). Nothing was claimed. Try again in a moment.`);
+      const reason = /NotEnoughAllowance/.test(info)
+        ? "the link key cannot cover the gas"
+        : /InvalidNonce/.test(info)
+          ? "it was already sent"
+          : /Expired/.test(info)
+            ? "it took too long"
+            : (info.match(/"InvalidTxError":\{?"?([A-Za-z]+)/)?.[1] ?? "invalid transaction");
+      throw new Error(`The network refused the transaction (${reason}). Nothing was claimed. Try again in a moment.`);
     }
     throw new Error(info ? `${msg}: ${info.slice(0, 200)}` : msg);
   }
