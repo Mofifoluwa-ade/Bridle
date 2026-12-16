@@ -50,4 +50,147 @@ const KEY = "ed25519:3D4YudUahN1nawWogh8pAKSj92sUNMdbZGjn7kERKzYoTy8tnFQuwoGUC51
   process.env.PASSKEY_AT_REST_KEY = keep;
 }
 
+// Task 3: server handlers with fake verifiers and an in-memory store.
+{
+  const { handleRegister, handleFetch, handleAdd, handleRemove, handleOptions, webauthnChallenge } = await import("../lib/passkey/server.ts");
+  const { passkeyProofMessage } = await import("../lib/passkey/proof.ts");
+  type Row = import("../lib/passkeyStore.ts").PasskeyRow;
+
+  function world() {
+    const rows = new Map<string, Row>();
+    const used = new Set<string>();
+    const hits = new Map<string, number>();
+    let t = 1_800_000_000_000;
+    const deps = {
+      now: () => t,
+      ip: "1.2.3.4",
+      rpId: "usebridle.xyz",
+      store: {
+        getPasskeys: async (a: string) => [...rows.values()].filter((r) => r.account === a),
+        getPasskey: async (id: string) => rows.get(id) ?? null,
+        putPasskey: async (r: Row) => void rows.set(r.credentialId, r),
+        deletePasskey: async (id: string) => void rows.delete(id),
+        touchPasskey: async (id: string, c: number) => void (rows.get(id)!.counter = c),
+        useNonce: async (n: string) => (used.has(n) ? false : (used.add(n), true)),
+        hitLimit: async (b: string, max: number) => {
+          hits.set(b, (hits.get(b) ?? 0) + 1);
+          return hits.get(b)! <= max;
+        },
+      },
+      seal: (s: string) => `sealed:${s}`,
+      open: (s: string) => s.replace(/^sealed:/, ""),
+      verifyProof: async (p: { account?: string; message?: string; publicKey?: string }, account: string) =>
+        p.account === account && p.publicKey === "ed25519:good" && p.message === passkeyProofMessage(account, new Date(t).toISOString()),
+      verifyRegistration: async (att: { id: string; ok?: boolean }) => (att.ok === false ? null : { credentialId: att.id, publicKey: "pk-" + att.id, counter: 0 }),
+      verifyAssertion: async (as: { id: string; ok?: boolean }, _c: string, row: Row) => (as.ok === false ? null : { newCounter: row.counter + 1 }),
+    };
+    const advance = (ms: number) => (t += ms);
+    return { rows, deps, advance };
+  }
+  // A fake WebAuthn response whose clientDataJSON carries the challenge, as a browser would.
+  const resp = (id: string, challenge: string, extra: object = {}) => ({
+    id,
+    response: { clientDataJSON: Buffer.from(JSON.stringify({ type: "webauthn.get", challenge })).toString("base64url") },
+    ...extra,
+  });
+  const opts = async (w: ReturnType<typeof world>, purpose: string, account: string) =>
+    ((await handleOptions({ purpose, account }, w.deps)).body as { challenge: string }).challenge;
+  const proof = (w: ReturnType<typeof world>, account: string, publicKey = "ed25519:good") => ({
+    account,
+    publicKey,
+    message: passkeyProofMessage(account, new Date(w.deps.now()).toISOString()),
+    nonce: "AA==",
+    signature: "sig",
+  });
+  const register = async (w: ReturnType<typeof world>, account: string, id: string, blob = "BLOB-" + id) => {
+    const c = await opts(w, "register", account);
+    return handleRegister({ account, attestation: resp(id, c), blob, proof: proof(w, account) }, w.deps);
+  };
+
+  {
+    const w = world();
+    const c = await opts(w, "register", "maya.testnet");
+    const r = await handleRegister({ account: "maya.testnet", attestation: resp("cred1", c), blob: "B", proof: proof(w, "maya.testnet", "ed25519:bad") }, w.deps);
+    assert.equal(r.status, 400, "register refuses a bad proof");
+    assert.equal(w.rows.size, 0);
+  }
+  {
+    const w = world();
+    assert.equal((await register(w, "maya.testnet", "cred1")).status, 200);
+    assert.equal(w.rows.get("cred1")?.blob, "sealed:BLOB-cred1", "blob is stored sealed");
+    assert.equal(w.rows.get("cred1")?.keyPublic, "ed25519:good", "the backed-up key is recorded");
+    assert.equal((await register(w, "maya.testnet", "cred2")).status, 200, "register with a valid account-key proof works when a passkey exists");
+  }
+  {
+    const w = world();
+    await register(w, "maya.testnet", "cred1");
+    const c = await opts(w, "fetch", "maya.testnet");
+    const ok = await handleFetch({ account: "maya.testnet", assertion: resp("cred1", c) }, w.deps);
+    assert.equal(ok.status, 200);
+    assert.equal((ok.body as { blob: string }).blob, "BLOB-cred1", "fetch returns the opened blob on success");
+    assert.equal(w.rows.get("cred1")?.counter, 1, "fetch bumps the counter");
+    const again = await handleFetch({ account: "maya.testnet", assertion: resp("cred1", c) }, w.deps);
+    assert.equal(again.status, 400, "fetch refuses a reused challenge");
+  }
+  {
+    const w = world();
+    await register(w, "maya.testnet", "cred1");
+    await register(w, "eve.testnet", "evecred");
+    const c = await opts(w, "fetch", "maya.testnet");
+    const r = await handleFetch({ account: "maya.testnet", assertion: resp("evecred", c) }, w.deps);
+    assert.equal(r.status, 400, "fetch refuses an assertion for another account's credential");
+  }
+  {
+    const w = world();
+    await register(w, "maya.testnet", "cred1");
+    const c = await opts(w, "fetch", "maya.testnet");
+    w.advance(2 * 60_000 + 1);
+    const r = await handleFetch({ account: "maya.testnet", assertion: resp("cred1", c) }, w.deps);
+    assert.equal(r.status, 400, "fetch refuses an expired challenge");
+  }
+  {
+    const w = world();
+    await register(w, "maya.testnet", "cred1");
+    const bad = await handleFetch({ account: "maya.testnet", assertion: resp("cred1", await opts(w, "fetch", "maya.testnet"), { ok: false }) }, w.deps);
+    assert.equal(bad.status, 400, "fetch refuses a bad signature");
+    assert.ok(!JSON.stringify(bad.body).includes("BLOB"), "error bodies do not echo the blob");
+    let last = 0;
+    for (let i = 0; i < 11; i++) last = (await handleFetch({ account: "maya.testnet", assertion: resp("cred1", await opts(w, "fetch", "maya.testnet")) }, w.deps)).status;
+    assert.equal(last, 429, "fetch is rate limited after 10 calls");
+  }
+  {
+    const w = world();
+    await register(w, "maya.testnet", "cred1");
+    const c = await opts(w, "add", "maya.testnet");
+    const none = await handleAdd({ account: "maya.testnet", attestation: resp("cred2", c), blob: "B2" }, w.deps);
+    assert.equal(none.status, 400, "add refuses with no assertion");
+    const c2 = await opts(w, "add", "maya.testnet");
+    const ok = await handleAdd({ account: "maya.testnet", assertion: resp("cred1", c2), attestation: resp("cred2", c2), blob: "B2" }, w.deps);
+    assert.equal(ok.status, 200, "add works with an assertion from an existing passkey");
+    assert.equal(w.rows.get("cred2")?.blob, "sealed:B2");
+    assert.equal(w.rows.get("cred2")?.keyPublic, "ed25519:good", "add carries the backed-up key forward");
+  }
+  {
+    const w = world();
+    await register(w, "maya.testnet", "cred1");
+    const r = await handleRemove({ account: "maya.testnet", assertion: resp("cred1", await opts(w, "remove", "maya.testnet")), credentialId: "cred1" }, w.deps);
+    assert.equal(r.status, 409, "remove refuses to delete the last passkey");
+    await register(w, "maya.testnet", "cred2");
+    const ok = await handleRemove({ account: "maya.testnet", assertion: resp("cred2", await opts(w, "remove", "maya.testnet")), credentialId: "cred1" }, w.deps);
+    assert.equal(ok.status, 200);
+    assert.ok(!w.rows.has("cred1"));
+  }
+  {
+    const w = world();
+    assert.equal((await handleOptions({ purpose: "steal", account: "maya.testnet" }, w.deps)).status, 400, "options refuses an unknown purpose");
+    assert.equal((await handleOptions({ purpose: "fetch", account: "NOT VALID" }, w.deps)).status, 400, "options refuses a bad account");
+    const c = await opts(w, "fetch", "maya.testnet");
+    assert.equal(Buffer.from(c, "base64url").toString().split(".").length, 3, "the WebAuthn challenge wraps the signed challenge");
+    assert.equal(webauthnChallenge("a.b.c"), Buffer.from("a.b.c").toString("base64url"));
+  }
+  {
+    assert.equal(passkeyProofMessage("maya.testnet", "2027-01-01T00:00:00.000Z"), "Back up Bridle account maya.testnet with a passkey. Time: 2027-01-01T00:00:00.000Z");
+  }
+}
+
 console.log("passkey tests passed");
