@@ -193,4 +193,24 @@ const KEY = "ed25519:3D4YudUahN1nawWogh8pAKSj92sUNMdbZGjn7kERKzYoTy8tnFQuwoGUC51
   }
 }
 
+// Task 4: the browser client's pure parts.
+{
+  const { proofMessage, blobKey, isPrfResult, withoutPrf, signProof } = await import("../lib/passkey/client.ts");
+  const { passkeyProofValid, PASSKEY_RECIPIENT } = await import("../lib/passkey/proof.ts");
+  const { verifyNep413 } = await import("../lib/telegram/nep413.ts");
+  assert.equal(proofMessage("maya.testnet", "2027-01-01T00:00:00.000Z"), "Back up Bridle account maya.testnet with a passkey. Time: 2027-01-01T00:00:00.000Z");
+  assert.equal(blobKey("maya.testnet"), "bridle.passkey.maya.testnet");
+  assert.ok(!isPrfResult(undefined), "isPrfResult rejects a missing result");
+  assert.ok(!isPrfResult({}), "isPrfResult rejects an empty result");
+  assert.ok(!isPrfResult({ prf: { enabled: true } }), "isPrfResult rejects enabled-without-output");
+  assert.ok(!isPrfResult({ prf: { results: { first: new ArrayBuffer(0) } } }), "isPrfResult rejects empty output");
+  assert.ok(isPrfResult({ prf: { results: { first: new Uint8Array(32).buffer } } }));
+  const r = withoutPrf({ id: "x", response: { clientDataJSON: "c" }, clientExtensionResults: { prf: { results: { first: new Uint8Array(32).buffer } }, credProps: { rk: true } } });
+  assert.ok(!JSON.stringify(r).includes("prf"), "the PRF secret is stripped before anything is sent");
+  assert.deepEqual(r.clientExtensionResults, { credProps: { rk: true } });
+  const p = signProof("maya.testnet", KEY, "2027-01-01T00:00:00.000Z");
+  assert.ok(passkeyProofValid(p.message, "maya.testnet", Date.parse("2027-01-01T00:01:00Z")));
+  assert.ok(verifyNep413({ message: p.message, nonce: new Uint8Array(Buffer.from(p.nonce, "base64")), recipient: PASSKEY_RECIPIENT, publicKey: p.publicKey, signature: p.signature }), "the proof verifies as NEP-413 under the passkey recipient");
+}
+
 console.log("passkey tests passed");
