@@ -4,7 +4,8 @@
 import { Account, JsonRpcProvider, KeyPairSigner } from "near-api-js";
 import { agentFromToken } from "@/lib/agentLink";
 import * as t from "@/lib/agentmcp/tools";
-import { chainTimeNs, view } from "@/lib/agentmcp/rpc";
+import { chainTimeNs, view, viewOn } from "@/lib/agentmcp/rpc";
+import * as lk from "@/lib/agentmcp/links";
 import type { Config } from "@/lib/agentmcp/config";
 import type { Proposal } from "@/lib/agentmcp/types";
 
@@ -16,6 +17,7 @@ const INSTRUCTIONS =
   "Call list_mandates to find your rules, get_mandate to read the limits, and check_payment before propose_payment. " +
   "If a payment is blocked, do not retry it with a different amount or address to get around the rule; tell your owner instead. " +
   "You cannot change a rule, and there is deliberately no tool for it. Amounts are decimals in the rule's asset: USDC for Base or USDG for Robinhood, for example 18.50, or NEAR for the Near chain, for example 1.5. " +
+  "Claim links are read-only for you: get_claim_link says what happened to a link, list_claim_links lists an account's links. You cannot make or cancel one. " +
   "Report a cleared payment as cleared: this is testnet. " +
   "Be brief. Never paste a long account id on its own line; shorten it (first 8 and last 6 characters) unless asked. " +
   "If you have no rules yet, say so in one sentence and give the owner the create_rule_url from list_mandates as a link, then stop. Do not offer a menu of options.";
@@ -43,6 +45,8 @@ const TOOLS = [
   { name: "get_supported_networks", title: "List supported networks", description: "Live testnet networks/assets and planned chains.", inputSchema: { type: "object", properties: {} }, annotations: READ },
   { name: "get_agent_status", title: "Read agent status", description: "Agent identity, whether an agent key is configured, mandate counts and permission boundaries.", inputSchema: { type: "object", properties: {} }, annotations: READ },
   { name: "get_payment_receipt", title: "Get a payment receipt", description: "Destination transaction hash and explorer link for an executed proposal.", inputSchema: { type: "object", properties: { proposal_id: { type: "integer", minimum: 0 } }, required: ["proposal_id"] }, annotations: READ },
+  { name: "get_claim_link", title: "Check a claim link", description: "Say what happened to a NEAR claim link: waiting, claimed (and by whom), taken back, expired or failed, with the amount and times. Takes the link, its secret or its public key; only the public key is looked up.", inputSchema: { type: "object", properties: { link: { type: "string", description: "The claim link, its secret key, or its public key" } }, required: ["link"] }, annotations: READ },
+  { name: "list_claim_links", title: "List claim links", description: "The claim links a NEAR account has made, newest first, with what happened to each.", inputSchema: { type: "object", properties: { sender: { type: "string", description: "The NEAR account that made the links" }, limit: { type: "integer", minimum: 1, maximum: 100, description: "How many to return. Default 20" } }, required: ["sender"] }, annotations: READ },
   { name: "list_proposals", title: "List recent proposals", description: "Recent proposals for a rule, newest first, with each one's status and reason.", inputSchema: { type: "object", properties: { mandate_id: mandateId, limit: { type: "integer", minimum: 1, maximum: 50, description: "How many to return. Default 10" } }, required: ["mandate_id"] }, annotations: READ },
 ];
 
@@ -107,6 +111,20 @@ async function callTool(d: t.Deps, name: string, a: any, origin: string) {
     case "get_supported_networks": return run(() => t.getSupportedNetworks(d));
     case "get_agent_status": return run(() => t.getAgentStatus(d));
     case "get_payment_receipt": return run(() => t.getPaymentReceipt(d, a));
+    case "get_claim_link":
+    case "list_claim_links": {
+      const links: lk.LinksDeps = {
+        viewOn: (account, method, args) => viewOn(d.cfg.rpc, account, method, args),
+        linksContract: (process.env.NEXT_PUBLIC_BRIDLE_LINKS_CONTRACT || lk.LINKS_CONTRACT).trim(),
+        rulesContract: d.cfg.contractId,
+      };
+      try {
+        const out = name === "get_claim_link" ? await lk.getClaimLink(links, a ?? {}) : await lk.listClaimLinks(links, a ?? {});
+        return { content: [{ type: "text", text: JSON.stringify(out, null, 2) }] };
+      } catch (e) {
+        return { isError: true, content: [{ type: "text", text: e instanceof lk.LinkToolError ? e.message : t.explain(e) }] };
+      }
+    }
     default: return null;
   }
 }

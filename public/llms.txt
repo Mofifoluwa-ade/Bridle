@@ -7,7 +7,7 @@
 - [MCP page](https://usebridle.xyz/mcp): what the server does and how to set it up
 - [Bridle for agents](https://usebridle.xyz/agents.md): MCP setup, tools, amounts and rules, in one page
 - [Behaviour guide](https://usebridle.xyz/bridle-agent-skill.md): how to act inside a mandate
-- [MCP server source](https://github.com/Mofifoluwa-ade/Bridle/tree/main/mcp): stdio server with list_mandates, get_mandate, check_payment, propose_payment, get_proposal, list_proposals, get_supported_networks, get_agent_status, get_payment_receipt. The published npm 0.1.1 predates Robinhood in its chain list; the hosted endpoint is current
+- [MCP server source](https://github.com/Mofifoluwa-ade/Bridle/tree/main/mcp): stdio server with list_mandates, get_mandate, check_payment, propose_payment, get_proposal, list_proposals, get_supported_networks, get_agent_status, get_payment_receipt, get_claim_link, list_claim_links (read-only claim links), and the Stellar tools stellar_get_rule, stellar_check_payment, stellar_pay. The published npm 0.1.1 predates Robinhood in its chain list; the hosted endpoint is current
 
 ## Docs
 

@@ -897,6 +897,16 @@ function ContractOverviewPage() {
                         <td className="p-3.5 text-mute dark:text-dark-mute">&#123; mandate_id, from, limit &#125;</td>
                         <td className="p-3.5 text-ink dark:text-white">Array of Proposals</td>
                       </tr>
+                      <tr>
+                        <td className="p-3.5 text-accent dark:text-[#46D9A4]">get_claim_link</td>
+                        <td className="p-3.5 text-mute dark:text-dark-mute">&#123; link: string &#125;</td>
+                        <td className="p-3.5 text-ink dark:text-white">What happened to a claim link (read-only)</td>
+                      </tr>
+                      <tr>
+                        <td className="p-3.5 text-accent dark:text-[#46D9A4]">list_claim_links</td>
+                        <td className="p-3.5 text-mute dark:text-dark-mute">&#123; sender, limit? &#125;</td>
+                        <td className="p-3.5 text-ink dark:text-white">An account&apos;s claim links and outcomes</td>
+                      </tr>
                     </tbody>
                   </table>
                 </div>

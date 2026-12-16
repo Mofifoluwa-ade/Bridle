@@ -68,6 +68,19 @@ if (verdict.outcome === "allowed") {
 
 Stellar has no key limited to one contract call, so give the agent its own account with only enough XLM for fees. The escrow stays in the contract. Defaults to Bridle's testnet contract; pass `contract` and `rpc` to change them.
 
+## Claim links (read-only)
+
+```ts
+import { BridleLinks } from "bridle-sdk";
+
+const links = new BridleLinks();
+const one = await links.get("https://usebridle.xyz/claim#ed25519:…"); // or the secret, or the public key
+console.log(one.status, one.claimed_by);
+const mine = await links.listBy("maya.testnet");
+```
+
+`get` derives the public key and looks up only that; the secret is never sent. There is no way to make or cancel a link here: a link pays whoever opens it, outside any rule. Defaults to `links.bridle.testnet`; pass `contract`, `rulesContract` and `rpc` to change them.
+
 ## Good to know
 
 - `check()` mirrors the contract's checks so an agent can ask first. If the two ever disagree, the contract wins.
