@@ -281,4 +281,20 @@ const KEY = "ed25519:3D4YudUahN1nawWogh8pAKSj92sUNMdbZGjn7kERKzYoTy8tnFQuwoGUC51
   assert.equal(lastAccount(store), null, "a junk stored name is ignored");
 }
 
+// Task 8: which actions ask for the passkey again.
+{
+  const { needsStepUp } = await import("../lib/passkey/stepUp.ts");
+  assert.equal(needsStepUp({ transfer: true }), true, "a transfer steps up");
+  assert.equal(needsStepUp({ method: "fund_mandate", deposit: "1" }), true, "any deposit steps up");
+  assert.equal(needsStepUp({ method: "create_mandate", deposit: "0" }), true, "making a rule steps up");
+  assert.equal(needsStepUp({ method: "approve_payment" }), true, "approvals step up");
+  assert.equal(needsStepUp({ method: "withdraw_unspent" }), true, "withdrawals step up");
+  assert.equal(needsStepUp({ method: "unfreeze" }), true, "loosening safety steps up");
+  assert.equal(needsStepUp({ method: "set_watchers" }), true);
+  assert.equal(needsStepUp({ method: "get_mandate" }), false, "views do not");
+  assert.equal(needsStepUp({ method: "revoke" }), false, "revoking a rule does not (it only makes things safer)");
+  assert.equal(needsStepUp({ method: "freeze", deposit: "0" }), false, "freezing does not");
+  assert.equal(needsStepUp({ method: "rename_rule" }), false, "renaming does not");
+}
+
 console.log("passkey tests passed");

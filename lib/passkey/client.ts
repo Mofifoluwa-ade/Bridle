@@ -216,3 +216,14 @@ export async function listPasskeys(account: string): Promise<PasskeyInfo[] | nul
   const j = (await res.json()) as { passkeys: PasskeyInfo[]; enabled: boolean };
   return j.enabled ? j.passkeys : null;
 }
+
+/** Ask for the passkey again (Face ID, a fingerprint, the device PIN) before a sensitive action. Nothing is sent anywhere. */
+export async function requireUserPresence(): Promise<void> {
+  const rpId = process.env.NEXT_PUBLIC_PASSKEY_RP_ID ?? location.hostname;
+  try {
+    await startAuthentication({ optionsJSON: { challenge: randomChallenge(), rpId, userVerification: "required", timeout: 120_000, allowCredentials: [] } });
+  } catch (e) {
+    if (cancelled(e)) throw new Error("Cancelled. Nothing was sent.");
+    throw e;
+  }
+}

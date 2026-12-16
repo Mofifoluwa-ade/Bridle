@@ -12,6 +12,7 @@ import type { StellarWalletOption, WalletState } from "@/lib/stellar/wallet";
 import dynamic from "next/dynamic";
 import type { Action } from "@near-js/transactions";
 import { createKeyHolder, rememberAccount } from "@/lib/passkey/session";
+import { needsStepUp } from "@/lib/passkey/stepUp";
 
 type Eip1193Provider = {
   request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
@@ -88,6 +89,8 @@ type WalletCtx = {
   signer: Signer;
   /** Sign in to a NEAR account backed up with a passkey. Throws a readable Error; a closed prompt throws PasskeyCancelledError. */
   signInPasskey: (account: string) => Promise<void>;
+  /** Add another passkey to the signed-in passkey account (say, on a second device). */
+  addAnotherPasskey: () => Promise<void>;
   signOut: () => Promise<void>;
   /** Sign and send a function call to the Bridle contract. Throws a readable Error. */
   call: (c: CallArgs) => Promise<string | null>;
@@ -414,10 +417,21 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  /** Sign locally with the restored key. */
-  const sendAsPasskey = useCallback(async (receiverId: string, actions: Action[]) => {
+  const addAnotherPasskey = useCallback(async () => {
+    const held = passkeyKey.current.get();
+    if (!held) throw new Error("Sign in with your passkey to add another.");
+    const { addPasskey } = await import("@/lib/passkey/client");
+    await addPasskey(held.account, held.key);
+  }, []);
+
+  /** Sign locally with the restored key. Money and safety changes ask for the passkey again first. */
+  const sendAsPasskey = useCallback(async (receiverId: string, actions: Action[], stepUp: boolean) => {
     const held = passkeyKey.current.get();
     if (!held) throw new Error("Sign in with your passkey again to continue.");
+    if (stepUp) {
+      const { requireUserPresence } = await import("@/lib/passkey/client");
+      await requireUserPresence();
+    }
     const { signAndSend } = await import("@/lib/passkey/signer");
     return signAndSend({ accountId: held.account, secretKey: held.key, receiverId, actions });
   }, []);
@@ -509,7 +523,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       if (signer === "passkey") {
         const receiverId = to ?? CONFIG.contractId;
         if (!receiverId) throw new Error("Bridle is not connected to its contract on this version yet.");
-        return sendAsPasskey(receiverId, [actionCreators.functionCall(method, args, BigInt(gas), BigInt(deposit))]);
+        return sendAsPasskey(receiverId, [actionCreators.functionCall(method, args, BigInt(gas), BigInt(deposit))], needsStepUp({ method, deposit }));
       }
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
       if (!nearAccountId) throw new Error("Connect your wallet before submitting this transaction.");
@@ -590,7 +604,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const transfer = useCallback(
     async (to: string, yocto: string) => {
-      if (signer === "passkey") return sendAsPasskey(to, [actionCreators.transfer(BigInt(yocto))]);
+      if (signer === "passkey") return sendAsPasskey(to, [actionCreators.transfer(BigInt(yocto))], true);
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
       if (!nearAccountId) throw new Error("Connect a NEAR wallet before transferring NEAR.");
       try {
@@ -611,6 +625,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         return sendAsPasskey(
           CONFIG.contractId,
           calls.map((c) => actionCreators.functionCall(c.method, c.args, BigInt(c.gas ?? "100000000000000"), BigInt(c.deposit ?? "0"))),
+          calls.some((c) => needsStepUp({ method: c.method, deposit: c.deposit })),
         );
       }
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
@@ -649,6 +664,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       signInNear,
       signer,
       signInPasskey,
+      addAnotherPasskey,
       signOut,
       call,
       signMessage,
@@ -673,6 +689,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       signInNear,
       signer,
       signInPasskey,
+      addAnotherPasskey,
       signOut,
       call,
       signMessage,
