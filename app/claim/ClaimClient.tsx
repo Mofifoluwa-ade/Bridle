@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { PaidReceipt } from "@/components/app/PaidReceipt";
 import { Btn, LinkBtn, Notice } from "@/components/app/ui";
 import { formatNear, validNearAccount } from "@/lib/format";
-import { claimToAccount, claimToNewAccount, keyBalance, publicKeyOf, validNewName } from "@/lib/linkdrop";
+import { claimToAccount, claimToNewAccount, keyBalance, newAccountIsFree, publicKeyOf, validNewName } from "@/lib/linkdrop";
 import { accountExists } from "@/lib/near";
 
 type Done = { hash: string; account: string; recoveryKey?: string; wanted?: string };
@@ -60,6 +60,7 @@ export default function ClaimClient() {
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [saved, setSaved] = useState(false);
+  const [freeNew, setFreeNew] = useState(true);
 
   useEffect(() => {
     const h = window.location.hash.slice(1);
@@ -74,6 +75,7 @@ export default function ClaimClient() {
     keyBalance(publicKeyOf(secret)!)
       .then((b) => live && setBal(b))
       .catch(() => live && setCheckFailed(true));
+    newAccountIsFree(secret).then((f) => live && setFreeNew(f));
     return () => {
       live = false;
     };
@@ -272,7 +274,9 @@ export default function ClaimClient() {
             {mode === "new" ? "Create account and claim" : "Claim"}
           </Btn>
           <p className="mt-4 text-center text-[12.5px] leading-relaxed text-white/50">
-            {mode === "new" ? "No wallet needed. A tiny network fee comes out of the payout to register your name, and you get a recovery key to save." : "Free to claim. No wallet, no gas, nothing to buy first."}
+            {mode === "new" && !freeNew
+              ? "No wallet needed. A tiny network fee comes out of the payout to register your name, and you get a recovery key to save."
+              : `Free to claim. No wallet, no gas, nothing to buy first.${mode === "new" ? " You will get a recovery key to save." : ""}`}
           </p>
         </div>
       </section>

@@ -516,3 +516,11 @@ fn a_failed_creation_leaves_no_entry_in_the_list() {
     c.on_link_created(acct("sender.testnet"), U128(2 * NEAR), U128(FEE), pk(KEY), Err(PromiseError::Failed));
     assert!(c.list_claims_by(acct("sender.testnet")).is_empty());
 }
+
+#[test]
+fn the_link_key_allowance_covers_a_one_step_new_account_but_never_exceeds_the_overhead() {
+    // 80 TGas at the testnet gas price (1e8 yocto per gas) is what create_account_and_claim prepays.
+    let one_step = 80_000_000_000_000u128 * 100_000_000u128;
+    assert!(CLAIM_KEY_ALLOWANCE >= one_step);
+    assert!(CLAIM_KEY_ALLOWANCE <= CLAIM_OVERHEAD);
+}

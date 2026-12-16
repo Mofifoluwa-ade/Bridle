@@ -115,7 +115,11 @@ const LINKDROP_GAS: Gas = Gas::from_tgas(30);
 /// key, and the gas allowance the link key spends when it claims. The payout is what is left
 /// after this and the claim fee, so no other user's funds ever pay for a link.
 pub const CLAIM_OVERHEAD: u128 = 10_000_000_000_000_000_000_000; // 0.01 NEAR
-const CLAIM_KEY_ALLOWANCE: u128 = 5_000_000_000_000_000_000_000; // 0.005 NEAR of gas for the link key
+/// Gas the link key may spend in total. Enough for `create_account_and_claim` (about 80 TGas
+/// prepaid, 0.008 NEAR at the testnet price) in one step, and never more than `CLAIM_OVERHEAD`,
+/// so failed attempts cannot burn more gas than the link paid in. Unused gas is refunded, and
+/// what the overhead does not spend on gas stays as protocol fees.
+pub const CLAIM_KEY_ALLOWANCE: u128 = CLAIM_OVERHEAD; // 0.01 NEAR
 const MIN_CLAIM_PAYOUT: u128 = 10_000_000_000_000_000_000_000; // 0.01 NEAR
 const CLAIM_METHODS: &str = "claim,create_account_and_claim";
 const WD_BALANCE: u8 = 0;

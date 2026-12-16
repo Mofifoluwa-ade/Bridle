@@ -193,7 +193,7 @@ export default function SendPage() {
             </Notice>
           ) : (
             <Notice title="How a claim link works">
-              <p>The money is locked against a one-time key that lives only in the link. The person you send it to opens it, picks a name for a new account (or uses one they have), and claims. They need no wallet and nothing to buy first. A new name costs a tiny network fee, taken from the payout.</p>
+              <p>The money is locked against a one-time key that lives only in the link. The person you send it to opens it, picks a name for a new account (or uses one they have), and claims. They need no wallet and no gas. Bridle pays the network fee from the link overhead.</p>
               <p className="mt-2">Links last 2 days. If nobody claims it, cancel it from the list below, on any device, or let it expire and the money refunds to you. The link itself can only be copied from the browser that made it.</p>
             </Notice>
           )}

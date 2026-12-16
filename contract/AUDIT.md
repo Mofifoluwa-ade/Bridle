@@ -254,7 +254,7 @@ refuses new links ("Linkdrop creation and top-ups are disabled").
 
 - `create_linkdrop(public_key, max_claim_fee)` stores `{sender, amount, state}` under the key and adds
   that key to the contract account as a function-call key limited to `claim` /
-  `create_account_and_claim` (0.005 NEAR gas allowance). Payout = attached - claim fee -
+  `create_account_and_claim` (0.01 NEAR gas allowance, equal to the overhead, so failed attempts can never burn more than the link paid in). Payout = attached - claim fee -
   `CLAIM_OVERHEAD` (0.01 NEAR, kept for storage and key gas), so no other user's funds pay for a link.
   If adding the key fails the record is dropped and everything is refunded through the claimable
   ledger. `max_claim_fee` caps the fee the sender agreed to, so a fee change between the app's read
