@@ -20,6 +20,15 @@ default in `lib/stellar/config.ts`; `NEXT_PUBLIC_STELLAR_POLICY_CONTRACT`
 overrides it. The first deployment (`CDEG2CH…`) pooled escrow and is retired;
 the app no longer points at it.
 
+Contract version 2 (branch `feat/admin-upgrade-pause` in bridle-stellar)
+adds an admin set at deploy, `pause` / `unpause` (revoke and withdraw keep
+working), in-place `upgrade`, and two-step admin hand-over. It needs one
+new deploy and id; after that, code changes go through `upgrade` and the
+id stays fixed. The app reads `is_paused` (`stellarPauseState()` in
+`lib/stellar/read.ts`): every Stellar page shows a notice while paused,
+and the admin Stellar monitor shows the pause state. Against version 1 it
+reports "Not in this contract version".
+
 ## What is wired in this repo
 
 - `lib/stellar/config.ts` — flag, testnet RPC/Horizon, policy contract id.

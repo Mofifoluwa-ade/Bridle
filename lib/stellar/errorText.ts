@@ -16,6 +16,8 @@ const TEXT: Record<StellarPolicyErrorName, string> = {
   NeedsReview: "it is above the review threshold and needs your approval first.",
   NotOwner: "only the rule's owner can do this.",
   InsufficientEscrow: "this rule's escrow does not cover it. Deposit more first.",
+  Paused: "Bridle has paused Stellar payments for now. You can still revoke a rule or withdraw its escrow.",
+  NoPendingAdmin: "there is no admin hand-over waiting to be accepted.",
 };
 
 export function stellarErrorText(name: StellarPolicyErrorName): string {

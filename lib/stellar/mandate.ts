@@ -30,6 +30,8 @@ export const StellarPolicyError = {
   NeedsReview: 12,
   NotOwner: 13,
   InsufficientEscrow: 14,
+  Paused: 15,
+  NoPendingAdmin: 16,
 } as const;
 export type StellarPolicyErrorName = keyof typeof StellarPolicyError;
 

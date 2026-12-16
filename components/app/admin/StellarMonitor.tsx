@@ -6,6 +6,7 @@ import { AreaChart, ChartNote } from "@/components/app/charts";
 import { Card, Empty, Label, Skeleton } from "@/components/app/ui";
 import { Row, StatCard, Tile } from "@/components/app/admin/parts";
 import { STATUS_TONE, StellarEventRow } from "@/components/app/stellar/StellarParts";
+import { useStellarPaused } from "@/hooks/usePaused";
 import { useXlmPrice } from "@/hooks/useXlmBalance";
 import type { Live } from "@/hooks/usePoll";
 import { bucketDaily, cumulativeDaily, sum, windowChange } from "@/lib/adminStats";
@@ -29,6 +30,7 @@ export function usdOf(xlm: number, price: number | null): string | null {
 /** The Stellar half of the Monitor: rules in bridle_policy and recent contract activity. */
 export function StellarMonitor({ live }: { live: Live<StellarOverview> }) {
   const price = useXlmPrice();
+  const paused = useStellarPaused();
   const d = live.data;
   if (!d) {
     return live.error ? (
@@ -122,6 +124,17 @@ export function StellarMonitor({ live }: { live: Live<StellarOverview> }) {
             <Row k="Held in escrow">{withUsd(s.escrow)}</Row>
             <Row k="Owners · agents">{`${s.owners} · ${s.agents}`}</Row>
             <Row k="Latest ledger">{d.latestLedger ?? "unavailable"}</Row>
+            <Row k="Emergency pause">
+              {paused === "on" ? (
+                <span className="font-semibold text-bad">On: payments, deposits and new rules are stopped</span>
+              ) : paused === "off" ? (
+                "Off"
+              ) : paused === "unsupported" ? (
+                "Not in this contract version"
+              ) : (
+                "unavailable"
+              )}
+            </Row>
           </dl>
           <a
             href={STELLAR.explorerContract(STELLAR.policyContract)}

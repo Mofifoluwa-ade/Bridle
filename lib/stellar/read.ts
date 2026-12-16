@@ -87,6 +87,29 @@ async function simulateRead(method: "get_mandate", mandateId: number): Promise<u
   return sdk.scValToNative(sim.result.retval);
 }
 
+/**
+ * The contract's emergency pause. "unsupported" for the first contract
+ * version, which has no pause (its simulation fails with a missing function).
+ */
+export async function stellarPauseState(): Promise<"on" | "off" | "unsupported"> {
+  const sdk = await loadStellarSdk();
+  const rpc = new sdk.rpc.Server(STELLAR.rpc);
+  const tx = new sdk.TransactionBuilder(new sdk.Account(NULL_ACCOUNT, "0"), {
+    fee: sdk.BASE_FEE,
+    networkPassphrase: STELLAR.networkPassphrase,
+  })
+    .addOperation(new sdk.Contract(STELLAR.policyContract).call("is_paused"))
+    .setTimeout(30)
+    .build();
+  const sim = await rpc.simulateTransaction(tx);
+  if (sdk.rpc.Api.isSimulationError(sim)) {
+    if (/non-existent|MissingValue|function not found|not found/i.test(sim.error)) return "unsupported";
+    throw new Error(sim.error);
+  }
+  if (!sdk.rpc.Api.isSimulationSuccess(sim) || !sim.result) throw new Error("Simulation returned no result");
+  return sdk.scValToNative(sim.result.retval) === true ? "on" : "off";
+}
+
 /** One mandate, or null when the contract says MandateNotFound. */
 export async function readMandate(id: number): Promise<StellarMandateView | null> {
   try {
