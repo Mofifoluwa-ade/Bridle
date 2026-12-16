@@ -77,9 +77,10 @@ const links = new BridleLinks();
 const one = await links.get("https://usebridle.xyz/claim#ed25519:…"); // or the secret, or the public key
 console.log(one.status, one.claimed_by);
 const mine = await links.listBy("maya.testnet");
+const onStellar = await links.listBy("GABC…"); // a Stellar address: its Stellar claim links
 ```
 
-`get` derives the public key and looks up only that; the secret is never sent. There is no way to make or cancel a link here: a link pays whoever opens it, outside any rule. Defaults to `links.bridle.testnet`; pass `contract`, `rulesContract` and `rpc` to change them.
+`get` derives the public key and looks up only that; the secret is never sent. There is no way to make or cancel a link here: a link pays whoever opens it, outside any rule. Stellar links (`…/claim?chain=stellar#S…`, the secret, or the link account `G…`) are read from Horizon. Defaults to `links.bridle.testnet` and Stellar testnet; pass `contract`, `rulesContract`, `rpc` and `horizon` to change them.
 
 ## Good to know
 

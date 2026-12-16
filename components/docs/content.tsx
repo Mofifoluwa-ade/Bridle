@@ -951,7 +951,7 @@ function StatusPage() {
                   <p className="font-mono text-[10px] uppercase tracking-wider text-mute dark:text-dark-mute font-semibold">Not yet, or not claimed</p>
                   <ul className="space-y-2.5 text-xs text-mute dark:text-dark-mute leading-relaxed">
                     <li>Solana signing. It is planned, not built.</li>
-                    <li>Stellar on the hosted MCP endpoint, and agent tools for Stellar claim links. Agents on Stellar use the local MCP server or the SDK.</li>
+                    <li>Stellar rules on the hosted MCP endpoint. Agents on Stellar use the local MCP server or the SDK.</li>
                     <li>Account recovery by Bridle. If you lose both your passkey and your recovery key, nobody can get the account back, including us. Passkeys are for NEAR accounts only, and need a device and browser whose passkeys can hold a backup.</li>
                     <li>Mainnet. Everything runs on testnets with test assets.</li>
                     <li>An independent audit. The self-audit is done and published; no audit firm has reviewed the contract. See audit progress below.</li>
@@ -1272,7 +1272,7 @@ function StellarPage() {
             <li>The payment is a plain Stellar Asset Contract transfer, not a live x402 facilitator integration.</li>
             <li>Any wallet in the Connect wallet list can sign rules. Linking Telegram also needs a wallet that can sign messages: Albedo cannot, so use another wallet, such as Varial (Freighter) or xBull, for that step.</li>
             <li>The contract has no by-owner index: the app finds your rules by scanning, and you can track one by id.</li>
-            <li>Claim links on Stellar hold XLM only and do not expire: the sender takes the money back any time before it is claimed. Each link also holds a 2 XLM deposit that Stellar needs, which goes back to the sender when the link closes. The agent tools check NEAR claim links only. The hosted MCP connector is NEAR-only; Stellar agents use the local MCP server or the SDK.</li>
+            <li>Claim links on Stellar hold XLM only and do not expire: the sender takes the money back any time before it is claimed. Each link also holds a 2 XLM deposit that Stellar needs, which goes back to the sender when the link closes. Agents can read Stellar claim links but never make or take one back. The hosted MCP connector has no Stellar rule tools; Stellar agents use the local MCP server or the SDK.</li>
           </ul>
         </div>
       </section>
