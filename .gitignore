@@ -13,3 +13,4 @@ public/brand/
 .stellar-watcher-state.json
 sdk/dist
 .env
+.superpowers/
