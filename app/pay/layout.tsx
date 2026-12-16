@@ -3,11 +3,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { WalletButton } from "@/components/app/AppShell";
 import { WalletProvider } from "@/components/app/WalletProvider";
+import { ChainRailProvider } from "@/components/app/ChainRail";
 import { LogoMark, Wordmark } from "@/components/Logo";
 
 export const metadata: Metadata = {
   title: "Pay on Bridle",
-  description: "A payment request on NEAR. Check the details, then pay.",
+  description: "A payment request on NEAR or Stellar. Check the details, then pay.",
 };
 
 /**
@@ -17,6 +18,7 @@ export const metadata: Metadata = {
 export default function PayLayout({ children }: { children: ReactNode }) {
   return (
     <WalletProvider>
+      <ChainRailProvider>
       <div className="flex min-h-screen flex-col bg-paper text-ink dark:bg-dark-bg dark:text-white">
         <header className="border-b border-line dark:border-dark-border">
           <div className="mx-auto flex h-16 w-full max-w-[1100px] items-center justify-between gap-3 px-4 sm:px-6">
@@ -38,6 +40,7 @@ export default function PayLayout({ children }: { children: ReactNode }) {
           Bridle · Steer your agents, don&rsquo;t trust them. Test tokens only.
         </footer>
       </div>
+      </ChainRailProvider>
     </WalletProvider>
   );
 }

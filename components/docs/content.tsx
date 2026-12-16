@@ -939,7 +939,7 @@ function StatusPage() {
                   <p className="font-mono text-[10px] uppercase tracking-wider text-mute dark:text-dark-mute font-semibold">Not yet, or not claimed</p>
                   <ul className="space-y-2.5 text-xs text-mute dark:text-dark-mute leading-relaxed">
                     <li>Solana signing. It is planned, not built.</li>
-                    <li>Sending, payment requests and claim links on Stellar, and Stellar on the hosted MCP endpoint. Agents on Stellar use the local MCP server or the SDK.</li>
+                    <li>Claim links on Stellar, and Stellar on the hosted MCP endpoint. Agents on Stellar use the local MCP server or the SDK.</li>
                     <li>Mainnet. Everything runs on testnets with test assets.</li>
                     <li>An independent audit. The self-audit is done and published; no audit firm has reviewed the contract. See audit progress below.</li>
                     <li>Arbitrary contract calls. Every payment is a plain transfer.</li>
@@ -1190,6 +1190,17 @@ function StellarPage() {
               Your agent pays from the rule, inside its limits. Follow every payment on{" "}
               <Link href="/app/watch?chain=stellar" className="underline text-accent dark:text-[#46D9A4]">Watch</Link>.
             </li>
+            <li>
+              Before you hand the agent its key, try a payment on{" "}
+              <Link href="/app/agent?chain=stellar" className="underline text-accent dark:text-[#46D9A4]">Test your agent</Link>, then give your AI
+              app its own Stellar account from{" "}
+              <Link href="/app/connect?chain=stellar" className="underline text-accent dark:text-[#46D9A4]">Connect your agent</Link>.
+            </li>
+            <li>
+              Pay anyone XLM from{" "}
+              <Link href="/app/send?chain=stellar" className="underline text-accent dark:text-[#46D9A4]">Send a payment</Link>, or ask to be paid with a{" "}
+              <Link href="/app/request?chain=stellar" className="underline text-accent dark:text-[#46D9A4]">payment request</Link> link.
+            </li>
           </ol>
         </div>
 
@@ -1248,7 +1259,7 @@ function StellarPage() {
             <li>The payment is a plain Stellar Asset Contract transfer, not a live x402 facilitator integration.</li>
             <li>Any wallet in the Connect wallet list can sign rules. Linking Telegram also needs a wallet that can sign messages: Albedo cannot, so use another wallet, such as Varial (Freighter) or xBull, for that step.</li>
             <li>The contract has no by-owner index: the app finds your rules by scanning, and you can track one by id.</li>
-            <li>Sending, payment requests, claim links, agent testing and agent connections (MCP) are on the NEAR chain only.</li>
+            <li>Claim links are on the NEAR chain only for now. The hosted MCP connector is NEAR-only; Stellar agents use the local MCP server or the SDK.</li>
           </ul>
         </div>
       </section>

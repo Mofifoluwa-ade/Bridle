@@ -1,5 +1,7 @@
 "use client";
 
+import { RailView } from "@/components/app/ChainRail";
+import { StellarConnect } from "@/components/app/stellar/StellarPages";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/app/ConfirmDialog";
@@ -224,7 +226,7 @@ function Connect() {
   );
 }
 
-export default function ConnectPage() {
+function NearConnectPage() {
   return (
     <>
       <PageHeader title="Connect your agent" lead="One link lets an AI app act as your agent. It can only work inside the rules you sign." />
@@ -235,4 +237,8 @@ export default function ConnectPage() {
       </div>
     </>
   );
+}
+
+export default function ConnectPage() {
+  return <RailView near={<NearConnectPage />} stellar={<div className="mx-auto max-w-[760px]"><StellarConnect /></div>} />;
 }

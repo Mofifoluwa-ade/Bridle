@@ -12,6 +12,7 @@ export function PaymentHero({
   memo,
   exists,
   children,
+  network = "NEAR",
 }: {
   label: string;
   /** Pass a node (an input) when the payer chooses the amount, or the formatted amount. */
@@ -20,6 +21,8 @@ export function PaymentHero({
   memo?: string;
   exists: boolean | null;
   children?: ReactNode;
+  /** Which chain the payment settles on. */
+  network?: "NEAR" | "Stellar";
 }) {
   return (
     <section className="pay-hero relative overflow-hidden rounded-[28px] bg-ink p-6 text-white shadow-[0_24px_60px_-28px_rgba(14,17,22,0.7)] sm:p-9">
@@ -31,7 +34,7 @@ export function PaymentHero({
             <span className="h-1.5 w-1.5 rounded-full bg-accent-dark" />
             {label}
           </span>
-          <span className="rounded-full border border-white/10 px-3 py-1.5 font-mono text-[11px] uppercase tracking-label text-white/55">NEAR testnet</span>
+          <span className="rounded-full border border-white/10 px-3 py-1.5 font-mono text-[11px] uppercase tracking-label text-white/55">{network} testnet</span>
         </div>
 
         <div className="mt-8 flex items-end gap-3">{amount}</div>
@@ -60,7 +63,7 @@ export function PaymentHero({
 
         <p className="mt-5 flex items-start gap-2 text-[12.5px] leading-relaxed text-white/50">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0" aria-hidden><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
-          Anyone can make a link like this. Check the account is the one you mean. Payments on NEAR cannot be reversed.
+          Anyone can make a link like this. Check the account is the one you mean. Payments on {network} cannot be reversed.
         </p>
       </div>
     </section>

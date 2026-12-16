@@ -79,10 +79,19 @@ controls; rule cards show watchers, a freeze end time and the fee rate.
   static "NEAR testnet · v0.1" line; `?chain=stellar` deep link; choice
   saved per browser) reconfigures the whole app
   (`components/app/ChainRail.tsx`). On Stellar the sidebar shows
-  Dashboard, Spending rules, Create new rule and Watch; the header shows
-  "Stellar testnet" and a Connect wallet button (wallet name, change and disconnect once connected); NEAR-only pages (send,
-  request, agent testing, connect, proposals) show a "switch to NEAR"
-  notice.
+  Dashboard, Spending rules, Create new rule, Watch, Send a payment, Request a
+  payment, Test your agent and Connect an agent; the header shows
+  "Stellar testnet" and a Connect wallet button (wallet name, change and disconnect once connected). Proposals stay
+  NEAR-only and send you back to the dashboard on Stellar.
+  - `/app/send`: a plain XLM transfer on the native Stellar Asset Contract
+    (`transfer(from, to, amount)`), signed in the wallet. Not a rule payment.
+  - `/app/request`: a `/pay?chain=stellar&to=G…&amount=…&memo=…` link and QR
+    code. `/pay` shows the payer the request and signs one XLM transfer.
+  - `/app/agent`: simulates `propose_payment` as the rule's agent (nothing is
+    signed), and, when the connected wallet is the agent, sends it for real.
+  - `/app/connect`: makes an agent keypair in the browser (kept only there),
+    funds it with Friendbot, links to a rule for it, and copies the local MCP
+    setup. The hosted MCP endpoint is NEAR-only.
   - `/app`: Stellar dashboard: wallet, mandate/escrow/spent totals, mandate
     cards, recent contract activity.
   - `/app/mandates`: Stellar mandate cards (status, spent vs cap, escrow,

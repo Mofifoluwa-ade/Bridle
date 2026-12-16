@@ -149,10 +149,11 @@ export interface StellarInvocation {
     | "escrow"
     | "set_watchers"
     | "freeze"
-    | "unfreeze";
+    | "unfreeze"
+    | "transfer";
   args: Record<string, string | number | string[]>;
   /** Who must authorize (require_auth in the contract). */
-  signer: "owner" | "agent" | "watcher" | "none";
+  signer: "owner" | "agent" | "watcher" | "sender" | "none";
 }
 
 export function createMandateInvocation(
@@ -272,3 +273,16 @@ export function unfreezeInvocation(contractId: string, mandateId: number): Stell
 export const MAX_WATCHERS = 5;
 export const MIN_HOLD_SECS = 60;
 export const MAX_HOLD_SECS = 7 * 24 * 60 * 60;
+
+/**
+ * A plain token transfer on a Stellar Asset Contract (native XLM by default):
+ * `transfer(from, to, amount)`. Used by Send and payment requests; no rule involved.
+ */
+export function transferInvocation(assetContract: string, from: string, to: string, amount: bigint): StellarInvocation {
+  return {
+    contractId: assetContract,
+    method: "transfer",
+    signer: "sender",
+    args: { from, to, amount: amount.toString() },
+  };
+}

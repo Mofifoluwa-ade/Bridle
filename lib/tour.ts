@@ -107,14 +107,14 @@ export const STELLAR_TOUR_STEPS: TourStep[] = [
   {
     id: 4,
     questNumber: "STEP 4",
-    targetId: "tour-nav-watch",
+    targetId: "tour-nav-agent",
     fallbackTargetId: "tour-nav-dashboard",
-    title: "Watch payments",
+    title: "Test your agent",
     description:
-      "See every payment, approval, deposit, withdrawal and revoke the contract records, read straight from Stellar testnet.",
-    actionText: "Open Watch",
+      "Check a payment against the rule and see whether the contract would pay it, hold it for your approval or block it. Checking signs nothing.",
+    actionText: "Test payment",
     route: "/app",
-    go: "/app/watch",
+    go: "/app/agent",
   },
 ];
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { RailView } from "@/components/app/ChainRail";
+import { StellarSend } from "@/components/app/stellar/StellarPages";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ClaimLinks } from "@/components/app/ClaimLinks";
@@ -13,7 +15,7 @@ import { explainLinkError, failedWithoutFunding } from "@/lib/linkdropErrors";
 import { accountExists, feeConfig } from "@/lib/near";
 import { buildRequestLink, cleanMemo } from "@/lib/request";
 
-export default function SendPage() {
+function NearSendPage() {
   const router = useRouter();
   const { accountId, call, signIn } = useWallet();
   const [mode, setMode] = useState<"account" | "link">("account");
@@ -201,4 +203,8 @@ export default function SendPage() {
       </div>
     </>
   );
+}
+
+export default function SendPage() {
+  return <RailView near={<NearSendPage />} stellar={<StellarSend />} />;
 }

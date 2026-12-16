@@ -26,16 +26,8 @@ import { submitInvocation, type TxState } from "@/lib/stellar/transport";
 import { useRail } from "@/components/app/ChainRail";
 import { saveMandateId } from "@/lib/stellar/saved";
 
-/** Stellar account ids are 56 chars, G + base32. Contract ids start with C. */
-export const isStellarAccount = (s: string) => /^G[A-Z2-7]{55}$/.test(s.trim());
-
-/** Parse an XLM amount (7 decimals) into stroops. Null when invalid. */
-export function parseXlm(s: string): bigint | null {
-  const t = s.trim();
-  if (!/^\d+(\.\d{1,7})?$/.test(t)) return null;
-  const [whole, frac = ""] = t.split(".");
-  return BigInt(whole) * 10_000_000n + BigInt(frac.padEnd(7, "0") || "0");
-}
+export { isStellarAccount, parseXlm } from "@/lib/stellar/xlm";
+import { isStellarAccount, parseXlm } from "@/lib/stellar/xlm";
 
 const short = (s: string) => (s.length > 14 ? `${s.slice(0, 8)}…${s.slice(-6)}` : s);
 
@@ -98,8 +90,8 @@ const ACTION_LABEL: Record<string, string> = {
   approve_payment: "Approval",
   revoke: "Revoke",
 };
-export function StellarMandateForm({ initialMandateId = "" }: { initialMandateId?: string } = {}) {
-  const [agent, setAgent] = useState("");
+export function StellarMandateForm({ initialMandateId = "", initialAgent = "" }: { initialMandateId?: string; initialAgent?: string } = {}) {
+  const [agent, setAgent] = useState(initialAgent);
   const [payee, setPayee] = useState("");
   const [perTx, setPerTx] = useState("10");
   const [total, setTotal] = useState("100");

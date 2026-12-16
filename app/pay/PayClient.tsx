@@ -14,18 +14,28 @@ import { useNow } from "@/hooks/usePoll";
 import { formatNear, nsToMs, parseNear, unitOfMandate } from "@/lib/format";
 import { parseRequest } from "@/lib/request";
 import type { Mandate } from "@/lib/types";
+import { StellarPay } from "@/components/app/stellar/StellarPay";
 
 const DAY_MS = 86_400_000;
 
 export default function PayClient() {
   return (
     <>
-      <NeedsContract>
-        <Suspense fallback={null}>
-          <Body />
-        </Suspense>
-      </NeedsContract>
+      <Suspense fallback={null}>
+        <Pick />
+      </Suspense>
     </>
+  );
+}
+
+/** A Stellar request (?chain=stellar) is a plain XLM transfer; everything else is NEAR. */
+function Pick() {
+  const sp = useSearchParams();
+  if (sp.get("chain") === "stellar") return <StellarPay />;
+  return (
+    <NeedsContract>
+      <Body />
+    </NeedsContract>
   );
 }
 

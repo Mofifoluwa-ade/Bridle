@@ -1,5 +1,7 @@
 "use client";
 
+import { RailView } from "@/components/app/ChainRail";
+import { StellarTestAgent } from "@/components/app/stellar/StellarPages";
 import { ChainSelect, ChainTag } from "@/components/app/ChainSelect";
 import { useEffect, useState } from "react";
 import { NeedsContract } from "@/components/app/Gate";
@@ -11,7 +13,7 @@ import { CHAINS, CONFIG } from "@/lib/config";
 import { formatNear, formatNearWithUsd, money, parseUnits, unitDecimals, unitOfMandate, validAddress } from "@/lib/format";
 import type { Chain } from "@/lib/types";
 
-export default function Agent() {
+function NearAgent() {
   return (
     <>
       <PageHeader
@@ -182,4 +184,8 @@ function Body() {
       </div>
     </>
   );
+}
+
+export default function Agent() {
+  return <RailView near={<NearAgent />} stellar={<StellarTestAgent />} />;
 }

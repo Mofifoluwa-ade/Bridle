@@ -145,7 +145,8 @@ function StellarNewMandate() {
 function StellarFormWithParams() {
   const sp = useSearchParams();
   const id = sp.get("mandate")?.trim() ?? "";
-  return <StellarMandateForm initialMandateId={/^\d+$/.test(id) ? id : ""} />;
+  const agent = sp.get("agent") ?? "";
+  return <StellarMandateForm initialMandateId={/^\d+$/.test(id) ? id : ""} initialAgent={/^G[A-Z2-7]{55}$/.test(agent) ? agent : ""} />;
 }
 
 function NearNewMandate() {

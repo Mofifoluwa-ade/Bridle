@@ -1,5 +1,7 @@
 "use client";
 
+import { RailView } from "@/components/app/ChainRail";
+import { StellarRequest } from "@/components/app/stellar/StellarPages";
 import { useEffect, useState } from "react";
 import { Btn, Card, Field, Label, Notice, PageHeader, monoInputCls } from "@/components/app/ui";
 import { useWallet } from "@/components/app/WalletProvider";
@@ -7,7 +9,7 @@ import { parseNear, validNearAccount } from "@/lib/format";
 import { QrCode } from "@/components/app/QrCode";
 import { buildRequestLink } from "@/lib/request";
 
-export default function RequestPage() {
+function NearRequestPage() {
   const { accountId } = useWallet();
   const [to, setTo] = useState("");
   const [amount, setAmount] = useState("1");
@@ -91,4 +93,8 @@ export default function RequestPage() {
       </div>
     </>
   );
+}
+
+export default function RequestPage() {
+  return <RailView near={<NearRequestPage />} stellar={<StellarRequest />} />;
 }

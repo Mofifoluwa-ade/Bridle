@@ -1,6 +1,6 @@
 {
   "name": "bridle-sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Use a Bridle spending rule from code: read the limits, dry-run a payment, and propose it as the agent. The contract decides; the SDK can never change a rule.",
   "license": "MIT",
   "repository": {

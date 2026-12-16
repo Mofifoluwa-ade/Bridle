@@ -165,7 +165,7 @@ const NAV_ITEMS: NavItem[] = [
 
 /** Pages that have a Stellar version; the rest of the app is NEAR only. */
 const STELLAR_NAV_ITEMS: NavItem[] = NAV_ITEMS.filter((item) =>
-  ["/app", "/app/mandates", "/app/watch"].includes(item.href),
+  ["/app", "/app/mandates", "/app/watch", "/app/send", "/app/request", "/app/agent", "/app/connect"].includes(item.href),
 );
 
 const ADMIN_ITEM: NavItem = {
@@ -258,7 +258,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isAdmin = (!!accountId && accountId === CONFIG.contractId) || isStellarAdmin(stellarAddress);
   const baseNav = stellar ? STELLAR_NAV_ITEMS : NAV_ITEMS;
   const navItems = isAdmin ? [...baseNav, ADMIN_ITEM] : baseNav;
-  const tabs = stellar ? TABS.filter((t) => t.href !== "/app/send") : TABS;
+  const tabs = TABS;
   // Switching chain keeps you on the same page when the other chain has it.
   const onRailSwitch = (next: Rail) => {
     if (!railSupportsPath(next, path)) router.push("/app");

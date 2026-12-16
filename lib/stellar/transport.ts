@@ -81,6 +81,8 @@ export function encodeInvocationArgs(inv: StellarInvocation): StellarArg[] {
     }
     case "freeze":
       return [u64("mandate_id", need("mandate_id")), addr("watcher", need("watcher"))];
+    case "transfer":
+      return [addr("from", need("from")), addr("to", need("to")), i128("amount", need("amount"))];
     case "unfreeze":
     case "revoke":
     case "get_mandate":
