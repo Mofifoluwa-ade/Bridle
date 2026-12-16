@@ -11,7 +11,7 @@ import { useTour } from "@/components/app/SpotlightTour";
 import { useTelegram } from "@/hooks/useTelegram";
 import { useRail, useStellarAddress } from "@/components/app/ChainRail";
 import { useSavedMandateIds } from "@/components/app/stellar/useStellarData";
-import { STELLAR, usingSupersededContract } from "@/lib/stellar/config";
+import { STELLAR } from "@/lib/stellar/config";
 import { latestLedger } from "@/lib/stellar/read";
 
 export default function Settings() {
@@ -370,7 +370,6 @@ function StellarConnection() {
   const { stellarWalletState, connectStellarWallet, disconnectStellarWallet } = useRail();
   const address = useStellarAddress();
   const tracked = useSavedMandateIds();
-  const superseded = usingSupersededContract();
   const health = usePoll("stellar-health", () => latestLedger(), 15000);
   const s = stellarWalletState;
   const linked = s.status === "connected" || s.status === "wrong-network";
@@ -445,8 +444,8 @@ function StellarConnection() {
               </div>
               <div className="p-4 rounded-2xl bg-paper dark:bg-dark-bg border border-line dark:border-dark-border">
                 <dt className="text-xs text-mute dark:text-dark-mute">Escrow model</dt>
-                <dd className={`mt-1 font-semibold ${superseded ? "text-bad" : "text-ink dark:text-white"}`}>
-                  {superseded ? "Pooled (unsafe)" : "Per rule"}
+                <dd className="mt-1 font-semibold text-ink dark:text-white">
+                  Per rule
                 </dd>
               </div>
               <div className="p-4 rounded-2xl bg-paper dark:bg-dark-bg border border-line dark:border-dark-border">

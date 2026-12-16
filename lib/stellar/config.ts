@@ -11,11 +11,10 @@
  * facilitator integration. Do not claim otherwise in UI copy.
  */
 /**
- * The first bridle_policy deployment: pooled escrow, no `deposit`. Any
- * caller could withdraw or pay out the pool, so it must not hold funds.
- * The app warns when it is still the configured contract.
+ * The live bridle_policy deployment: per-rule escrow (each rule holds only
+ * its own deposits). Deployed 15 Dec 2026 from the Stellar deployer account.
  */
-export const SUPERSEDED_POLICY_CONTRACT = "CDEG2CHCISCL4VL3DO4ANBV6PWOTN3WNGA3EVYWBKXBYPPJZKUCHJELN";
+export const POLICY_CONTRACT = "CDJA762DJFS2QSP3634CTGHCC6NGLXZKZE5WFCQUH4PTQXEVSHQOORJZ";
 
 export const STELLAR = {
   enabled: process.env.NEXT_PUBLIC_STELLAR_ENABLED !== "false",
@@ -29,14 +28,10 @@ export const STELLAR = {
   horizon:
     process.env.NEXT_PUBLIC_STELLAR_HORIZON ||
     "https://horizon-testnet.stellar.org",
-  /**
-   * bridle_policy deployment. This fallback is the FIRST deployment
-   * (pooled escrow, no `deposit`), which is superseded: replace it with the
-   * redeployed per-mandate-escrow contract id (or set the env var).
-   */
+  /** bridle_policy deployment (per-rule escrow). */
   policyContract:
     process.env.NEXT_PUBLIC_STELLAR_POLICY_CONTRACT ||
-    SUPERSEDED_POLICY_CONTRACT,
+    POLICY_CONTRACT,
   /** Native XLM SAC on testnet. */
   nativeAsset:
     "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
@@ -47,11 +42,6 @@ export const STELLAR = {
   explorerAccount: (id: string) =>
     `https://stellar.expert/explorer/testnet/account/${id}`,
 } as const;
-
-/** True while the app still points at the unsafe first deployment. */
-export function usingSupersededContract(): boolean {
-  return STELLAR.policyContract === SUPERSEDED_POLICY_CONTRACT;
-}
 
 export function stellarEnabled(): boolean {
   return STELLAR.enabled;

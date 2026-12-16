@@ -14,11 +14,11 @@ plain Stellar Asset Contract (SAC) transfer through the policy contract,
 **not** a live x402 facilitator integration. x402 is the intended caller.
 
 Contract source and demo: https://github.com/Mofifoluwa-ade/bridle-stellar
-Testnet deployment: redeploy the per-mandate-escrow contract and set
-`NEXT_PUBLIC_STELLAR_POLICY_CONTRACT`. The first deployment
-(`CDEG2CHCISCL4VL3DO4ANBV6PWOTN3WNGA3EVYWBKXBYPPJZKUCHJELN`) pooled escrow
-per asset, so any account could create a mandate and withdraw other
-owners' funds; it is superseded and must not be used.
+Testnet deployment: `CDJA762DJFS2QSP3634CTGHCC6NGLXZKZE5WFCQUH4PTQXEVSHQOORJZ`,
+with per-mandate escrow (each rule holds only its own deposits). It is the
+default in `lib/stellar/config.ts`; `NEXT_PUBLIC_STELLAR_POLICY_CONTRACT`
+overrides it. The first deployment (`CDEG2CH…`) pooled escrow and is retired;
+the app no longer points at it.
 
 ## What is wired in this repo
 
@@ -94,8 +94,6 @@ owners' funds; it is superseded and must not be used.
     - Sidebar Docs and `/app/docs` open `/docs#stellar`, a Stellar page in
       the public docs (escrow, methods, error codes, alerts, limits). The
       Status page lists the Stellar rail.
-    - Every Stellar page warns while the configured contract is still the
-      superseded first deployment (`usingSupersededContract()`).
   - User-facing pages carry no developer instructions (env vars, CLI,
     scripts); those belong in the MCP / SDK docs and this file.
   - Any new page or copy must handle both chains: add it to

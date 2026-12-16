@@ -1237,10 +1237,6 @@ function StellarPage() {
             <li>Any wallet in the Connect wallet list can sign rules. Linking Telegram also needs a wallet that can sign messages: Albedo cannot, so use another wallet, such as Varial (Freighter) or xBull, for that step.</li>
             <li>The contract has no by-owner index: the app finds your rules by scanning, and you can track one by id.</li>
             <li>Sending, payment requests, claim links, agent testing and agent connections (MCP) are on the NEAR chain only.</li>
-            <li>
-              The first Stellar contract pooled escrow and is unsafe. While the app still uses it, every Stellar page
-              warns you not to deposit.
-            </li>
           </ul>
         </div>
       </section>

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Btn, Card, LinkBtn, Notice, Pill, monoInputCls } from "@/components/app/ui";
 import { useRail } from "@/components/app/ChainRail";
 import { formatStroops, stellarEventAlert, type StellarPolicyEvent } from "@/lib/stellar/events";
-import { STELLAR, usingSupersededContract } from "@/lib/stellar/config";
+import { STELLAR } from "@/lib/stellar/config";
 import { mandateStatus, roleOf, type MandateStatus, type StellarMandateView } from "@/lib/stellar/read";
 import { forgetMandateId, saveMandateId } from "@/lib/stellar/saved";
 import { shortAddr } from "@/lib/format";
@@ -97,7 +97,7 @@ export function StellarMandateCard({
         </div>
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
-        <Row k="Escrow" v={m.escrow === null ? "pooled (old contract)" : xlm(m.escrow)} />
+        <Row k="Escrow" v={xlm(m.escrow ?? 0n)} />
         <Row k="Per payment" v={xlm(m.perTxCap)} />
         <Row k="Review above" v={m.reviewThreshold > 0n ? xlm(m.reviewThreshold) : "off"} />
         <Row k="Expires" v={status === "Expired" ? "expired" : `in ${daysLeft} day${daysLeft === 1 ? "" : "s"}`} />
@@ -212,50 +212,3 @@ export function StellarScopeNote() {
   );
 }
 
-/**
- * Shown on every Stellar page while the app still points at the first
- * bridle_policy deployment, whose pooled escrow any caller could drain.
- */
-/** Slim one-line notice, the same weight as NEAR's. Details open on demand; dismissed per browser session. */
-export function SupersededContractNotice() {
-  const [hidden, setHidden] = useState(false);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    try {
-      setHidden(window.sessionStorage.getItem("bridle:stellar-notice") === "1");
-    } catch {}
-  }, []);
-  if (!usingSupersededContract() || hidden) return null;
-  return (
-    <div className="mb-3.5 rounded-xl border border-warn/30 bg-warn-tint/20 px-3.5 py-2 text-xs text-warn dark:bg-warn-tint/10">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="flex-none font-semibold">Notice:</span>
-          <span className="truncate">Do not deposit XLM into a Stellar rule yet.</span>
-          <button type="button" onClick={() => setOpen((v) => !v)} className="flex-none font-semibold underline underline-offset-2">
-            {open ? "Hide" : "Why"}
-          </button>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setHidden(true);
-            try {
-              window.sessionStorage.setItem("bridle:stellar-notice", "1");
-            } catch {}
-          }}
-          aria-label="Dismiss"
-          className="flex h-9 w-9 flex-none items-center justify-center rounded text-[12px] text-mute hover:text-ink dark:hover:text-white"
-        >
-          ✕
-        </button>
-      </div>
-      {open && (
-        <p className="pb-1.5 text-[12.5px] leading-relaxed text-ink/80 dark:text-white/80">
-          Bridle on Stellar still runs an older contract that does not keep each rule&apos;s escrow separate. Creating rules
-          and looking around is fine; hold off on deposits until it is updated.
-        </p>
-      )}
-    </div>
-  );
-}

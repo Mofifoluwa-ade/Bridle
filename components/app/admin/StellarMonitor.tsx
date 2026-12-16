@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import { AreaChart, ChartNote } from "@/components/app/charts";
-import { Card, Empty, Label, Notice, Skeleton } from "@/components/app/ui";
+import { Card, Empty, Label, Skeleton } from "@/components/app/ui";
 import { Row, StatCard, Tile } from "@/components/app/admin/parts";
 import { STATUS_TONE, StellarEventRow } from "@/components/app/stellar/StellarParts";
 import { useXlmPrice } from "@/hooks/useXlmBalance";
 import type { Live } from "@/hooks/usePoll";
 import { bucketDaily, cumulativeDaily, sum, windowChange } from "@/lib/adminStats";
 import { shortAddr, timeAgo } from "@/lib/format";
-import { STELLAR, usingSupersededContract } from "@/lib/stellar/config";
+import { STELLAR } from "@/lib/stellar/config";
 import { stellarStats, xlmNumber, type StellarOverview } from "@/lib/stellar/admin";
 import { formatStroops } from "@/lib/stellar/events";
 import type { MandateStatus, StellarMandateView } from "@/lib/stellar/read";
@@ -57,11 +57,6 @@ export function StellarMonitor({ live }: { live: Live<StellarOverview> }) {
 
   return (
     <div className="space-y-5">
-      {usingSupersededContract() && (
-        <Notice tone="bad" title="Stellar is on the outdated contract">
-          The configured contract keeps one shared escrow for every rule. Redeploy and point the app at the new contract before anyone deposits.
-        </Notice>
-      )}
       {d.truncated && <p className="text-xs text-mute dark:text-dark-mute">Showing the first {d.mandates.length} rules.</p>}
 
       <div className="flex flex-wrap items-center justify-between gap-3">

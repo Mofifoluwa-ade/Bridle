@@ -380,7 +380,7 @@ export function StellarDashboard() {
                       </div>
                     </div>
                     <p className="mt-2 text-[10.5px] text-mute dark:text-dark-mute">
-                      Stellar · {xlm(m.perTxCap)} max per payment · {m.escrow === null ? "pooled escrow" : `${xlm(m.escrow)} in escrow`}
+                      Stellar · {xlm(m.perTxCap)} max per payment · {xlm(m.escrow ?? 0n)} in escrow
                     </p>
                   </Link>
                 );

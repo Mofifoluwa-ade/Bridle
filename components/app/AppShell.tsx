@@ -13,7 +13,7 @@ import { GettingStartedModal } from "./GettingStartedModal";
 import { useTour } from "./SpotlightTour";
 import { useAccountBalance } from "@/hooks/useNearBalance";
 import { RailSwitcher, railSupportsPath, useRail, useStellarAddress, type Rail } from "./ChainRail";
-import { StellarWalletButton, SupersededContractNotice } from "./stellar/StellarParts";
+import { StellarWalletButton } from "./stellar/StellarParts";
 import { isStellarAdmin } from "@/lib/stellar/admin";
 
 type SubNavItem = {
@@ -739,7 +739,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main className="flex-1 w-full max-w-page mx-auto px-3.5 sm:px-7 py-4 sm:py-5 pb-28 md:pb-5 animate-fade-in min-w-0">
           {!stellar && !CONFIG.contractId && <SetupNotice />}
           {!stellar && <PausedNotice />}
-          {stellar && <SupersededContractNotice />}
           {stellar && !railSupportsPath("stellar", path) ? <NearOnlyPage /> : children}
         </main>
       </div>
