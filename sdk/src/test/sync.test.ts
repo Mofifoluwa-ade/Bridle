@@ -10,7 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const sdk = path.join(here, "..", "..", "src");
 const mcp = path.join(here, "..", "..", "..", "mcp", "src");
 
-for (const f of ["policy.ts", "units.ts", "types.ts"]) {
+for (const f of ["policy.ts", "units.ts", "types.ts", "stellar.ts", "stellarRpc.ts"]) {
   test(`${f} matches the MCP server's copy`, (t) => {
     if (!fs.existsSync(path.join(mcp, f))) return t.skip("mcp sources not present (installed package)");
     assert.equal(fs.readFileSync(path.join(sdk, f), "utf8"), fs.readFileSync(path.join(mcp, f), "utf8"));

@@ -2,7 +2,7 @@
 
 Bridle lets an AI agent spend within limits its owner signs once. A NEAR contract checks every payment. The agent proposes, the contract decides, and the owner keeps a veto.
 
-Status: NEAR testnet, version 0.1. Base and Robinhood Chain signing through NEAR Chain Signatures verified end to end on testnet (USDC on Base Sepolia 2026-11-07, USDG on Robinhood Chain testnet 2026-12-02). Solana is planned, not built. A Stellar testnet rail is live too: the bridle_policy Soroban contract enforces the same kind of rule and pays XLM from each rule's own escrow. The MCP server covers NEAR rules only; on Stellar the agent calls propose_payment on the contract with its own Stellar account. On testnet for now. Report "cleared" unless the proposal shows it was executed.
+Status: NEAR testnet, version 0.1. Base and Robinhood Chain signing through NEAR Chain Signatures verified end to end on testnet (USDC on Base Sepolia 2026-11-07, USDG on Robinhood Chain testnet 2026-12-02). Solana is planned, not built. A Stellar testnet rail is live too: the bridle_policy Soroban contract enforces the same kind of rule and pays XLM from each rule's own escrow. The local MCP server and the SDK also cover Stellar rules (stellar_get_rule, stellar_check_payment, stellar_pay); the hosted endpoint is NEAR-only for now. On testnet for now. Report "cleared" unless the proposal shows it was executed.
 
 - App: https://usebridle.xyz
 - Repo: https://github.com/Mofifoluwa-ade/Bridle
@@ -51,6 +51,11 @@ Without `BRIDLE_AGENT_ACCOUNT` and `BRIDLE_AGENT_KEY` the local server is read-o
 | `get_supported_networks` | Live testnet networks/assets and planned chains |
 | `get_agent_status` | Agent identity, mandate counts and available permissions |
 | `get_payment_receipt` | Destination transaction hash and explorer link after execution |
+| `stellar_get_rule` | A Stellar rule's caps, what is left, escrow, payees, expiry and any freeze |
+| `stellar_check_payment` | Dry run on Stellar: allowed, review (owner approves first) or blocked. Sends nothing |
+| `stellar_pay` | Pay XLM from the rule's escrow. The contract checks and pays in one transaction. Needs `BRIDLE_STELLAR_AGENT_SECRET` |
+
+Stellar settings: `BRIDLE_STELLAR_AGENT_SECRET` (the agent account's `S...` seed, only for `stellar_pay`), and optionally `BRIDLE_STELLAR_CONTRACT` and `BRIDLE_STELLAR_RPC`. Stellar amounts are XLM decimals such as `2.5`. Stellar has no key limited to one contract call, so use a dedicated agent account holding only fee XLM. The Stellar tools are in the source and ship in the next npm release.
 
 There are deliberately no tools to create, change, revoke or veto a mandate. Those are owner actions. An agent cannot widen its own limits.
 

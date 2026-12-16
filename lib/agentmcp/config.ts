@@ -21,3 +21,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     agentKey: (env.BRIDLE_AGENT_KEY ?? "").trim() || null,
   };
 }
+
+export type StellarConfig = {
+  contract?: string;
+  rpc?: string;
+  secret: string | null;
+  /** True when any Stellar setting was given, so a Stellar-only agent can run without BRIDLE_CONTRACT. */
+  configured: boolean;
+};
+
+/** Stellar settings. All optional: without a secret the Stellar tools read and dry-run only. */
+export function loadStellarConfig(env: NodeJS.ProcessEnv = process.env): StellarConfig {
+  const contract = (env.BRIDLE_STELLAR_CONTRACT ?? "").trim() || undefined;
+  const rpc = (env.BRIDLE_STELLAR_RPC ?? "").trim() || undefined;
+  const secret = (env.BRIDLE_STELLAR_AGENT_SECRET ?? "").trim() || null;
+  if (secret && !/^S[A-Z2-7]{55}$/.test(secret)) {
+    throw new Error("BRIDLE_STELLAR_AGENT_SECRET is not a Stellar secret seed (S..., 56 characters).");
+  }
+  return { contract, rpc, secret, configured: Boolean(contract || rpc || secret) };
+}
