@@ -213,4 +213,14 @@ const KEY = "ed25519:3D4YudUahN1nawWogh8pAKSj92sUNMdbZGjn7kERKzYoTy8tnFQuwoGUC51
   assert.ok(verifyNep413({ message: p.message, nonce: new Uint8Array(Buffer.from(p.nonce, "base64")), recipient: PASSKEY_RECIPIENT, publicKey: p.publicKey, signature: p.signature }), "the proof verifies as NEP-413 under the passkey recipient");
 }
 
+// Task 5: when the claim receipt lets someone finish.
+{
+  const { canFinish } = await import("../lib/passkey/gate.ts");
+  assert.equal(canFinish({ passkey: false, keySaved: false, understood: true }), false, "finish needs a backup");
+  assert.equal(canFinish({ passkey: true, keySaved: false, understood: false }), false, "finish needs the box ticked");
+  assert.equal(canFinish({ passkey: true, keySaved: false, understood: true }), true, "a passkey is enough");
+  assert.equal(canFinish({ passkey: false, keySaved: true, understood: true }), true, "a saved key is enough");
+  assert.equal(canFinish({ passkey: true, keySaved: true, understood: true }), true);
+}
+
 console.log("passkey tests passed");

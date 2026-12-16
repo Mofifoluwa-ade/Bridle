@@ -8,13 +8,15 @@ import { claimToAccount, claimToNewAccount, keyBalance, publicKeyOf, validNewNam
 import { accountExists } from "@/lib/near";
 import { StellarClaim } from "@/components/app/stellar/StellarClaim";
 import { isStellarSecret } from "@/lib/stellar/links";
+import { PasskeyBackup } from "@/components/app/PasskeyBackup";
+import { canFinish } from "@/lib/passkey/gate";
 
 type Done = { hash: string; account: string; recoveryKey?: string };
 
 const field =
   "w-full min-w-0 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-3 font-mono text-[15px] text-white placeholder:text-white/30 focus:border-accent-dark focus:outline-none";
 
-function RecoveryKey({ value, saved, onSaved }: { value: string; saved: boolean; onSaved: (v: boolean) => void }) {
+function RecoveryKey({ value, saved, onSaved, also }: { value: string; saved: boolean; onSaved: (v: boolean) => void; also?: boolean }) {
   const [shown, setShown] = useState(false);
   const [copied, setCopied] = useState(false);
   const download = () => {
@@ -27,9 +29,12 @@ function RecoveryKey({ value, saved, onSaved }: { value: string; saved: boolean;
   };
   return (
     <div className="rounded-3xl border border-warn/40 bg-warn/[0.06] p-5 sm:p-6">
-      <p className="font-semibold">Save your recovery key now</p>
+      <p className="font-semibold">{also ? "Also save your recovery key" : "Save your recovery key now"}</p>
       <p className="mt-1.5 text-[14px] leading-relaxed text-mute dark:text-dark-mute">
-        This key is the only way into your new account. Bridle cannot recover it for you. You can import it into any NEAR wallet later using &ldquo;import with private key&rdquo;.
+        {also
+          ? "If you lose your passkey and this key, nobody can get your account back, including us."
+          : "This key is a way into your new account. Bridle cannot recover it for you."}{" "}
+        You can import it into any NEAR wallet later using &ldquo;import with private key&rdquo;.
       </p>
       <p className="mt-4 break-all rounded-xl border border-line bg-white p-3.5 font-mono text-[12.5px] leading-relaxed dark:border-dark-border dark:bg-dark-bg">
         {shown ? value : "•".repeat(48)}
@@ -73,6 +78,10 @@ function NearClaim() {
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [saved, setSaved] = useState(false);
+  const [passkeyDone, setPasskeyDone] = useState(false);
+  const [understood, setUnderstood] = useState(false);
+  const [passkeyOffered, setPasskeyOffered] = useState(false);
+  const finished = canFinish({ passkey: passkeyDone, keySaved: saved, understood });
 
   useEffect(() => {
     const h = window.location.hash.slice(1);
@@ -115,13 +124,13 @@ function NearClaim() {
     };
   }, [existing]);
 
-  // Do not let the page close on a new account whose key has not been saved.
+  // Do not let the page close on a new account until it is backed up.
   useEffect(() => {
-    if (!done?.recoveryKey || saved) return;
+    if (!done?.recoveryKey || finished) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [done, saved]);
+  }, [done, finished]);
 
   const nameOk = validNewName(name) && avail !== false;
   const existingOk = validNearAccount(existing) && existsAcct !== false;
@@ -156,10 +165,25 @@ function NearClaim() {
         memo={memo}
         hash={done.hash}
         oneOff={false}
-        extra={done.recoveryKey ? <RecoveryKey value={done.recoveryKey} saved={saved} onSaved={setSaved} /> : undefined}
+        extra={
+          done.recoveryKey ? (
+            <div className="space-y-4">
+              <PasskeyBackup account={done.account} recoveryKey={done.recoveryKey} onDone={() => setPasskeyDone(true)} onOffered={setPasskeyOffered} />
+              <RecoveryKey value={done.recoveryKey} saved={saved} onSaved={setSaved} also={passkeyDone} />
+              <label className="flex cursor-pointer items-start gap-2.5 px-1 text-[14px] leading-snug">
+                <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#0A7C59]" />
+                {passkeyOffered || passkeyDone
+                  ? "I understand nobody can recover this account without my passkey or recovery key."
+                  : "I understand nobody can recover this account without my recovery key."}
+              </label>
+            </div>
+          ) : undefined
+        }
         actions={
-          done.recoveryKey && !saved ? (
-            <p className="text-[13.5px] text-mute dark:text-dark-mute">Save your recovery key to continue.</p>
+          done.recoveryKey && !finished ? (
+            <p className="text-[13.5px] text-mute dark:text-dark-mute">
+              {passkeyDone || saved ? "Tick the box above to continue." : "Back up your account to continue."}
+            </p>
           ) : (
             <LinkBtn href="/" variant="primary">Done</LinkBtn>
           )
