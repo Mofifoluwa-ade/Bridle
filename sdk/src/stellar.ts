@@ -8,7 +8,7 @@ export const XLM_DECIMALS = 7;
 export const STELLAR_TESTNET = {
   rpc: "https://soroban-testnet.stellar.org",
   passphrase: "Test SDF Network ; September 2015",
-  contract: "CDJA762DJFS2QSP3634CTGHCC6NGLXZKZE5WFCQUH4PTQXEVSHQOORJZ",
+  contract: "CCZRQSU3XTSUMBQSOMHYRJOEW5VCL5XR3OWWUM4A237ZDSW5HFL5IQHM",
   explorerTx: (h: string) => `https://stellar.expert/explorer/testnet/tx/${h}`,
 };
 
