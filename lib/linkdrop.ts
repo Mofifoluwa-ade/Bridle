@@ -35,27 +35,54 @@ export function publicKeyOf(secret: string): string | null {
   }
 }
 
+/** The node ran the view and the contract refused (panic, missing method). The network itself worked. */
+export class ContractViewError extends Error {}
+
+/** JSON-RPC error causes that mean the contract answered, not that the network failed. */
+const CONTRACT_CAUSES = new Set(["CONTRACT_EXECUTION_ERROR", "NO_CONTRACT_CODE", "UNKNOWN_ACCOUNT"]);
+
 async function rpc<T = any>(method: string, params: unknown): Promise<T> {
   const res = await rpcFetch(JSON.stringify({ jsonrpc: "2.0", id: "bridle", method, params }), { endpoints: [CONFIG.rpc, ...CONFIG.rpcFallbacks] });
   if (!res.ok) throw new Error(`RPC returned ${res.status}`);
   const body = await res.json();
-  if (body.error) throw new Error(typeof body.error.data === "string" ? body.error.data : body.error.message ?? "RPC error");
+  if (body.error) {
+    const e = body.error;
+    const cause = e.cause?.name as string | undefined;
+    const info = e.cause?.info ? JSON.stringify(e.cause.info) : "";
+    const msg = typeof e.data === "string" ? e.data : e.message ?? "RPC error";
+    // Newer nodes report a contract panic as a top-level error instead of inside the result.
+    if ((cause && CONTRACT_CAUSES.has(cause)) || /wasm execution failed|Smart contract panicked|MethodNotFound|MethodResolveError/i.test(`${msg} ${info}`))
+      throw new ContractViewError(`${msg} ${info}`.trim());
+    throw new Error(msg);
+  }
   return body.result as T;
 }
 
+const METHOD_MISSING = /MethodNotFound|MethodResolveError|no such method|method .* not found/i;
+
+/**
+ * The balance this account holds for the key. "missing" when the account has no claim-link
+ * contract; null when it holds nothing for this key. A contract that panics for an unknown key
+ * (the legacy `testnet` linkdrop answers "Key is missing") holds nothing for it: the node ran the
+ * view, so that is an answer, not a network failure. Only a failure to reach the network throws.
+ */
 async function viewKey(account: string, publicKey: string): Promise<bigint | null | "missing"> {
-  const r = await rpc<{ result?: number[]; error?: string }>("query", {
-    request_type: "call_function",
-    finality: "optimistic",
-    account_id: account,
-    method_name: "get_key_balance",
-    args_base64: btoa(JSON.stringify({ key: publicKey })),
-  });
+  let r: { result?: number[]; error?: string };
+  try {
+    r = await rpc<{ result?: number[]; error?: string }>("query", {
+      request_type: "call_function",
+      finality: "optimistic",
+      account_id: account,
+      method_name: "get_key_balance",
+      args_base64: btoa(JSON.stringify({ key: publicKey })),
+    });
+  } catch (e) {
+    if (e instanceof ContractViewError) return METHOD_MISSING.test(e.message) ? "missing" : null;
+    throw e;
+  }
   if (r.error || !r.result) {
-    if (/MethodNotFound|MethodResolveError|no such method|not found/i.test(r.error ?? "")) return "missing";
-    // Any other error is not evidence either way; throw so callers fail safe instead of
-    // treating an RPC failure as "supported" (or as "no link").
-    throw new Error(r.error ?? "RPC returned no result");
+    if (r.error) return METHOD_MISSING.test(r.error) ? "missing" : null;
+    throw new Error("RPC returned no result");
   }
   const v = JSON.parse(new TextDecoder().decode(new Uint8Array(r.result)));
   const n = BigInt(String(v));
@@ -86,13 +113,17 @@ export async function ownClaimsSupported(): Promise<boolean> {
  * under a known public key on the other account, and that shadow must not hide the real link.
  */
 export async function locate(publicKey: string): Promise<{ account: string; amount: bigint } | null> {
+  const accounts = [CONFIG.contractId, LEGACY_LINKDROP_ACCOUNT].filter((a): a is string => !!a);
+  const results = await Promise.allSettled(accounts.map((a) => viewKey(a, publicKey)));
   const found: { account: string; amount: bigint }[] = [];
-  if (CONFIG.contractId) {
-    const own = await viewKey(CONFIG.contractId, publicKey);
-    if (typeof own === "bigint") found.push({ account: CONFIG.contractId, amount: own });
-  }
-  const old = await viewKey(LEGACY_LINKDROP_ACCOUNT, publicKey);
-  if (typeof old === "bigint") found.push({ account: LEGACY_LINKDROP_ACCOUNT, amount: old });
+  results.forEach((res, i) => {
+    if (res.status === "fulfilled" && typeof res.value === "bigint") found.push({ account: accounts[i], amount: res.value });
+  });
+  // If any lookup failed to reach the network we cannot rule out a larger amount there, unless
+  // the link was found on the Bridle contract (the only place new links are made).
+  const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  const ownFound = found.some((f) => f.account === CONFIG.contractId);
+  if (failed && !ownFound) throw failed.reason;
   found.sort((a, b) => (b.amount > a.amount ? 1 : b.amount < a.amount ? -1 : 0));
   return found[0] ?? null;
 }
