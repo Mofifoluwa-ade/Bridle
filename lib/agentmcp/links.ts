@@ -12,6 +12,12 @@ export type LinksDeps = {
   linksContract: string;
   /** The rules contract, which held links made before the links contract (optional). */
   rulesContract?: string;
+  /** Horizon, for Stellar claim links. Without it, Stellar links are refused. */
+  horizon?: string;
+  /** Public key of a Stellar secret (S…), worked out locally. Needed to look up a Stellar link from its secret. */
+  stellarPublicKey?: (secret: string) => string;
+  /** Replace fetch, for tests. */
+  fetch?: typeof fetch;
 };
 
 export class LinkToolError extends Error {}
@@ -121,6 +127,8 @@ const NOT_DEPLOYED = /does not exist|UNKNOWN_ACCOUNT|CodeDoesNotExist|no contrac
 
 /** One link: what happened to it, from its link, secret or public key. */
 export async function getClaimLink(d: LinksDeps, a: { link: string }, nowMs = Date.now()) {
+  const stellarId = stellarLinkId(d, a.link);
+  if (stellarId) return stellarLink(d, stellarId);
   const key = linkPublicKey(a.link);
   try {
     const rec = await d.viewOn<LinkRecord | null>(d.linksContract, "get_link", { key });
@@ -152,6 +160,7 @@ export async function getClaimLink(d: LinksDeps, a: { link: string }, nowMs = Da
 /** The links an account has made, newest first, with what happened to each. */
 export async function listClaimLinks(d: LinksDeps, a: { sender: string; limit?: number }, nowMs = Date.now()) {
   const limit = Math.min(Math.max(a.limit ?? 20, 1), 100);
+  if (STELLAR_ACCOUNT.test(a.sender.trim())) return listStellarLinks(d, a.sender.trim(), Math.min(limit, 50));
   let rows: LinkRecord[];
   try {
     rows = await d.viewOn<LinkRecord[]>(d.linksContract, "list_links_by", { sender: a.sender, from: 0, limit });
@@ -161,4 +170,116 @@ export async function listClaimLinks(d: LinksDeps, a: { sender: string; limit?: 
     throw e;
   }
   return { sender: a.sender, count: rows.length, links: rows.map((l) => describe(l, nowMs)) };
+}
+
+/* ------------------------------------------------------------------ Stellar */
+// A Stellar claim link is a small Stellar account that holds the amount plus a 2 XLM deposit, with the
+// sender as a second signer. It is marked with the home domain usebridle.xyz, and the transaction that
+// made it carries the memo "Bridle claim link". Claiming or taking it back closes the account.
+
+const STELLAR_SECRET = /^S[A-Z2-7]{55}$/;
+const STELLAR_ACCOUNT = /^G[A-Z2-7]{55}$/;
+const LINK_HOME = "usebridle.xyz";
+const LINK_MEMO = "Bridle claim link";
+const LINK_RESERVE = 20_000_000n;
+const STELLAR_NOTE = "Stellar links do not expire: the sender can take the money back until it is claimed. A 2 XLM deposit in the link goes back to the sender when it closes.";
+
+/** The link account a Stellar link, secret or link account id points at; null for anything else. */
+function stellarLinkId(d: LinksDeps, input: string): string | null {
+  const raw = input.trim();
+  const v = (raw.includes("#") ? raw.slice(raw.indexOf("#") + 1) : raw).trim();
+  if (STELLAR_ACCOUNT.test(v)) return v;
+  if (!STELLAR_SECRET.test(v)) return null;
+  if (!d.stellarPublicKey) throw new LinkToolError("Stellar claim links are not supported here.");
+  return d.stellarPublicKey(v);
+}
+
+function stroops(xlm: string | undefined): bigint {
+  const [w, f = ""] = (xlm ?? "0").split(".");
+  return BigInt(w || "0") * 10_000_000n + BigInt((f + "0000000").slice(0, 7));
+}
+
+export function formatXlm(v: bigint): string {
+  const a = v < 0n ? 0n : v;
+  const f = (a % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "");
+  return f ? `${a / 10_000_000n}.${f}` : `${a / 10_000_000n}`;
+}
+
+async function horizon<T>(d: LinksDeps, path: string): Promise<T | null> {
+  if (!d.horizon) throw new LinkToolError("Stellar claim links are not supported here.");
+  const r = await (d.fetch ?? fetch)(`${d.horizon.replace(/\/+$/, "")}${path}`);
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`Horizon returned ${r.status}`);
+  return (await r.json()) as T;
+}
+
+type HAccount = { id: string; home_domain?: string; balances: { asset_type: string; balance: string }[]; signers: { key: string; weight: number }[] };
+type HOp = {
+  type: string;
+  transaction_hash: string;
+  created_at: string;
+  account?: string;
+  funder?: string;
+  starting_balance?: string;
+  from?: string;
+  to?: string;
+  into?: string;
+  asset_type?: string;
+  transaction?: { memo?: string };
+};
+const records = <T>(j: { _embedded?: { records?: T[] } } | null) => j?._embedded?.records ?? [];
+
+/** One Stellar link: waiting, claimed (and by whom) or taken back, with the amount and times. */
+async function stellarLink(d: LinksDeps, id: string) {
+  const [acct, opsPage] = await Promise.all([
+    horizon<HAccount>(d, `/accounts/${id}`),
+    horizon<{ _embedded?: { records?: HOp[] } }>(d, `/accounts/${id}/operations?order=desc&limit=20&join=transactions`),
+  ]);
+  const ops = records(opsPage);
+  const made = ops.find((o) => o.type === "create_account" && o.account === id);
+  const base = { network: "stellar", link_account: id };
+  const notFound = { ...base, status: "not found", note: "This is not a Bridle claim link on Stellar testnet." };
+  if (!made || made.transaction?.memo !== LINK_MEMO) {
+    // A link made by another tool can still carry the mark, so an open marked account counts too.
+    if (!acct || acct.home_domain !== LINK_HOME) return notFound;
+  }
+  const sentAmount = made ? stroops(made.starting_balance) - LINK_RESERVE : null;
+  if (acct) {
+    if (acct.home_domain !== LINK_HOME) return notFound;
+    const bal = stroops(acct.balances.find((b) => b.asset_type === "native")?.balance);
+    return {
+      ...base,
+      status: "waiting to be claimed",
+      state: "Open",
+      amount_xlm: formatXlm(bal - LINK_RESERVE),
+      sender: acct.signers.find((s) => s.key !== id && s.weight > 0)?.key ?? made?.funder ?? null,
+      created_at: made?.created_at ?? null,
+      note: STELLAR_NOTE,
+    };
+  }
+  const merge = ops.find((o) => o.type === "account_merge" && o.account === id);
+  const paid = merge && ops.find((o) => o.transaction_hash === merge.transaction_hash && ((o.type === "payment" && o.from === id && o.asset_type === "native") || (o.type === "create_account" && o.funder === id)));
+  const claimedBy = paid ? (paid.to ?? paid.account ?? null) : merge && made && merge.into !== made.funder ? merge.into ?? null : null;
+  return {
+    ...base,
+    status: !merge ? "closed" : claimedBy ? "claimed" : "taken back by the sender",
+    state: !merge ? "Closed" : claimedBy ? "Claimed" : "Cancelled",
+    amount_xlm: sentAmount === null ? null : formatXlm(sentAmount),
+    sender: made?.funder ?? null,
+    claimed_by: claimedBy,
+    created_at: made?.created_at ?? null,
+    closed_at: merge?.created_at ?? null,
+    note: STELLAR_NOTE,
+  };
+}
+
+/** A Stellar account's claim links, newest first, from the memo on each funding transaction. */
+async function listStellarLinks(d: LinksDeps, sender: string, limit: number) {
+  const page = await horizon<{ _embedded?: { records?: HOp[] } }>(d, `/accounts/${sender}/operations?order=desc&limit=200&join=transactions`);
+  const ids = records(page)
+    .filter((o) => o.type === "create_account" && o.funder === sender && o.account && o.transaction?.memo === LINK_MEMO)
+    .map((o) => o.account!)
+    .slice(0, limit);
+  const links = await Promise.all(ids.map((id) => stellarLink(d, id)));
+  return { network: "stellar", sender, count: links.length, links };
 }

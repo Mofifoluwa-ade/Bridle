@@ -16,8 +16,8 @@ It is deliberately small. The contract is the authority, and this server is a th
 | `get_supported_networks` | Live testnet networks/assets and planned chains |
 | `get_agent_status` | Agent identity, mandate counts and available permissions |
 | `get_payment_receipt` | Destination transaction hash and explorer link after execution |
-| `get_claim_link` | What happened to a NEAR claim link: waiting, claimed and by whom, taken back, expired or failed. Takes the link, its secret or its public key; only the public key is looked up |
-| `list_claim_links` | The claim links an account has made, newest first, with each one's outcome |
+| `get_claim_link` | What happened to a claim link on NEAR or Stellar: waiting, claimed and by whom, taken back, expired or failed. Takes the link, its secret or its public key; only the public key is looked up |
+| `list_claim_links` | The claim links a NEAR account or Stellar address has made, newest first, with each one's outcome |
 | `stellar_get_rule` | A Stellar rule's caps, what is left, escrow, review threshold, payees, expiry and any freeze |
 | `stellar_check_payment` | Dry run on Stellar: `allowed`, `review` or `blocked`, and the rule. Sends nothing |
 | `stellar_pay` | Pays XLM from the rule's escrow as the agent. The contract checks and pays in one transaction |
@@ -32,8 +32,7 @@ Owners can connect an AI app to the hosted Bridle MCP endpoint at `https://usebr
 
 ```bash
 BRIDLE_CONTRACT=bridle.testnet npx -y bridle-mcp   # speaks MCP over stdio
-# Note: the published bridle-mcp 0.1.1 predates Robinhood Chain support in its chain list;
-# use the hosted endpoint or run from source until the next npm release.
+# Version 0.3.0 or later has the Stellar and claim-link tools.
 ```
 
 Most clients launch it for you from their config (see below). From source:
@@ -53,6 +52,7 @@ BRIDLE_CONTRACT=bridle.testnet node dist/index.js
 
 | `BRIDLE_STELLAR_CONTRACT` | no | The `bridle_policy` contract (`C...`). Defaults to Bridle's testnet contract |
 | `BRIDLE_STELLAR_RPC` | no | Defaults to `https://soroban-testnet.stellar.org` |
+| `BRIDLE_STELLAR_HORIZON` | no | For Stellar claim links. Defaults to `https://horizon-testnet.stellar.org` |
 | `BRIDLE_STELLAR_AGENT_SECRET` | for `stellar_pay` | `S...` secret seed of the rule's agent account |
 
 Without the agent account and key, the server is read-only. A Stellar-only agent can leave `BRIDLE_CONTRACT` unset if it sets any `BRIDLE_STELLAR_*` variable; then only the Stellar tools are offered.

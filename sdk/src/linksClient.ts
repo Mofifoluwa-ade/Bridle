@@ -1,3 +1,4 @@
+import { Keypair } from "@stellar/stellar-sdk";
 import { getClaimLink, LINKS_CONTRACT, LinkToolError, linkPublicKey, listClaimLinks, type LinksDeps } from "./links.js";
 
 export type BridleLinksOptions = {
@@ -7,12 +8,14 @@ export type BridleLinksOptions = {
   rulesContract?: string;
   /** NEAR RPC endpoint. Defaults to the public testnet RPC. */
   rpc?: string;
+  /** Stellar Horizon endpoint, for Stellar claim links. Defaults to Stellar testnet. */
+  horizon?: string;
   /** Replace the network layer, for tests. */
   deps?: LinksDeps;
 };
 
 /**
- * Read NEAR claim links: what happened to one, and every link an account made. Read-only by design:
+ * Read claim links on NEAR and Stellar: what happened to one, and every link an account made. Read-only by design:
  * a link pays whoever opens it, outside any rule, so there is no way to make or cancel one here.
  */
 export class BridleLinks {
@@ -23,6 +26,8 @@ export class BridleLinks {
     this.deps = opts.deps ?? {
       linksContract: opts.contract ?? LINKS_CONTRACT,
       rulesContract: opts.rulesContract ?? "bridle.testnet",
+      horizon: opts.horizon ?? "https://horizon-testnet.stellar.org",
+      stellarPublicKey: (secret) => Keypair.fromSecret(secret).publicKey(),
       viewOn: async <T>(account: string, method: string, args: Record<string, unknown> = {}) => {
         const res = await fetch(rpc, {
           method: "POST",
@@ -46,7 +51,7 @@ export class BridleLinks {
     return getClaimLink(this.deps, { link });
   }
 
-  /** The links `sender` has made, newest first, with what happened to each. */
+  /** The links `sender` (a NEAR account or a Stellar address) has made, newest first, with what happened to each. */
   listBy(sender: string, limit?: number) {
     return listClaimLinks(this.deps, { sender, limit });
   }
