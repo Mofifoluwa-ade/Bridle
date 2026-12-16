@@ -5,6 +5,7 @@ import type { WalletManifest } from "@hot-labs/near-connect";
 import type { ChooserTab, StellarChooserSource } from "./WalletProvider";
 import type { StellarWalletOption } from "@/lib/stellar/wallet";
 import { WalletIcon } from "./WalletIcon";
+import { usePasskeyAccount } from "@/hooks/usePasskeyAccount";
 
 export type ChooserEvmProvider = { info: { rdns: string; name: string; icon: string }; provider: unknown };
 
@@ -22,18 +23,24 @@ type Props = {
   // Method syntax on purpose: the parent passes a narrower provider type.
   signInEvm(provider?: unknown, rdns?: string): Promise<void> | void;
   signInNear(walletId?: string): void;
+  signInPasskey(account: string): Promise<void>;
 };
+
+/** The Passkey tab shows wherever passkeys are switched on for this site. */
+const PASSKEYS_ON = Boolean(process.env.NEXT_PUBLIC_PASSKEY_RP_ID);
 
 const TABS: { id: ChooserTab; label: string }[] = [
   { id: "evm", label: "EVM" },
   { id: "near", label: "NEAR" },
   { id: "stellar", label: "Stellar" },
+  { id: "passkey", label: "Passkey" },
 ];
 
 const rowCls =
   "flex w-full items-center justify-between gap-3 min-h-[44px] rounded-xl border border-line bg-paper px-3.5 py-2.5 text-left text-ink transition hover:border-accent/60 disabled:opacity-60 dark:border-dark-border dark:bg-dark-bg dark:text-white dark:hover:border-accent/60";
 
-export default function WalletChooser({ tab, setTab, stellar, evmProviders, nearWallets, connecting, connectionError, clearError, onClose, signInEvm, signInNear }: Props) {
+export default function WalletChooser({ tab, setTab, stellar, evmProviders, nearWallets, connecting, connectionError, clearError, onClose, signInEvm, signInNear, signInPasskey }: Props) {
+  const tabs = TABS.filter((t) => (t.id !== "stellar" || stellar) && (t.id !== "passkey" || PASSKEYS_ON));
   // Chooser: close on Escape, lock page scroll, and put focus inside while it is open.
   const chooserRef = useRef<HTMLDivElement | null>(null);
   // The effect below must run once per open, not on every parent render, so it reads the latest onClose from a ref.
@@ -87,7 +94,9 @@ export default function WalletChooser({ tab, setTab, stellar, evmProviders, near
                 ? "Sign rules and approvals with your EVM wallet."
                 : tab === "near"
                   ? "Sign NEAR transactions directly with a NEAR testnet wallet."
-                  : "Sign Stellar testnet rules and approvals with any Stellar wallet."}
+                  : tab === "passkey"
+                    ? "Sign in to a NEAR account you backed up with a passkey."
+                    : "Sign Stellar testnet rules and approvals with any Stellar wallet."}
             </p>
           </div>
           <button
@@ -103,9 +112,9 @@ export default function WalletChooser({ tab, setTab, stellar, evmProviders, near
         <div
           role="tablist"
           aria-label="Wallet type"
-          className={`mt-4 grid ${stellar ? "grid-cols-3" : "grid-cols-2"} gap-1 rounded-xl border border-line bg-paper p-1 dark:border-dark-border dark:bg-dark-bg`}
+          className={`mt-4 grid ${["grid-cols-2", "grid-cols-2", "grid-cols-2", "grid-cols-3", "grid-cols-4"][tabs.length]} gap-1 rounded-xl border border-line bg-paper p-1 dark:border-dark-border dark:bg-dark-bg`}
         >
-          {TABS.filter((t) => t.id !== "stellar" || stellar).map((t) => (
+          {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -122,7 +131,7 @@ export default function WalletChooser({ tab, setTab, stellar, evmProviders, near
               }`}
             >
               {t.label}
-              <span className={stellar ? "hidden sm:inline" : undefined}> wallet</span>
+              {t.id !== "passkey" && tabs.length < 4 && <span className={tabs.length > 2 ? "hidden sm:inline" : undefined}> wallet</span>}
             </button>
           ))}
         </div>
@@ -133,7 +142,9 @@ export default function WalletChooser({ tab, setTab, stellar, evmProviders, near
           </div>
         )}
 
-        {tab === "stellar" && stellar ? (
+        {tab === "passkey" && PASSKEYS_ON ? (
+          <PasskeySignIn signIn={signInPasskey} />
+        ) : tab === "stellar" && stellar ? (
           <StellarWallets source={stellar} onDone={onClose} />
         ) : tab === "evm" ? (
           <div className="mt-4 max-h-64 space-y-2 overflow-y-auto pr-0.5">
@@ -293,5 +304,61 @@ function StellarWallets({ source, onDone }: { source: StellarChooserSource; onDo
         )}
       </div>
     </div>
+  );
+}
+
+/** The Passkey tab: an account name and one button. The key comes back from the passkey and stays in memory. */
+function PasskeySignIn({ signIn }: { signIn: (account: string) => Promise<void> }) {
+  const [account, setAccount] = usePasskeyAccount();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const name = account.trim().toLowerCase();
+  const ok = /^[a-z\d._-]{2,64}$/.test(name);
+
+  const go = async () => {
+    if (!ok || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await signIn(name);
+    } catch (e) {
+      if ((e as Error)?.name !== "PasskeyCancelledError") setError(e instanceof Error ? e.message : "Could not sign in with your passkey.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      className="mt-4 space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void go();
+      }}
+    >
+      {error && (
+        <div role="alert" className="rounded-xl border border-bad/30 bg-bad/10 px-3.5 py-2.5 text-[13px] leading-relaxed text-bad">
+          {error}
+        </div>
+      )}
+      <label className="block">
+        <span className="text-[13px] font-medium text-ink dark:text-white">Account</span>
+        <input
+          value={account}
+          onChange={(e) => setAccount(e.target.value)}
+          placeholder="yourname.testnet"
+          autoComplete="username webauthn"
+          autoCapitalize="none"
+          spellCheck={false}
+          className="mt-1.5 w-full rounded-xl border border-line bg-paper px-3.5 py-2.5 font-mono text-[14px] text-ink placeholder:text-mute/60 focus:border-accent focus:outline-none dark:border-dark-border dark:bg-dark-bg dark:text-white"
+        />
+      </label>
+      <button type="submit" disabled={!ok || busy} className={`${rowCls} justify-center`}>
+        <span className="text-sm font-medium">{busy ? "Waiting for your passkey…" : "Sign in with passkey"}</span>
+      </button>
+      <p className="text-[12.5px] leading-relaxed text-mute dark:text-dark-mute">
+        Uses Face ID, Touch ID, Windows Hello or your phone&rsquo;s screen lock. Your key stays on this page and is forgotten when you close it.
+      </p>
+    </form>
   );
 }

@@ -10,6 +10,8 @@ import { buildEvmOwnerMessage, normalizeEvmAddress, toEvmRelayCall } from "@/lib
 import { api, explainError } from "@/lib/near";
 import type { StellarWalletOption, WalletState } from "@/lib/stellar/wallet";
 import dynamic from "next/dynamic";
+import type { Action } from "@near-js/transactions";
+import { createKeyHolder, rememberAccount } from "@/lib/passkey/session";
 
 type Eip1193Provider = {
   request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
@@ -44,8 +46,11 @@ type CallArgs = {
 
 export type WalletKind = "evm" | "near" | null;
 
+/** Who signs NEAR actions: a connected wallet, or the account key restored from a passkey (held in memory). */
+export type Signer = "wallet" | "passkey";
+
 /** Tabs of the Connect wallet window. "stellar" only shows once the Stellar rail registers itself. */
-export type ChooserTab = "evm" | "near" | "stellar";
+export type ChooserTab = "evm" | "near" | "stellar" | "passkey";
 
 /**
  * What the Connect wallet window needs to list and connect Stellar wallets.
@@ -79,6 +84,10 @@ type WalletCtx = {
   registerStellar: (source: StellarChooserSource | null) => void;
   signInEvm: (provider?: Eip1193Provider, rdns?: string) => Promise<void>;
   signInNear: (walletId?: string) => void;
+  /** NEAR signing for the current account: its wallet, or its passkey. */
+  signer: Signer;
+  /** Sign in to a NEAR account backed up with a passkey. Throws a readable Error; a closed prompt throws PasskeyCancelledError. */
+  signInPasskey: (account: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** Sign and send a function call to the Bridle contract. Throws a readable Error. */
   call: (c: CallArgs) => Promise<string | null>;
@@ -130,6 +139,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [stellarSource, setStellarSource] = useState<StellarChooserSource | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [signer, setSigner] = useState<Signer>("wallet");
+  // The restored account key. A ref, never state or storage: it lives only as long as this page.
+  const passkeyKey = useRef(createKeyHolder());
   const connectingRef = useRef(false);
   // EVM actions are signed with a sequential nonce, so they run one at a time.
   const evmQueue = useRef<Promise<unknown>>(Promise.resolve());
@@ -231,13 +243,15 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           window.localStorage.removeItem(EVM_STORAGE_KEY);
           window.localStorage.removeItem(EVM_RDNS_KEY);
         }
+        passkeyKey.current.clear();
+        setSigner("wallet");
         setNearAccountId(accounts[0]?.accountId ?? null);
         setShowChooser(false);
       }
     });
     near.on("wallet:signOut", () => {
       settledByUser = true;
-      if (!cancelled) setNearAccountId(null);
+      if (!cancelled && !passkeyKey.current.get()) setNearAccountId(null);
     });
 
     void near.whenManifestLoaded
@@ -255,14 +269,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000));
       const initial = await Promise.race([restore, timeout]);
       if (!cancelled) {
-        if (!settledByUser && initial) setNearAccountId(initial);
+        if (!settledByUser && initial && !passkeyKey.current.get()) setNearAccountId(initial);
         setReady(true);
       }
 
       // If restore finishes after the 5s UI-ready timeout, still hydrate the session
       // as long as the user hasn't explicitly signed in or out in the meantime.
       const late = await restore;
-      if (!cancelled && !settledByUser && late) {
+      if (!cancelled && !settledByUser && late && !passkeyKey.current.get()) {
         setNearAccountId(late);
       }
     })();
@@ -296,6 +310,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         if (chosenRdns) window.localStorage.setItem(EVM_RDNS_KEY, chosenRdns);
         // One wallet at a time: drop any NEAR session left over from before.
         setNearAccountId(null);
+        passkeyKey.current.clear();
+        setSigner("wallet");
         void connector.current?.disconnect().catch(() => {});
         track("wallet_connect");
         setShowChooser(false);
@@ -357,7 +373,62 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const clearConnectionError = useCallback(() => setConnectionError(null), []);
 
 
+  // Leaving the page drops the restored key with it; say so explicitly for back-forward cache.
+  useEffect(() => {
+    const drop = () => passkeyKey.current.clear();
+    window.addEventListener("pagehide", drop);
+    window.addEventListener("beforeunload", drop);
+    return () => {
+      window.removeEventListener("pagehide", drop);
+      window.removeEventListener("beforeunload", drop);
+    };
+  }, []);
+
+  const signInPasskey = useCallback(async (account: string) => {
+    const name = account.trim().toLowerCase();
+    if (connectingRef.current) return;
+    connectingRef.current = true;
+    setConnecting(true);
+    setConnectionError(null);
+    try {
+      const [{ restoreWithPasskey }, { keyStillWorks }] = await Promise.all([import("@/lib/passkey/client"), import("@/lib/passkey/signer")]);
+      const { key } = await restoreWithPasskey(name);
+      if (!(await keyStillWorks(name, key))) {
+        throw new Error("This passkey backup is out of date: its key is no longer on the account. Sign in with your wallet or recovery key, then back up with a passkey again.");
+      }
+      passkeyKey.current.set(name, key);
+      setEvmAddress(null);
+      activeEvmProvider.current = null;
+      window.localStorage.removeItem(EVM_STORAGE_KEY);
+      window.localStorage.removeItem(EVM_RDNS_KEY);
+      void connector.current?.disconnect().catch(() => {});
+      setSigner("passkey");
+      setNearAccountId(name);
+      rememberAccount(name);
+      track("wallet_connect");
+      insightAccount(name, true);
+      setShowChooser(false);
+    } finally {
+      connectingRef.current = false;
+      setConnecting(false);
+    }
+  }, []);
+
+  /** Sign locally with the restored key. */
+  const sendAsPasskey = useCallback(async (receiverId: string, actions: Action[]) => {
+    const held = passkeyKey.current.get();
+    if (!held) throw new Error("Sign in with your passkey again to continue.");
+    const { signAndSend } = await import("@/lib/passkey/signer");
+    return signAndSend({ accountId: held.account, secretKey: held.key, receiverId, actions });
+  }, []);
+
   const signOut = useCallback(async () => {
+    if (passkeyKey.current.get() || signer === "passkey") {
+      passkeyKey.current.clear();
+      setSigner("wallet");
+      setNearAccountId(null);
+      return;
+    }
     if (evmAddress) {
       setEvmAddress(null);
       activeEvmProvider.current = null;
@@ -370,7 +441,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     if (!connector.current) return;
     await connector.current.disconnect();
     setNearAccountId(null);
-  }, [evmAddress]);
+  }, [evmAddress, signer]);
 
   const call = useCallback(
     async ({ method, args, deposit = "0", gas = "100000000000000", to }: CallArgs) => {
@@ -435,6 +506,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         return job;
       }
 
+      if (signer === "passkey") {
+        const receiverId = to ?? CONFIG.contractId;
+        if (!receiverId) throw new Error("Bridle is not connected to its contract on this version yet.");
+        return sendAsPasskey(receiverId, [actionCreators.functionCall(method, args, BigInt(gas), BigInt(deposit))]);
+      }
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
       if (!nearAccountId) throw new Error("Connect your wallet before submitting this transaction.");
       const receiverId = to ?? CONFIG.contractId;
@@ -451,11 +527,17 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         throw new Error(explainError(error));
       }
     },
-    [walletKind, evmAddress, nearAccountId, ready],
+    [walletKind, evmAddress, nearAccountId, ready, signer, sendAsPasskey],
   );
 
   const signMessage = useCallback(
     async (message: string, recipient: string, nonce: Uint8Array) => {
+      const held = signer === "passkey" ? passkeyKey.current.get() : null;
+      if (signer === "passkey") {
+        if (!held) throw new Error("Sign in with your passkey again to continue.");
+        const { signMessageLocal } = await import("@/lib/passkey/signer");
+        return signMessageLocal({ secretKey: held.key, message, recipient, nonce }).signature;
+      }
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
       if (!nearAccountId) throw new Error("Connect a NEAR wallet for NEP-413 message signing.");
       try {
@@ -467,11 +549,17 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         throw new Error(explainError(error));
       }
     },
-    [nearAccountId, ready],
+    [nearAccountId, ready, signer],
   );
 
   const signMessageFull = useCallback(
     async (message: string, recipient: string, nonce: Uint8Array) => {
+      if (signer === "passkey") {
+        const held = passkeyKey.current.get();
+        if (!held) throw new Error("Sign in with your passkey again to continue.");
+        const { signMessageLocal } = await import("@/lib/passkey/signer");
+        return { ...signMessageLocal({ secretKey: held.key, message, recipient, nonce }), accountId: held.account };
+      }
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
       if (!accountId) throw new Error("Connect your NEAR wallet first.");
       try {
@@ -483,7 +571,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         throw new Error(explainError(error));
       }
     },
-    [accountId, ready],
+    [accountId, ready, signer],
   );
 
   const signEvmMessage = useCallback(
@@ -502,6 +590,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const transfer = useCallback(
     async (to: string, yocto: string) => {
+      if (signer === "passkey") return sendAsPasskey(to, [actionCreators.transfer(BigInt(yocto))]);
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
       if (!nearAccountId) throw new Error("Connect a NEAR wallet before transferring NEAR.");
       try {
@@ -512,11 +601,18 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         throw new Error(explainError(error));
       }
     },
-    [nearAccountId, ready],
+    [nearAccountId, ready, signer, sendAsPasskey],
   );
 
   const callBatch = useCallback(
     async (calls: CallArgs[]) => {
+      if (signer === "passkey") {
+        if (!CONFIG.contractId) throw new Error("Bridle is not connected to its contract on this version yet.");
+        return sendAsPasskey(
+          CONFIG.contractId,
+          calls.map((c) => actionCreators.functionCall(c.method, c.args, BigInt(c.gas ?? "100000000000000"), BigInt(c.deposit ?? "0"))),
+        );
+      }
       if (!connector.current || !ready) throw new Error("Wallet connector is still loading. Try again in a second.");
       if (!nearAccountId) throw new Error("Connect a NEAR wallet before submitting a batch transaction.");
       if (!CONFIG.contractId) throw new Error("Bridle is not connected to its contract on this version yet.");
@@ -533,7 +629,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         throw new Error(explainError(error));
       }
     },
-    [nearAccountId, ready],
+    [nearAccountId, ready, signer, sendAsPasskey],
   );
 
   const value = useMemo<WalletCtx>(
@@ -551,6 +647,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       registerStellar,
       signInEvm,
       signInNear,
+      signer,
+      signInPasskey,
       signOut,
       call,
       signMessage,
@@ -573,6 +671,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       registerStellar,
       signInEvm,
       signInNear,
+      signer,
+      signInPasskey,
       signOut,
       call,
       signMessage,
@@ -599,6 +699,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           onClose={() => setShowChooser(false)}
           signInEvm={signInEvm}
           signInNear={signInNear}
+          signInPasskey={signInPasskey}
         />
       )}
     </Ctx.Provider>

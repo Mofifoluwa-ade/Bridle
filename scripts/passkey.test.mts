@@ -260,4 +260,25 @@ const KEY = "ed25519:3D4YudUahN1nawWogh8pAKSj92sUNMdbZGjn7kERKzYoTy8tnFQuwoGUC51
   await assert.rejects(signAndSend({ accountId: "maya.testnet", secretKey: KEY, receiverId: "x.testnet", actions: [] }, failing), /failed on-chain/);
 }
 
+// Task 7: the in-memory key holder and the remembered account name.
+{
+  const { createKeyHolder, rememberAccount, lastAccount, LAST_ACCOUNT_KEY } = await import("../lib/passkey/session.ts");
+  const h = createKeyHolder();
+  assert.equal(h.get(), null);
+  h.set("maya.testnet", KEY);
+  assert.deepEqual(h.get(), { account: "maya.testnet", key: KEY });
+  h.clear();
+  assert.equal(h.get(), null, "signing out clears the in-memory key");
+
+  const mem = new Map<string, string>();
+  const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+  assert.equal(lastAccount(store), null);
+  rememberAccount("maya.testnet", store);
+  assert.equal(lastAccount(store), "maya.testnet");
+  assert.deepEqual([...mem.values()], ["maya.testnet"], "only the account name is stored");
+  assert.equal(LAST_ACCOUNT_KEY, "bridle.passkey.last");
+  mem.set(LAST_ACCOUNT_KEY, "NOT VALID!");
+  assert.equal(lastAccount(store), null, "a junk stored name is ignored");
+}
+
 console.log("passkey tests passed");

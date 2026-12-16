@@ -78,3 +78,14 @@ export async function signAndSend(a: { accountId: string; secretKey: string; rec
   }
   return out.transaction.hash as string;
 }
+
+/** True when `secretKey` is still a full-access key of `accountId`. A backup whose key was removed reads false. */
+export async function keyStillWorks(accountId: string, secretKey: string, rpc: Rpc = nodeRpc): Promise<boolean> {
+  const publicKey = keyOf(secretKey).getPublicKey().toString();
+  const r = await rpc("query", { request_type: "view_access_key", finality: "final", account_id: accountId, public_key: publicKey });
+  if (r.error) {
+    if (/AccessKeyDoesNotExist|UNKNOWN_ACCESS_KEY|UNKNOWN_ACCOUNT/.test(JSON.stringify(r.error))) return false;
+    throw new Error("Could not check your account on NEAR right now. Try again.");
+  }
+  return r.result?.permission === "FullAccess";
+}
