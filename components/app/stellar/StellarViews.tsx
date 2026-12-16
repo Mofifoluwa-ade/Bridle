@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Btn, Card, Empty, Label, LinkBtn, Notice, PageHeader, Pill, Skeleton } from "@/components/app/ui";
+import { Btn, Card, Empty, FilterMenu, Label, LinkBtn, Notice, PageHeader, Pill, Skeleton, Stat } from "@/components/app/ui";
 import { SetupStep } from "@/components/app/SetupStep";
 import { TelegramPrompt } from "@/components/app/TelegramPrompt";
 import { useRail } from "@/components/app/ChainRail";
 import { useNow, usePoll } from "@/hooks/usePoll";
-import { useXlmBalance } from "@/hooks/useXlmBalance";
+import { useXlmBalance, useXlmPrice } from "@/hooks/useXlmBalance";
 import { STELLAR } from "@/lib/stellar/config";
 import { shortAddr } from "@/lib/format";
 import { mandateStatus, roleOf, type StellarMandateView } from "@/lib/stellar/read";
@@ -24,63 +24,50 @@ function useNowSeconds() {
   return Math.floor(useNow(15_000) / 1000);
 }
 
-function MandateList({ limit }: { limit?: number }) {
-  const now = useNowSeconds();
-  const { data, error, loading, address, trackedIds } = useStellarMandates();
-  const rows = data ?? [];
-  if (loading && !data) {
-    return (
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Skeleton className="h-56" />
-        <Skeleton className="h-56" />
-      </div>
-    );
-  }
-  return (
-    <div className="space-y-4">
-      {error && (
-        <Notice tone="bad" title="Could not read the Stellar contract">
-          {error}
-        </Notice>
-      )}
-      {rows.length === 0 && !error ? (
-        <Card>
-          <Empty
-            title="No Stellar rules yet"
-            action={
-              <LinkBtn href="/app/mandates/new" variant="primary">
-                Create a Stellar rule
-              </LinkBtn>
-            }
-          >
-            Create one, connect the owner or agent wallet, or track an existing rule by its number.
-          </Empty>
-        </Card>
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {rows.slice(0, limit ?? rows.length).map((m) => (
-            <StellarMandateCard key={m.id} m={m} address={address} nowSeconds={now} tracked={trackedIds.includes(m.id)} />
-          ))}
-        </div>
-      )}
-    </div>
-  );
+type RuleFilter = "All" | "Active" | "Needs deposit" | "Inactive";
+
+function ruleMatches(m: StellarMandateView, filter: RuleFilter, now: number): boolean {
+  const s = mandateStatus(m, now);
+  if (filter === "Active") return s === "Active";
+  if (filter === "Needs deposit") return s === "Unfunded";
+  if (filter === "Inactive") return s === "Revoked" || s === "Expired" || s === "Spent";
+  return true;
 }
 
-function Activity({ limit, mandateIds }: { limit?: number; mandateIds?: number[] | null }) {
-  const { data, error, loading } = useStellarEvents();
+/** Same card as NEAR's Watch list: a labelled header with a count, then rows or a clear state. */
+function Activity({ title, limit, mandateIds }: { title: string; limit?: number; mandateIds?: number[] | null }) {
+  const { data, error, loading, refresh } = useStellarEvents();
   const rows = (data ?? []).filter((e) => !mandateIds || (e.mandateId !== null && mandateIds.includes(e.mandateId)));
   return (
-    <Card className="p-5 sm:p-6">
-      {error && <p className="mb-2 text-sm text-bad">Could not load events: {error}</p>}
+    <Card className="overflow-hidden min-w-0">
+      <div className="flex items-center justify-between border-b border-line dark:border-dark-border px-4 sm:px-6 py-4">
+        <Label>{title}</Label>
+        <span className="font-mono text-[12px] text-mute dark:text-dark-mute">
+          {loading && !data ? "checking…" : error && !data ? "not loaded" : `${rows.length} event${rows.length === 1 ? "" : "s"}`}
+        </span>
+      </div>
       {loading && !data ? (
-        <Skeleton className="h-24" />
+        <div className="space-y-3 p-4 sm:p-6" aria-busy="true">
+          <Skeleton className="h-14 rounded-2xl" />
+          <Skeleton className="h-14 rounded-2xl" />
+        </div>
+      ) : error && !data ? (
+        <div className="p-4 sm:p-6">
+          <Notice tone="warn" title="Could not load Stellar activity">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>The network did not answer. This is not the same as nothing happening. It will retry on its own.</span>
+              <Btn size="sm" variant="outline" onClick={refresh}>
+                Try again
+              </Btn>
+            </div>
+          </Notice>
+        </div>
       ) : rows.length === 0 ? (
-        <p className="py-6 text-center text-[14px] text-mute dark:text-dark-mute">
-          No contract activity in the last 3 days{mandateIds ? " for your rules" : ""}.
-        </p>
+        <Empty title={mandateIds ? "No activity on your rules yet" : "No activity yet"}>
+          Rules created, funded, paid, approved, withdrawn or revoked in the last 3 days show up here.
+        </Empty>
       ) : (
-        <ul className="divide-y divide-line dark:divide-dark-border">
+        <ul className="divide-y divide-line px-4 dark:divide-dark-border sm:px-6">
           {rows.slice(0, limit ?? rows.length).map((ev) => (
             <StellarEventRow key={ev.id} ev={ev} />
           ))}
@@ -447,7 +434,13 @@ export function StellarDashboard() {
                   {events.loading && !events.data ? (
                     "Loading activity…"
                   ) : events.error ? (
-                    "Activity could not be loaded."
+                    <div className="space-y-2.5">
+                      <p className="text-[13px] font-semibold text-ink dark:text-white">Activity is not loading right now</p>
+                      <p className="leading-relaxed">The network did not answer. Your rules are not affected.</p>
+                      <Btn size="sm" variant="outline" onClick={events.refresh}>
+                        Try again
+                      </Btn>
+                    </div>
                   ) : (
                     <div className="space-y-1.5">
                       <p className="text-[13px] font-semibold text-ink dark:text-white">
@@ -476,53 +469,223 @@ export function StellarDashboard() {
   );
 }
 
-/** /app/mandates on the Stellar rail. */
+/** /app/mandates on the Stellar rail. Same layout as NEAR's rules page. */
 export function StellarRules() {
+  const now = useNowSeconds();
+  const { connectStellarWallet, stellarWalletState } = useRail();
+  const { data, error, loading, refresh, address, trackedIds } = useStellarMandates();
+  const price = useXlmPrice();
+  const [filter, setFilter] = useState<RuleFilter>("All");
+  const [search, setSearch] = useState("");
+  const rows = data ?? [];
+  const counts = {
+    all: rows.length,
+    active: rows.filter((m) => ruleMatches(m, "Active", now)).length,
+    needsDeposit: rows.filter((m) => ruleMatches(m, "Needs deposit", now)).length,
+    inactive: rows.filter((m) => ruleMatches(m, "Inactive", now)).length,
+  };
+  const live = rows.filter((m) => mandateStatus(m, now) !== "Revoked" && mandateStatus(m, now) !== "Expired");
+  const escrow = live.reduce((t, m) => t + (m.escrow ?? 0n), 0n);
+  const spent = rows.reduce((t, m) => t + m.spent, 0n);
+  const usd = (v: bigint) => (price ? ` ≈ $${((Number(v) / 1e7) * price).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : "");
+  const q = search.trim().toLowerCase();
+  const shown = rows.filter(
+    (m) =>
+      ruleMatches(m, filter, now) &&
+      (!q || String(m.id).includes(q) || m.agent.toLowerCase().includes(q) || m.payees.some((p) => p.toLowerCase().includes(q))),
+  );
+  const connecting = stellarWalletState.status === "unknown";
+
   return (
-    <>
-      <PageHeader
-        title="Spending rules"
-        lead="Your Stellar rules: per-payment and total caps, approved payees, expiry and review, enforced on-chain."
-        action={
-          <LinkBtn href="/app/mandates/new" variant="primary">
-            Create new rule
-          </LinkBtn>
-        }
-      />
-      <div className="space-y-5">
-        <Card className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-          <p className="text-[14px] text-mute dark:text-dark-mute">
-            Have a rule number from someone else or another browser? Track it here.
+    <div className="space-y-5 animate-fade-in">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-ink dark:text-white">Spending rules</h1>
+          <p className="text-xs sm:text-sm text-mute dark:text-dark-mute mt-0.5">
+            Manage per-payment and total caps, approved payees, and review triggers for your AI agents.
           </p>
-          <TrackMandate />
-        </Card>
-        <MandateList />
+        </div>
+        <Link
+          href="/app/mandates/new"
+          aria-label="New rule"
+          className="sm:hidden inline-flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-accent text-white shadow-sm"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
+        </Link>
+        <LinkBtn href="/app/mandates/new" variant="accent" size="sm" className="hidden sm:inline-flex shadow-xs">
+          + New rule
+        </LinkBtn>
       </div>
-    </>
+
+      {!address && (
+        <div className="rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div>
+            <p className="font-semibold text-ink dark:text-white">Connect a wallet to see your rules</p>
+            <p className="text-mute dark:text-dark-mute mt-0.5">
+              Connect your Stellar testnet account to view and manage your on-chain agent spending rules.
+            </p>
+          </div>
+          <Btn size="sm" onClick={() => void connectStellarWallet()} disabled={connecting} className="shrink-0">
+            {connecting ? "Loading wallet…" : "Connect wallet"}
+          </Btn>
+        </div>
+      )}
+
+      {error && (
+        <Notice tone="bad" title="Could not load your spending rules">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>The network did not answer. Your rules may still be active on-chain.</span>
+            <Btn size="sm" variant="outline" onClick={refresh}>
+              Try again
+            </Btn>
+          </div>
+        </Notice>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <Stat
+          label="Active spending rules"
+          value={`${counts.active} active`}
+          sub={
+            counts.needsDeposit > 0
+              ? `${counts.needsDeposit} rule${counts.needsDeposit === 1 ? "" : "s"} waiting for an escrow deposit`
+              : `${counts.all} total rule${counts.all === 1 ? "" : "s"} configured`
+          }
+          badge={
+            counts.needsDeposit > 0 ? (
+              <Pill tone="warn">{counts.needsDeposit} needs deposit</Pill>
+            ) : counts.active > 0 ? (
+              <Pill tone="ok">Active</Pill>
+            ) : (
+              <Pill tone="neutral">None active</Pill>
+            )
+          }
+        />
+        <Stat label="In escrow" value={xlm(escrow)} sub={`Held for your agents' payments${usd(escrow)}`} />
+        <Stat label="Total spent" value={xlm(spent)} sub={`Paid out under your rules${usd(spent)}`} />
+      </div>
+
+      <Card className="p-4 sm:p-5 space-y-4">
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute dark:text-dark-mute" aria-hidden>
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by agent, payee or rule #"
+              aria-label="Search rules"
+              className="h-10 w-full rounded-xl border border-line dark:border-dark-border bg-paper/60 dark:bg-dark-bg/60 pl-9 pr-8 text-[14px] text-ink dark:text-white placeholder:text-dim dark:placeholder:text-dark-dim focus:border-ink dark:focus:border-white focus:outline-none transition-colors"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-mute hover:text-ink dark:hover:text-white text-xs"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+          <FilterMenu
+            value={filter}
+            onChange={setFilter}
+            label="Filter"
+            options={[
+              { id: "All", label: "All rules", count: counts.all },
+              { id: "Active", label: "Active", count: counts.active },
+              { id: "Needs deposit", label: "Needs deposit", count: counts.needsDeposit },
+              { id: "Inactive", label: "Inactive", count: counts.inactive },
+            ]}
+          />
+        </div>
+
+        {loading && !data ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+            <Skeleton className="h-44 rounded-2xl" />
+            <Skeleton className="h-44 rounded-2xl" />
+          </div>
+        ) : error && !data ? (
+          <p className="pt-2 text-center text-[13px] text-mute dark:text-dark-mute">Your rules will appear here once the network responds.</p>
+        ) : shown.length === 0 ? (
+          <div className="py-10 text-center">
+            <Empty
+              title={
+                search
+                  ? "No matching spending rules found"
+                  : !address && rows.length === 0
+                    ? "Connect to see your rules"
+                    : filter !== "All"
+                      ? `No ${filter.toLowerCase()} rules`
+                      : "No spending rules created yet"
+              }
+            >
+              {search
+                ? `No rules match "${search}". Try clearing your search.`
+                : !address && rows.length === 0
+                  ? "Connect your Stellar testnet account to view and manage your on-chain agent spending rules."
+                  : filter === "Needs deposit"
+                    ? "None of your rules are waiting for an escrow deposit."
+                    : "Set spending limits and approved payees so your AI agent can pay safely."}
+            </Empty>
+            <div className="mt-4">
+              {search ? (
+                <Btn size="sm" variant="outline" onClick={() => setSearch("")}>
+                  Clear search
+                </Btn>
+              ) : !address && rows.length === 0 ? (
+                <Btn size="sm" onClick={() => void connectStellarWallet()} disabled={connecting}>
+                  {connecting ? "Loading wallet…" : "Connect wallet"}
+                </Btn>
+              ) : (
+                <LinkBtn href="/app/mandates/new" variant="accent" size="sm">
+                  + Create spending rule
+                </LinkBtn>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+            {shown.map((m) => (
+              <StellarMandateCard key={m.id} m={m} address={address} nowSeconds={now} tracked={trackedIds.includes(m.id)} />
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-col gap-2 border-t border-line pt-4 text-xs text-mute dark:border-dark-border dark:text-dark-mute sm:flex-row sm:items-center sm:justify-between">
+          <span>Have a rule number from someone else or another browser? Track it here.</span>
+          <TrackMandate />
+        </div>
+      </Card>
+    </div>
   );
 }
 
-/** /app/watch on the Stellar rail. */
+/** /app/watch on the Stellar rail. Same layout as NEAR's Community Watch. */
 export function StellarWatch() {
   const { data } = useStellarMandates();
   const mine = (data ?? []).map((m) => m.id);
   return (
     <>
       <PageHeader
-        title="Stellar activity"
-        lead="Every Stellar rule created, funded, paid, approved, withdrawn or revoked, live from Stellar testnet."
+        title="Community Watch"
+        lead="Every Stellar rule created, funded, paid, approved, withdrawn or revoked, live from Stellar testnet. Anyone can look."
       />
-      <div className="space-y-6">
-        {mine.length > 0 && (
-          <section className="space-y-3">
-            <Label>Your rules</Label>
-            <Activity mandateIds={mine} />
-          </section>
-        )}
-        <section className="space-y-3">
-          <Label>Whole contract</Label>
-          <Activity />
-        </section>
+      <div className="mb-4 rounded-xl border border-line dark:border-dark-border bg-paper/60 dark:bg-dark-card/60 p-3 sm:p-3.5 text-xs flex flex-wrap items-center gap-2 text-mute dark:text-dark-mute">
+        <span className="font-mono text-[10.5px] uppercase px-2 py-0.5 rounded-full bg-accent-tint dark:bg-accent-tint/15 text-accent dark:text-[#46D9A4] border border-accent/25 font-semibold">
+          Testnet Watcher
+        </span>
+        <span className="text-ink dark:text-white font-medium">Free testnet environment</span>
+        <span className="text-dim dark:text-dark-dim">·</span>
+        <span className="text-amber-600 dark:text-amber-400 font-medium">Everything here uses test XLM only (no real money).</span>
+      </div>
+      <div className="space-y-5">
+        {mine.length > 0 && <Activity title="Your rules" mandateIds={mine} />}
+        <Activity title="Whole contract" />
       </div>
     </>
   );
