@@ -223,4 +223,41 @@ const KEY = "ed25519:3D4YudUahN1nawWogh8pAKSj92sUNMdbZGjn7kERKzYoTy8tnFQuwoGUC51
   assert.equal(canFinish({ passkey: true, keySaved: true, understood: true }), true);
 }
 
+// Task 6: the local signer.
+{
+  const { signMessageLocal, buildSigned, signAndSend } = await import("../lib/passkey/signer.ts");
+  const { verifyNep413 } = await import("../lib/telegram/nep413.ts");
+  const { KeyPair } = await import("@near-js/crypto");
+  const { actionCreators, decodeSignedTransaction, encodeTransaction } = await import("@near-js/transactions");
+  const { ed25519 } = await import("@noble/curves/ed25519");
+  const { baseEncode } = await import("@near-js/utils");
+
+  const nonce = crypto.getRandomValues(new Uint8Array(32));
+  const m = signMessageLocal({ secretKey: KEY, message: "hello", recipient: "bridle-telegram", nonce });
+  assert.ok(verifyNep413({ message: "hello", nonce, recipient: "bridle-telegram", publicKey: m.publicKey, signature: m.signature }), "signMessageLocal output passes the NEP-413 check checkSigned runs");
+
+  const kp = KeyPair.fromString(KEY as never);
+  const blockHash = baseEncode(new Uint8Array(32).fill(5));
+  const signed = await buildSigned({ secretKey: KEY, accountId: "maya.testnet", receiverId: "bridle.testnet", actions: [actionCreators.transfer(1n)], nonce: 42n, blockHash });
+  const back = decodeSignedTransaction(signed);
+  assert.equal(back.transaction.signerId, "maya.testnet");
+  assert.equal(back.transaction.nonce, 42n);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encodeTransaction(back.transaction) as BufferSource));
+  assert.ok(ed25519.verify(Uint8Array.from((back.signature as any).ed25519Signature.data), digest, Uint8Array.from(kp.getPublicKey().data)), "signed transaction decodes and its signature verifies against the public key");
+
+  // signAndSend against a fake node: retries once on a stale nonce, then reports the hash.
+  let sends = 0;
+  const rpc = async (method: string) => {
+    if (method === "query") return { result: { nonce: 10 } };
+    if (method === "block") return { result: { header: { hash: blockHash } } };
+    sends++;
+    return sends === 1 ? { error: { cause: { name: "INVALID_TRANSACTION" }, data: { TxExecutionError: { InvalidTxError: { InvalidNonce: {} } } } } } : { result: { transaction: { hash: "HASH1" }, status: { SuccessValue: "" } } };
+  };
+  assert.equal(await signAndSend({ accountId: "maya.testnet", secretKey: KEY, receiverId: "x.testnet", actions: [actionCreators.transfer(1n)] }, rpc), "HASH1");
+  assert.equal(sends, 2, "retries once on InvalidNonce");
+  const failing = async (method: string) =>
+    method === "query" ? { result: { nonce: 1 } } : method === "block" ? { result: { header: { hash: blockHash } } } : { result: { transaction: { hash: "H" }, status: { Failure: { ActionError: { kind: "x" } } } } };
+  await assert.rejects(signAndSend({ accountId: "maya.testnet", secretKey: KEY, receiverId: "x.testnet", actions: [] }, failing), /failed on-chain/);
+}
+
 console.log("passkey tests passed");
