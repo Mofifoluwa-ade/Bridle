@@ -25,6 +25,9 @@ const tools = [
   ["get_supported_networks", "Live testnet payment networks and assets; planned chains are clearly marked."],
   ["get_agent_status", "Your agent identity, rule counts and available permissions."],
   ["get_payment_receipt", "Destination transaction hash and explorer link after execution."],
+  ["stellar_get_rule", "A Stellar rule's caps, what is left, escrow, payees, expiry and any freeze."],
+  ["stellar_check_payment", "Dry run on Stellar: allowed, needs the owner, or blocked. Sends nothing."],
+  ["stellar_pay", "Pay XLM from the rule's escrow. The contract checks and pays at once. Needs the Stellar secret."],
 ];
 
 const env = [
@@ -33,6 +36,9 @@ const env = [
   ["BRIDLE_AGENT_KEY", "To propose", "ed25519 secret key for that account. Read only when a payment is proposed."],
   ["BRIDLE_RPC", "No", "Defaults to https://test.rpc.fastnear.com."],
   ["BRIDLE_EXPLORER", "No", "Defaults to https://testnet.nearblocks.io."],
+  ["BRIDLE_STELLAR_AGENT_SECRET", "To pay on Stellar", "S... secret seed of the rule's agent account. Read once at start-up."],
+  ["BRIDLE_STELLAR_CONTRACT", "No", "Defaults to Bridle's bridle_policy contract on Stellar testnet."],
+  ["BRIDLE_STELLAR_RPC", "No", "Defaults to https://soroban-testnet.stellar.org."],
 ];
 
 const clientConfig = `{
@@ -187,10 +193,19 @@ export default function McpPage() {
             Agents on Stellar
           </h2>
           <p className={`mt-4 max-w-[680px] ${body}`}>
-            The MCP server and its nine tools work with NEAR rules today. A Stellar rule is enforced by the{" "}
-            <code className="font-mono text-[13px]">bridle_policy</code> Soroban contract on Stellar testnet, and the agent
-            proposes by calling <code className="font-mono text-[13px]">propose_payment</code> on that contract, signed by
-            its own Stellar account.
+            The local server also speaks to the{" "}
+            <code className="font-mono text-[13px]">bridle_policy</code> Soroban contract on Stellar testnet through three
+            tools: <code className="font-mono text-[13px]">stellar_get_rule</code>,{" "}
+            <code className="font-mono text-[13px]">stellar_check_payment</code> and{" "}
+            <code className="font-mono text-[13px]">stellar_pay</code>. Set{" "}
+            <code className="font-mono text-[13px]">BRIDLE_STELLAR_AGENT_SECRET</code> to the agent&apos;s own Stellar account
+            to pay; without it the tools read and dry-run only. A Stellar-only agent can leave{" "}
+            <code className="font-mono text-[13px]">BRIDLE_CONTRACT</code> unset. The hosted endpoint is NEAR-only for now,
+            and the Stellar tools ship in the next npm release, so run the server from source to use them today.
+          </p>
+          <p className={`mt-3 max-w-[680px] ${body}`}>
+            Stellar has no key limited to one contract call, so the secret controls the whole agent account. Give the agent
+            its own account with only enough XLM for fees. The escrow stays in the contract.
           </p>
           <p className={`mt-3 max-w-[680px] ${body}`}>
             The same limits hold: per-payment cap, total cap, approved recipients, expiry, and a review threshold above

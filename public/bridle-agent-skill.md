@@ -24,6 +24,10 @@ Your owner has signed a mandate: the chains, approved recipients and caps you ma
 - If you need a higher limit or a new recipient, ask your owner. Only they can change the mandate.
 - Say plainly what happened: "Blocked. Recipient is not on the approved list." Do not claim money moved unless the status is `Executed`.
 
+## On Stellar
+
+A Stellar rule is enforced by a Soroban contract and pays XLM from the rule's own escrow. `stellar_get_rule` reads it, `stellar_check_payment` dry-runs a payment, and `stellar_pay` pays at once if the contract agrees. If the check says `review`, the owner must approve that exact payment first: tell them, and pay only after they say it is approved. The same rules for yourself apply. Amounts are XLM, such as `2.5`.
+
 ## Honest limits of this version
 
 Base and Robinhood Chain signing verified end to end on testnet (USDC on Base Sepolia, USDG on Robinhood Chain testnet), and Solana is planned, not built. On testnet for now. A proposal can be cleared by the mandate without funds having moved yet, because a separate executor signs and broadcasts it. Report it as "cleared" unless the proposal shows it was executed.

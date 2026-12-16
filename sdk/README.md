@@ -46,11 +46,33 @@ if (check.outcome === "blocked") {
 
 A payment is `{ chain: "Base" | "Robinhood" | "Near", amount: "18.50", recipient, asset? }`. Amounts are plain decimals in the asset (USDC on Base, USDG on Robinhood, NEAR on Near), never smallest units.
 
+## Stellar
+
+```ts
+import { BridleStellar } from "bridle-sdk";
+
+const stellar = new BridleStellar({ agentSecret: process.env.BRIDLE_STELLAR_AGENT_SECRET });
+const verdict = await stellar.check(2, "GA2P…", "1.5"); // XLM, not stroops
+if (verdict.outcome === "allowed") {
+  const paid = await stellar.pay(2, "GA2P…", "1.5");
+  console.log(paid.tx_hash, paid.explorer);
+}
+```
+
+| Method | What it does | Needs the agent secret |
+| --- | --- | --- |
+| `summary(id)` | Caps, what is left, escrow, review threshold, payees, expiry, any freeze | No |
+| `rule(id)` | The raw rule, amounts in stroops | No |
+| `check(id, payee, amount)` | Dry run: `allowed`, `review` (owner approves first) or `blocked` | No |
+| `pay(id, payee, amount)` | Pays from the rule's escrow. Throws before sending if it would be blocked | Yes |
+
+Stellar has no key limited to one contract call, so give the agent its own account with only enough XLM for fees. The escrow stays in the contract. Defaults to Bridle's testnet contract; pass `contract` and `rpc` to change them.
+
 ## Good to know
 
 - `check()` mirrors the contract's checks so an agent can ask first. If the two ever disagree, the contract wins.
 - A payment over the rule's review threshold waits for the owner. `waitFor()` returns the current state if the timer outlasts your timeout.
 - Use a function-call key that can only call `propose_payment` on the Bridle contract. Never give an agent a full-access key.
-- On testnet for now. Solana is planned and not payable.
+- On testnet for now, including Stellar. Solana is planned and not payable.
 
 MIT licensed. Part of [Bridle](https://github.com/Mofifoluwa-ade/Bridle).

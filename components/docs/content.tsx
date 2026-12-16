@@ -939,7 +939,7 @@ function StatusPage() {
                   <p className="font-mono text-[10px] uppercase tracking-wider text-mute dark:text-dark-mute font-semibold">Not yet, or not claimed</p>
                   <ul className="space-y-2.5 text-xs text-mute dark:text-dark-mute leading-relaxed">
                     <li>Solana signing. It is planned, not built.</li>
-                    <li>Sending, payment requests, claim links and MCP on Stellar. Those are NEAR-chain only today.</li>
+                    <li>Sending, payment requests and claim links on Stellar, and Stellar on the hosted MCP endpoint. Agents on Stellar use the local MCP server or the SDK.</li>
                     <li>Mainnet. Everything runs on testnets with test assets.</li>
                     <li>An independent audit. The self-audit is done and published; no audit firm has reviewed the contract. See audit progress below.</li>
                     <li>Arbitrary contract calls. Every payment is a plain transfer.</li>
