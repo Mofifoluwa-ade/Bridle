@@ -7,6 +7,7 @@ import { Btn, Card, Field, Label, LinkBtn, Notice, PageHeader, monoInputCls } fr
 import { useStellarMandates } from "@/components/app/stellar/useStellarData";
 import { useStellarTx } from "@/components/app/stellar/useStellarTx";
 import { StellarTxStatus } from "@/components/app/stellar/StellarTxStatus";
+import { StellarClaimLinks, StellarLinkForm } from "@/components/app/stellar/StellarLinks";
 import { usePoll } from "@/hooks/usePoll";
 import { STELLAR } from "@/lib/stellar/config";
 import { stellarErrorText } from "@/lib/stellar/errorText";
@@ -63,6 +64,8 @@ function ConnectFirst({ what, connect }: { what: string; connect: () => void }) 
 
 export function StellarSend() {
   const { tx, run, busy, address, wrongNetwork, connect } = useStellarTx();
+  const [mode, setMode] = useState<"account" | "link">("account");
+  const [refresh, setRefresh] = useState(0);
   const [to, setTo] = useState("");
   const [amount, setAmount] = useState("");
   const [checking, setChecking] = useState(false);
@@ -80,39 +83,80 @@ export function StellarSend() {
     const exists = await stellarAccountExists(to.trim());
     setChecking(false);
     if (exists === false) {
-      setErr("That account is not open on Stellar testnet yet. An account opens once it holds at least 1 XLM, which Friendbot can add. Nothing was sent.");
+      setErr("That account is not open on Stellar testnet yet. An account opens once it holds at least 1 XLM, which Friendbot can add. Nothing was sent. To pay someone without an account, send a claim link.");
       return;
     }
     await run(transferInvocation(STELLAR.nativeAsset, address, to.trim(), amt!));
   };
 
+  const tab = (m: "account" | "link", label: string, short: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={mode === m}
+      onClick={() => {
+        setMode(m);
+        setErr(null);
+      }}
+      className={`relative z-10 flex-1 rounded-full px-3 py-2 text-[14px] font-medium transition-colors duration-200 ${mode === m ? "text-white dark:text-ink" : "text-mute hover:text-ink dark:text-dark-mute dark:hover:text-white"}`}
+    >
+      <span className="sm:hidden">{short}</span>
+      <span className="hidden sm:inline">{label}</span>
+    </button>
+  );
+
   return (
     <>
-      <PageHeader title="Send a payment" lead="Pay someone XLM on Stellar testnet with only their Stellar address. You sign once in your wallet." />
+      <PageHeader title="Send a payment" lead="Pay someone XLM on Stellar testnet with their Stellar address, or send a claim link to anyone, even if they have no account yet." />
       {wrongNetwork && <div className="mb-6"><Notice tone="warn" title="Switch your wallet to testnet">Bridle on Stellar runs on testnet. Switch the network in your wallet, then come back.</Notice></div>}
       {!address ? (
         <ConnectFirst what="Your Stellar wallet signs the payment, so connect it first." connect={() => void connect()} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-          <Card className="space-y-6 p-5 sm:p-7 md:p-8 lg:self-start">
-            <Field label="Pay to (Stellar address)" error={to && !toOk ? "Enter a Stellar address: G followed by 55 letters and digits." : self ? "That is your own account." : null}>
-              <input className={monoInputCls} value={to} onChange={(e) => setTo(e.target.value.trim())} spellCheck={false} placeholder="G…" />
-            </Field>
-            <Field label="Amount (XLM)" error={amount && !amtOk ? "Enter an amount above zero, up to 7 decimals." : null}>
-              <input className={monoInputCls} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="5" />
-            </Field>
-            {err && <Notice tone="bad" title="Not sent">{err}</Notice>}
-            <StellarTxStatus tx={{ ...tx, error: plainError(tx.error) || undefined }} done={amtOk ? `Sent ${formatXlm(amt!)} XLM to ${shortStellar(to)}.` : undefined} />
-            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-6 dark:border-dark-border">
-              <Btn onClick={send} busy={busy || checking} disabled={!toOk || !amtOk || self}>Send XLM</Btn>
-              <span className="text-[13.5px] text-mute dark:text-dark-mute">From {shortStellar(address)}</span>
-            </div>
-          </Card>
+          <div className="min-w-0 space-y-6 lg:self-start">
+            <Card className="space-y-6 p-5 sm:p-7 md:p-8">
+              <div className="relative flex gap-1 rounded-full border border-line p-1 dark:border-dark-border" role="tablist">
+                <span
+                  aria-hidden
+                  className="tab-pill absolute inset-y-1 left-1 w-[calc(50%-6px)] rounded-full bg-ink dark:bg-white"
+                  style={{ transform: mode === "link" ? "translateX(calc(100% + 4px))" : "translateX(0)" }}
+                />
+                {tab("account", "To a Stellar address", "Stellar address")}
+                {tab("link", "To anyone (claim link)", "Claim link")}
+              </div>
+              {mode === "account" ? (
+                <>
+                  <Field label="Pay to (Stellar address)" error={to && !toOk ? "Enter a Stellar address: G followed by 55 letters and digits." : self ? "That is your own account." : null}>
+                    <input className={monoInputCls} value={to} onChange={(e) => setTo(e.target.value.trim())} spellCheck={false} placeholder="G…" />
+                  </Field>
+                  <Field label="Amount (XLM)" error={amount && !amtOk ? "Enter an amount above zero, up to 7 decimals." : null}>
+                    <input className={monoInputCls} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="5" />
+                  </Field>
+                  {err && <Notice tone="bad" title="Not sent">{err}</Notice>}
+                  <StellarTxStatus tx={{ ...tx, error: plainError(tx.error) || undefined }} done={amtOk ? `Sent ${formatXlm(amt!)} XLM to ${shortStellar(to)}.` : undefined} />
+                  <div className="flex flex-wrap items-center gap-3 border-t border-line pt-6 dark:border-dark-border">
+                    <Btn onClick={send} busy={busy || checking} disabled={!toOk || !amtOk || self}>Send XLM</Btn>
+                    <span className="text-[13.5px] text-mute dark:text-dark-mute">From {shortStellar(address)}</span>
+                  </div>
+                </>
+              ) : (
+                <StellarLinkForm address={address} onMade={() => setRefresh((n) => n + 1)} />
+              )}
+            </Card>
+            <StellarClaimLinks address={address} refreshKey={refresh} />
+          </div>
           <aside className="min-w-0 space-y-6 lg:sticky lg:top-6 lg:self-start">
-            <Notice title="How it works">
-              <p>This is a direct XLM transfer from your wallet, not a payment under a rule. Your wallet shows the amount and address before you sign, and nothing moves until you do.</p>
-              <p className="mt-2">Want someone to pay you instead? Make a <Link href="/app/request?chain=stellar" className="underline underline-offset-2">payment request</Link>.</p>
-            </Notice>
+            {mode === "account" ? (
+              <Notice title="How it works">
+                <p>This is a direct XLM transfer from your wallet, not a payment under a rule. Your wallet shows the amount and address before you sign, and nothing moves until you do.</p>
+                <p className="mt-2">No Stellar account for them yet? Use a claim link instead. Want someone to pay you? Make a <Link href="/app/request?chain=stellar" className="underline underline-offset-2">payment request</Link>.</p>
+              </Notice>
+            ) : (
+              <Notice title="How a claim link works">
+                <p>The money waits in a small Stellar account that only the link can open. The person you send it to opens the link and claims to their Stellar address, or gets a new account made for them. They need no wallet and no XLM.</p>
+                <p className="mt-2">Stellar links do not expire. Until it is claimed, take the money back from the list below, on any device. The link itself can only be copied from the browser that made it.</p>
+              </Notice>
+            )}
           </aside>
         </div>
       )}

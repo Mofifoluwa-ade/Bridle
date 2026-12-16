@@ -13,6 +13,15 @@ export async function generateMetadata({ searchParams }: { searchParams: SP }): 
   const sp = await searchParams;
   const m = Array.isArray(sp.m) ? sp.m[0] : sp.m;
   const memo = cleanMemo(m ?? "");
+  const chain = Array.isArray(sp.chain) ? sp.chain[0] : sp.chain;
+  if (chain === "stellar")
+    return ogMeta({
+      kind: "Payment for you",
+      title: "Someone sent you XLM",
+      sub: memo ? `“${memo}”` : "Claim it in a minute. No wallet needed.",
+      description: "Someone sent you XLM on Stellar. Claim it in a minute, no wallet needed.",
+      noindex: true,
+    });
   return ogMeta({
     kind: "Payment for you",
     title: "Someone sent you NEAR",

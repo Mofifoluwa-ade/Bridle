@@ -6,7 +6,17 @@
  * link's key is in the # part, which browsers never send to a server.
  */
 export function claimLink(origin: string, secret: string, memo: string, claimOrigin = process.env.NEXT_PUBLIC_CLAIM_ORIGIN ?? ""): string {
-  const q = memo ? `?m=${encodeURIComponent(memo)}` : "";
+  return build(origin, secret, memo, claimOrigin, null);
+}
+
+/** A Stellar claim link: the same page, told which network the key is for. */
+export function stellarClaimLink(origin: string, secret: string, memo: string, claimOrigin = process.env.NEXT_PUBLIC_CLAIM_ORIGIN ?? ""): string {
+  return build(origin, secret, memo, claimOrigin, "stellar");
+}
+
+function build(origin: string, secret: string, memo: string, claimOrigin: string, chain: string | null): string {
+  const parts = [chain ? `chain=${chain}` : "", memo ? `m=${encodeURIComponent(memo)}` : ""].filter(Boolean);
+  const q = parts.length ? `?${parts.join("&")}` : "";
   const base = claimOrigin.trim().replace(/\/+$/, "");
   return base ? `${base}/${q}#${secret}` : `${origin}/claim${q}#${secret}`;
 }

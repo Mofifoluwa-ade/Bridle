@@ -940,6 +940,7 @@ function StatusPage() {
                     <li>Native NEAR payments from a balance the owner funds and can take back.</li>
                     <li>USDC on Base Sepolia and USDG on Robinhood Chain testnet through NEAR Chain Signatures, verified end to end.</li>
                     <li>Claim links on their own Bridle contract (links.bridle.testnet), expiring after 2 days with refund to the sender. Every link stays on record after it closes, including the ones made before the move.</li>
+                    <li>Claim links on Stellar: the money waits in a small Stellar account only the link opens, the recipient needs no wallet or XLM, and the sender can take it back any time before it is claimed.</li>
                     <li>Payment-request links and one-click Pay for native NEAR.</li>
                     <li>bridle-mcp on npm: read-only without a key, proposals with a restricted one.</li>
                     <li>A Stellar testnet rail: the bridle_policy Soroban contract with per-rule escrow, signed with any Stellar wallet. See <a href="#stellar" className="underline text-accent dark:text-[#46D9A4]">Stellar rail</a>.</li>
@@ -949,7 +950,7 @@ function StatusPage() {
                   <p className="font-mono text-[10px] uppercase tracking-wider text-mute dark:text-dark-mute font-semibold">Not yet, or not claimed</p>
                   <ul className="space-y-2.5 text-xs text-mute dark:text-dark-mute leading-relaxed">
                     <li>Solana signing. It is planned, not built.</li>
-                    <li>Claim links on Stellar, and Stellar on the hosted MCP endpoint. Agents on Stellar use the local MCP server or the SDK.</li>
+                    <li>Stellar on the hosted MCP endpoint, and agent tools for Stellar claim links. Agents on Stellar use the local MCP server or the SDK.</li>
                     <li>Mainnet. Everything runs on testnets with test assets.</li>
                     <li>An independent audit. The self-audit is done and published; no audit firm has reviewed the contract. See audit progress below.</li>
                     <li>Arbitrary contract calls. Every payment is a plain transfer.</li>
@@ -1269,7 +1270,7 @@ function StellarPage() {
             <li>The payment is a plain Stellar Asset Contract transfer, not a live x402 facilitator integration.</li>
             <li>Any wallet in the Connect wallet list can sign rules. Linking Telegram also needs a wallet that can sign messages: Albedo cannot, so use another wallet, such as Varial (Freighter) or xBull, for that step.</li>
             <li>The contract has no by-owner index: the app finds your rules by scanning, and you can track one by id.</li>
-            <li>Claim links are on the NEAR chain only for now. The hosted MCP connector is NEAR-only; Stellar agents use the local MCP server or the SDK.</li>
+            <li>Claim links on Stellar hold XLM only and do not expire: the sender takes the money back any time before it is claimed. Each link also holds a 2 XLM deposit that Stellar needs, which goes back to the sender when the link closes. The agent tools check NEAR claim links only. The hosted MCP connector is NEAR-only; Stellar agents use the local MCP server or the SDK.</li>
           </ul>
         </div>
       </section>

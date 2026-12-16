@@ -5,7 +5,7 @@ import { LogoMark, Wordmark } from "@/components/Logo";
 
 export const metadata: Metadata = {
   title: "Claim your payment",
-  description: "Someone sent you NEAR. Claim it in a minute, no wallet needed.",
+  description: "Someone sent you a payment. Claim it in a minute, no wallet needed.",
   robots: { index: false, follow: false },
 };
 
