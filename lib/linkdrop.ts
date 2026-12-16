@@ -5,18 +5,21 @@ import { CONFIG } from "./config";
 import { rpcFetch } from "./rpcFetch";
 
 /**
- * Claim links held by Bridle's own contract.
+ * Claim links.
  *
- * The sender locks NEAR against a fresh public key with `create_linkdrop`. The matching secret key
- * lives only in the link, and is a function-call key on the Bridle account that can only call
- * `claim` and `create_account_and_claim`. The methods and arguments match NEAR's linkdrop, so links
- * made before this (held by the `testnet` linkdrop account) still claim: each key is looked up on
- * the Bridle contract first, then on the legacy account.
+ * New links live on the links contract (`CONFIG.linksContract`): the sender locks NEAR against a
+ * fresh public key with `create_link`. The matching secret key lives only in the link, and is a
+ * function-call key on the links account that can only call `claim` and `create_account_and_claim`.
+ * Closed links stay there as history.
+ *
+ * Links made earlier live on the rules contract (`create_linkdrop`) or, before that, NEAR's `testnet`
+ * linkdrop. The claim methods and arguments are the same on all three, so every link still claims:
+ * each key is looked up on the links contract, the rules contract and the legacy account.
  */
 export const LEGACY_LINKDROP_ACCOUNT = "testnet";
 /** The legacy linkdrop contract keeps 1 NEAR of every deposit to pay for the claim. */
 export const LEGACY_LINKDROP_FEE = BigInt("1000000000000000000000000");
-/** Kept by the Bridle contract per link (storage and the link key's gas). Must equal CLAIM_OVERHEAD in the contract. */
+/** Kept per link for storage and the link key's gas. Must equal LINK_OVERHEAD in the links contract and CLAIM_OVERHEAD in the rules contract. */
 export const CLAIM_OVERHEAD = BigInt("10000000000000000000000");
 /**
  * Gas for a claim, paid from the link key's allowance. NEAR checks the whole prepaid amount
@@ -135,19 +138,83 @@ export async function ownClaimsSupported(): Promise<boolean> {
  * under a known public key on the other account, and that shadow must not hide the real link.
  */
 export async function locate(publicKey: string): Promise<{ account: string; amount: bigint } | null> {
-  const accounts = [CONFIG.contractId, LEGACY_LINKDROP_ACCOUNT].filter((a): a is string => !!a);
+  const accounts = [CONFIG.linksContract, CONFIG.contractId, LEGACY_LINKDROP_ACCOUNT].filter((a, i, all): a is string => !!a && all.indexOf(a) === i);
   const results = await Promise.allSettled(accounts.map((a) => viewKey(a, publicKey)));
   const found: { account: string; amount: bigint }[] = [];
   results.forEach((res, i) => {
     if (res.status === "fulfilled" && typeof res.value === "bigint") found.push({ account: accounts[i], amount: res.value });
   });
   // If any lookup failed to reach the network we cannot rule out a larger amount there, unless
-  // the link was found on the Bridle contract (the only place new links are made).
+  // the link was found on a Bridle contract (the only places links are made).
   const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
-  const ownFound = found.some((f) => f.account === CONFIG.contractId);
+  const ownFound = found.some((f) => f.account === CONFIG.linksContract || f.account === CONFIG.contractId);
   if (failed && !ownFound) throw failed.reason;
   found.sort((a, b) => (b.amount > a.amount ? 1 : b.amount < a.amount ? -1 : 0));
   return found[0] ?? null;
+}
+
+/** A read-only call on any account. Contract refusals throw ContractViewError. */
+async function viewOn<T>(account: string, method: string, args: Record<string, unknown> = {}): Promise<T> {
+  const r = await rpc<{ result?: number[]; error?: string }>("query", {
+    request_type: "call_function",
+    finality: "optimistic",
+    account_id: account,
+    method_name: method,
+    args_base64: btoa(JSON.stringify(args)),
+  });
+  if (r.error) throw new ContractViewError(r.error);
+  if (!r.result) throw new Error("RPC returned no result");
+  return JSON.parse(new TextDecoder().decode(new Uint8Array(r.result))) as T;
+}
+
+let linksReadyCache: Promise<boolean> | null = null;
+
+/**
+ * True once the links contract is deployed (it answers `version`). Until then new links are made
+ * on the rules contract as before. A network failure answers false and is not remembered.
+ */
+export function linksReady(): Promise<boolean> {
+  if (!CONFIG.linksContract) return Promise.resolve(false);
+  if (!linksReadyCache) {
+    linksReadyCache = viewOn<number>(CONFIG.linksContract, "version")
+      .then((v) => Number(v) >= 1)
+      .catch((e) => {
+        // Not deployed is an answer worth keeping for this page; a network failure is not.
+        if (!(e instanceof ContractViewError)) linksReadyCache = null;
+        return false;
+      });
+  }
+  return linksReadyCache;
+}
+
+/** The claim fee the links contract charges now, and whether it is paused. */
+export async function linksTerms(): Promise<{ claimFee: bigint; paused: boolean }> {
+  const [config, paused] = await Promise.all([
+    viewOn<{ claim_fee: string }>(CONFIG.linksContract, "get_config"),
+    viewOn<boolean>(CONFIG.linksContract, "is_paused"),
+  ]);
+  return { claimFee: BigInt(config.claim_fee), paused };
+}
+
+export type LinkState = "Pending" | "Open" | "Claiming" | "Cancelling" | "Claimed" | "Cancelled" | "Failed";
+/** One link as the links contract records it. Times are nanoseconds; `source` is set for history copied from the old contract. */
+export type LinkRecord = {
+  key: string;
+  sender: string;
+  amount: string;
+  fee: string;
+  state: LinkState;
+  created_at: string;
+  expires_at: string;
+  closed_at: string | null;
+  claimed_by: string | null;
+  source: string | null;
+};
+
+/** Every link `sender` has made on the links contract, newest first, history included. Empty before it is deployed. */
+export async function linksBy(sender: string, limit = 100): Promise<LinkRecord[]> {
+  if (!(await linksReady())) return [];
+  return viewOn<LinkRecord[]>(CONFIG.linksContract, "list_links_by", { sender, from: 0, limit });
 }
 
 export async function keyBalance(publicKey: string): Promise<bigint | null> {

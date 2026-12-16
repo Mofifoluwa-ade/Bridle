@@ -10,7 +10,7 @@ import { Btn, Card, Field, Label, Notice, PageHeader, monoInputCls } from "@/com
 import { useWallet } from "@/components/app/WalletProvider";
 import { formatNear, parseNear, validNearAccount } from "@/lib/format";
 import { CONFIG } from "@/lib/config";
-import { CLAIM_OVERHEAD, LEGACY_LINKDROP_ACCOUNT, LEGACY_LINKDROP_FEE, claimLink, newDrop, ownClaimsSupported, removeDrop, saveDrop } from "@/lib/linkdrop";
+import { CLAIM_OVERHEAD, LEGACY_LINKDROP_ACCOUNT, LEGACY_LINKDROP_FEE, claimLink, linksReady, linksTerms, newDrop, ownClaimsSupported, removeDrop, saveDrop } from "@/lib/linkdrop";
 import { explainLinkError, failedWithoutFunding } from "@/lib/linkdropErrors";
 import { accountExists, feeConfig } from "@/lib/near";
 import { buildRequestLink, cleanMemo } from "@/lib/request";
@@ -64,7 +64,16 @@ function NearSendPage() {
       const m = cleanMemo(memo);
       // Save the key before the wallet opens: a wallet that redirects would otherwise lose it.
       saveDrop({ ...drop, amount: amt.toString(), memo: m, createdAt: Date.now(), from: accountId ?? "" });
-      // Through the Bridle contract a failed link is refunded automatically. A contract that
+      // New links go to the links contract once it is deployed; it refunds a failed link in full.
+      if (await linksReady()) {
+        const terms = await linksTerms();
+        if (terms.paused) throw new Error("Bridle links are paused");
+        await call({ to: CONFIG.linksContract, method: "create_link", args: { public_key: drop.publicKey, max_claim_fee: terms.claimFee.toString() }, deposit: (amt + CLAIM_OVERHEAD + terms.claimFee).toString(), gas: "80000000000000" });
+        setMade(claimLink(window.location.origin, drop.secret, m));
+        setRefresh((n) => n + 1);
+        return;
+      }
+      // Before that, through the rules contract (also refunded automatically). A contract that
       // predates fees has no such method, so use the linkdrop account directly there.
       const fees = await feeConfig();
       if (fees.legacy) {

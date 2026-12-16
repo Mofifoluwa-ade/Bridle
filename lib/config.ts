@@ -1,6 +1,8 @@
 export const CONFIG = {
   network: "testnet" as const,
   contractId: process.env.NEXT_PUBLIC_BRIDLE_CONTRACT ?? "",
+  /** The claim-links contract. Until it is deployed, links are made on the rules contract as before. */
+  linksContract: process.env.NEXT_PUBLIC_BRIDLE_LINKS_CONTRACT || "links.bridle.testnet",
   rpc: process.env.NEXT_PUBLIC_NEAR_RPC ?? "https://test.rpc.fastnear.com",
   /** Tried after `rpc` when it is rate limited or down. */
   rpcFallbacks: [process.env.NEXT_PUBLIC_NEAR_RPC_FALLBACK ?? "https://rpc.testnet.near.org"].filter(Boolean),

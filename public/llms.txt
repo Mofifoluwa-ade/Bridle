@@ -21,5 +21,5 @@
 - Transfers only. No arbitrary contract calls.
 - Caps are in stablecoin amounts, so no price oracle is needed.
 - Base and Robinhood Chain signing verified end to end on testnet. Solana signing is planned, not built.
-- Claim links are held by the Bridle contract and expire after 2 days; unclaimed money refunds to the sender.
+- Claim links live on their own Bridle contract (links.bridle.testnet) and expire after 2 days; unclaimed money refunds to the sender. Closed links stay on record as history.
 - Trusts the NEAR Chain Signatures network for signing once connected. Bridle does not remove that trust.
