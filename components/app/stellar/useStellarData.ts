@@ -6,6 +6,7 @@ import { usePoll } from "@/hooks/usePoll";
 import type { StellarPolicyEvent } from "@/lib/stellar/events";
 import { readMandates, recentStellarEvents, type StellarMandateView } from "@/lib/stellar/read";
 import { SAVED_EVENT, savedMandateIds } from "@/lib/stellar/saved";
+import { fetchStoredStellarEvents, mergeEvents } from "@/lib/stellar/historyClient";
 
 /** Tracked mandate ids in this browser, kept in sync across components. */
 export function useSavedMandateIds(): number[] {
@@ -36,7 +37,13 @@ export function useStellarMandates() {
 export function useStellarEvents() {
   return usePoll<StellarPolicyEvent[]>(
     "stellar-events",
-    () => recentStellarEvents({ appUrl: typeof window === "undefined" ? "" : window.location.origin }),
+    async () => {
+      const [live, stored] = await Promise.all([
+        recentStellarEvents({ appUrl: typeof window === "undefined" ? "" : window.location.origin }),
+        fetchStoredStellarEvents({ limit: 300 }),
+      ]);
+      return mergeEvents(stored, live);
+    },
     30_000,
   );
 }

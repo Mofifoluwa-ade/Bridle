@@ -213,7 +213,11 @@ export function StellarMonitor({ live }: { live: Live<StellarOverview> }) {
       {d.activityError ? (
         <p className="text-xs text-warn">Recent activity could not be read from Stellar, so the charts are empty. Rule numbers above are still live.</p>
       ) : (
-        <ChartNote>Stellar keeps about a week of contract activity, so these charts cover the last {d.activityDays} days. Totals since launch come from the rules themselves.</ChartNote>
+        <ChartNote>
+          {d.activityDays > 7
+            ? `Activity comes from Bridle's saved history of the contract (${d.activityDays} days). The charts show the last ${DAYS} days.`
+            : `Stellar keeps about a week of contract activity, so these charts cover the last ${d.activityDays} days. Totals since launch come from the rules themselves.`}
+        </ChartNote>
       )}
 
       <div className="grid gap-4 lg:grid-cols-5">

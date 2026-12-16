@@ -9,6 +9,7 @@
  */
 import { STELLAR } from "./config.ts";
 import type { StellarPolicyEvent } from "./events.ts";
+import { mergeEvents } from "./historyClient.ts";
 import { latestLedger, mandateStatus, readMandate, recentStellarEvents, type MandateStatus, type StellarMandateView } from "./read.ts";
 
 const isAccount = (s: string) => /^G[A-Z2-7]{55}$/.test(s);
@@ -69,13 +70,20 @@ export async function loadStellarOverview(deps: {
   read?: (id: number) => Promise<StellarMandateView | null>;
   events?: (lookbackLedgers: number) => Promise<StellarPolicyEvent[]>;
   latest?: () => Promise<number>;
+  /** Stored history older than RPC retention. Default: the app's history endpoint in the browser. */
+  history?: () => Promise<StellarPolicyEvent[]>;
   appUrl?: string;
   now?: () => number;
 } = {}): Promise<StellarOverview> {
   const appUrl = deps.appUrl ?? (typeof window !== "undefined" ? window.location.origin : "https://usebridle.xyz");
   const events =
     deps.events ?? ((lookbackLedgers: number) => recentStellarEvents({ lookbackLedgers, maxPages: 20, appUrl }));
-  const [scan, activity, ledger] = await Promise.all([
+  const history =
+    deps.history ??
+    (typeof window !== "undefined"
+      ? () => import("./historyClient.ts").then((h) => h.fetchStoredStellarEvents({ limit: 1000 }))
+      : async () => [] as StellarPolicyEvent[]);
+  const [scan, activity, ledger, stored] = await Promise.all([
     scanAllMandates(deps.read),
     (async () => {
       // Ask for the widest window RPC still holds; fall back to one day.
@@ -89,12 +97,20 @@ export async function loadStellarOverview(deps: {
       return { events: [], days: 0, error: "unreachable" };
     })(),
     (deps.latest ?? (() => latestLedger()))().catch(() => null),
+    history().catch(() => [] as StellarPolicyEvent[]),
   ]);
+  const allEvents = mergeEvents(stored, activity.events);
+  // Stored history can reach further back than RPC's week.
+  let days = activity.days;
+  if (stored.length && ledger !== null) {
+    const oldest = Math.min(...stored.map((e) => e.ledger));
+    days = Math.max(days, Math.ceil(((ledger - oldest) * LEDGER_MS) / 86_400_000));
+  }
   return {
     mandates: scan.mandates,
     truncated: scan.truncated,
-    events: activity.events,
-    activityDays: activity.days,
+    events: allEvents,
+    activityDays: days,
     activityError: activity.error,
     latestLedger: ledger,
     readAt: (deps.now ?? Date.now)(),
