@@ -344,3 +344,13 @@ and re-adds the key of every Open link from `sender` with the current allowance,
 link. It is owner-only because refilling an allowance is what H1 forbids anyone else from doing;
 links that are Pending, Claiming or Cancelling are skipped.
 
+## Claim callback result
+
+`on_claimed` took `#[callback_result] Result<(), PromiseError>`. A plain transfer resolves to an
+empty result, which parses as `()`, but the registrar's `create_account` resolves to `true`, which
+does not, so every new-account claim paid out and then panicked in the callback, leaving the link
+in Claiming (no double claim, but no cancel and no booked overhead). `on_claimed` now reads the
+promise result raw: any successful result other than `false` counts as paid; `false` (the
+registrar refunded) and failures reopen the link. `resolve_stuck_claim(public_key, paid)` (contract
+account only, Claiming links only) settles links stuck by the old callback.
+

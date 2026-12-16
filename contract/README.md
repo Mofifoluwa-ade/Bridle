@@ -37,7 +37,7 @@ Migrations make one pass over mandates/proposals, so run while there are few. Ma
 ## Test it
 
 ```bash
-cargo test            # 173 tests: policy rules, EVM transaction bytes (checked against viem), signing guards, audit regressions
+cargo test            # 180 tests: policy rules, EVM transaction bytes (checked against viem), signing guards, audit regressions
 ```
 
 (`rust-toolchain.toml` adds the wasm target. If you run plain `cargo check`, use `cargo check --tests`.)
@@ -67,7 +67,7 @@ You need an **owner** and an **agent** account (both `*.testnet`, free from the 
 | Watcher | `flag` (payable) |
 | Anyone | `execute`, `expire_flag`, `apply_pending_limits`, `timeout_signing`, views (`get_signing`, `get_derivation_path`) |
 | Executor | `request_signature`, `report_execution`, `report_failure`, `pause` |
-| Contract account | `set_executor`, `set_fees`, `pause`, `unpause`, `refresh_link_keys` |
+| Contract account | `set_executor`, `set_fees`, `pause`, `unpause`, `refresh_link_keys`, `resolve_stuck_claim` |
 
 ## Refreshing claim-link keys
 
@@ -75,6 +75,14 @@ Each claim link's key carries a 0.1 NEAR gas allowance. NEAR checks a key's allo
 
 ```bash
 near contract call-function as-transaction bridle.testnet refresh_link_keys json-args '{"sender":"bridle.testnet"}' prepaid-gas '100.0 Tgas' attached-deposit '0 NEAR' sign-as bridle.testnet network-config testnet sign-with-keychain send
+```
+
+## Settling a stuck claim
+
+Before this version, claiming a link into a new account paid out but crashed the callback (the registrar answers `true` and the callback expected nothing), leaving the link in Claiming: it cannot be claimed twice, but the sender cannot cancel it and the overhead is never booked. After deploying, check the new account holds the money, then settle the link from the contract account with `paid: true` (or `false` if the money never arrived, which reopens the link):
+
+```bash
+near contract call-function as-transaction bridle.testnet resolve_stuck_claim json-args '{"public_key":"ed25519:...","paid":true}' prepaid-gas '30.0 Tgas' attached-deposit '0 NEAR' sign-as bridle.testnet network-config testnet sign-with-keychain send
 ```
 
 ## Emergency pause

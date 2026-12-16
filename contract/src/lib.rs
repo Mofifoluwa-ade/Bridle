@@ -1935,7 +1935,33 @@ impl Bridle {
     }
 
     #[private]
-    pub fn on_claimed(&mut self, public_key: PublicKey, rec: ClaimLink, #[callback_result] result: Result<(), PromiseError>) {
+    /// Reads the payout result raw: `claim` resolves to nothing, while the registrar's
+    /// `create_account` resolves to `true` (or `false` when it could not create the account and
+    /// refunded). A typed `()` callback failed to parse `true`, which left paid links stuck in
+    /// Claiming, so success here is any successful result other than `false`.
+    #[private]
+    pub fn on_claimed(&mut self, public_key: PublicKey, rec: ClaimLink) {
+        #[allow(deprecated)]
+        let paid = match env::promise_result(0) {
+            near_sdk::PromiseResult::Successful(v) => v.as_slice() != b"false",
+            _ => false,
+        };
+        self.finish_claim(public_key, rec, paid);
+    }
+
+    /// Contract account only. Settles a link stuck in Claiming because an older callback could
+    /// not read the registrar's reply. `paid` says whether the money reached the claimer (check
+    /// the new account's balance first): true closes the link and books the overhead, false
+    /// reopens it.
+    #[private]
+    pub fn resolve_stuck_claim(&mut self, public_key: PublicKey, paid: bool) {
+        require!(env::predecessor_account_id() == env::current_account_id(), "only the contract account can resolve a claim");
+        let rec = self.claims.get(&String::from(&public_key)).cloned().unwrap_or_else(|| env::panic_str("no link for this key"));
+        require!(rec.state == ClaimState::Claiming, "this link is not stuck in a claim");
+        self.finish_claim(public_key, rec, paid);
+    }
+
+    pub(crate) fn finish_claim(&mut self, public_key: PublicKey, rec: ClaimLink, paid: bool) {
         let key = String::from(&public_key);
         let ours = self
             .claims
@@ -1947,7 +1973,7 @@ impl Bridle {
             event("claim_link_callback_ignored", "{}".to_string());
             return;
         }
-        if result.is_ok() {
+        if paid {
             self.drop_claim(&key);
             // The overhead backed this link while it was open; now it is surplus (audit L5).
             self.fees_accrued += CLAIM_OVERHEAD;

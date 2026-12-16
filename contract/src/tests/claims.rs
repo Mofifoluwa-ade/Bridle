@@ -239,7 +239,7 @@ fn a_failed_payout_reopens_the_link_without_touching_the_key() {
     let _ = c.claim(acct("ghost.testnet"));
     assert_eq!(receipts(), 2); // transfer + callback only; no delete-key
     ctx("bridle.testnet", 0, T0);
-    c.on_claimed(pk(KEY), rec.clone(), Err(PromiseError::Failed));
+    c.finish_claim(pk(KEY), rec.clone(), false);
     assert_eq!(receipts(), 0); // no re-add-key: the allowance is not refilled
     assert_eq!(c.get_key_balance(pk(KEY)), rec.amount);
     assert_eq!(c.get_claim(pk(KEY)).unwrap().state, ClaimState::Open);
@@ -257,7 +257,7 @@ fn a_successful_payout_closes_the_link_and_releases_the_overhead() {
     as_link_key(KEY, "bridle.testnet");
     let _ = c.claim(acct("alice.testnet"));
     ctx("bridle.testnet", 0, T0);
-    c.on_claimed(pk(KEY), rec, Ok(()));
+    c.finish_claim(pk(KEY), rec, true);
     assert_eq!(c.get_key_balance(pk(KEY)).0, 0);
     assert!(c.get_claim(pk(KEY)).is_none());
     // Fee from creation plus the overhead, released now the link is closed (audit L5).
@@ -276,9 +276,9 @@ fn a_stale_claim_callback_touches_nothing() {
     let _ = c.claim(acct("alice.testnet"));
     ctx("bridle.testnet", 0, T0);
     let stale = ClaimLink { amount: U128(1), ..rec.clone() };
-    c.on_claimed(pk(KEY), stale, Ok(()));
+    c.finish_claim(pk(KEY), stale, true);
     assert_eq!(c.get_claim(pk(KEY)).unwrap().state, ClaimState::Claiming);
-    c.on_claimed(pk(KEY), rec, Ok(()));
+    c.finish_claim(pk(KEY), rec, true);
     assert!(c.get_claim(pk(KEY)).is_none());
 }
 
@@ -551,4 +551,84 @@ fn refreshing_gives_each_open_link_a_new_key_and_skips_the_rest() {
     let _ = c.claim(acct("bob.testnet"));
     as_contract();
     assert_eq!(c.refresh_link_keys(acct("sender.testnet")), 0);
+}
+
+/// Run on_claimed as the network would, with `result` as the payout's promise result.
+fn land_claim(c: &mut Bridle, rec: ClaimLink, result: near_sdk::PromiseResult) {
+    testing_env!(
+        VMContextBuilder::new().current_account_id(acct("bridle.testnet")).predecessor_account_id(acct("bridle.testnet")).block_timestamp(T0).build(),
+        near_sdk::test_vm_config(),
+        near_sdk::RuntimeFeesConfig::test(),
+        Default::default(),
+        vec![result]
+    );
+    c.on_claimed(pk(KEY), rec);
+}
+
+fn claiming_link(c: &mut Bridle) -> ClaimLink {
+    live_link(c, 2 * NEAR);
+    as_link_key(KEY, "bridle.testnet");
+    let _ = c.create_account_and_claim(acct("maya.testnet"), pk(OTHER));
+    c.get_claim(pk(KEY)).unwrap()
+}
+
+#[test]
+fn the_registrar_answering_true_closes_the_link() {
+    let mut c = fresh();
+    let rec = claiming_link(&mut c);
+    land_claim(&mut c, rec, near_sdk::PromiseResult::Successful(b"true".to_vec()));
+    assert!(c.get_claim(pk(KEY)).is_none());
+}
+
+#[test]
+fn the_registrar_answering_false_reopens_the_link() {
+    let mut c = fresh();
+    let rec = claiming_link(&mut c);
+    land_claim(&mut c, rec, near_sdk::PromiseResult::Successful(b"false".to_vec()));
+    assert_eq!(c.get_claim(pk(KEY)).unwrap().state, ClaimState::Open);
+}
+
+#[test]
+fn a_plain_transfer_with_an_empty_result_closes_the_link() {
+    let mut c = fresh();
+    let rec = claiming_link(&mut c);
+    land_claim(&mut c, rec, near_sdk::PromiseResult::Successful(vec![]));
+    assert!(c.get_claim(pk(KEY)).is_none());
+}
+
+#[test]
+fn a_failed_payout_promise_reopens_the_link() {
+    let mut c = fresh();
+    let rec = claiming_link(&mut c);
+    land_claim(&mut c, rec, near_sdk::PromiseResult::Failed);
+    assert_eq!(c.get_claim(pk(KEY)).unwrap().state, ClaimState::Open);
+}
+
+#[test]
+fn the_owner_settles_a_link_stuck_in_claiming() {
+    let mut c = fresh();
+    claiming_link(&mut c);
+    let before = c.get_fees_accrued().0;
+    as_contract();
+    c.resolve_stuck_claim(pk(KEY), true);
+    assert!(c.get_claim(pk(KEY)).is_none());
+    assert_eq!(c.get_fees_accrued().0, before + CLAIM_OVERHEAD);
+}
+
+#[test]
+#[should_panic(expected = "only the contract account can resolve a claim")]
+fn only_the_owner_settles_a_stuck_claim() {
+    let mut c = fresh();
+    claiming_link(&mut c);
+    testing_env!(VMContextBuilder::new().current_account_id(acct("bridle.testnet")).predecessor_account_id(acct("mallory.testnet")).build());
+    c.resolve_stuck_claim(pk(KEY), true);
+}
+
+#[test]
+#[should_panic(expected = "this link is not stuck in a claim")]
+fn an_open_link_cannot_be_settled_as_paid() {
+    let mut c = fresh();
+    live_link(&mut c, 2 * NEAR);
+    as_contract();
+    c.resolve_stuck_claim(pk(KEY), true);
 }

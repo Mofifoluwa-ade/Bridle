@@ -191,8 +191,15 @@ async function claimCall(secret: string, method: string, args: Record<string, un
   const out = await sendTx(kp, held.account, held.account, [
     actionCreators.functionCall(method, args, held.account === LEGACY_LINKDROP_ACCOUNT ? LEGACY_GAS : gas, BigInt(0)),
   ]);
-  if (anyFailed(out)) throw new Error("The claim was rejected. The link may already have been used.");
+  if (anyFailed(out)) throw new ClaimRejected(out.transaction.hash as string);
   return out.transaction.hash as string;
+}
+
+/** A receipt in the claim failed. The payout may still have landed (a failing callback), so callers check. */
+class ClaimRejected extends Error {
+  constructor(readonly hash: string) {
+    super("The claim was rejected. The link may already have been used.");
+  }
 }
 
 /** Claim into an account that already exists. */
@@ -203,13 +210,35 @@ export function claimToAccount(secret: string, accountId: string) {
 /** Create a new account and claim into it in one step. The new account gets its own, separate key. */
 export async function claimToNewAccount(secret: string, newAccountId: string): Promise<{ hash: string; recoveryKey: string }> {
   const fresh = KeyPair.fromRandom("ed25519");
-  const hash = await claimCall(
-    secret,
-    "create_account_and_claim",
-    { new_account_id: newAccountId, new_public_key: fresh.getPublicKey().toString() },
-    CREATE_GAS,
-  );
-  return { hash, recoveryKey: fresh.toString() };
+  const recoveryKey = fresh.toString();
+  try {
+    const hash = await claimCall(
+      secret,
+      "create_account_and_claim",
+      { new_account_id: newAccountId, new_public_key: fresh.getPublicKey().toString() },
+      CREATE_GAS,
+    );
+    return { hash, recoveryKey };
+  } catch (e) {
+    // If the account was created anyway, the money is in it and only this key opens it: never
+    // drop the key because a later receipt failed.
+    if (e instanceof ClaimRejected && (await accountKeyed(newAccountId, fresh.getPublicKey().toString())))
+      return { hash: e.hash, recoveryKey };
+    throw e;
+  }
+}
+
+/** Whether `accountId` exists and holds `publicKey`, i.e. the claim created it for us. */
+async function accountKeyed(accountId: string, publicKey: string): Promise<boolean> {
+  for (let i = 0; i < 4; i++) {
+    try {
+      await rpc("query", { request_type: "view_access_key", finality: "optimistic", account_id: accountId, public_key: publicKey });
+      return true;
+    } catch {
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+  return false;
 }
 
 /** A valid top-level name under the linkdrop account, such as `maya` for `maya.testnet`. */
