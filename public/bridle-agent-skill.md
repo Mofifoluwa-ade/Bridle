@@ -28,7 +28,7 @@ Your owner has signed a mandate: the chains, approved recipients and caps you ma
 
 A Stellar rule is enforced by a Soroban contract and pays XLM from the rule's own escrow. `stellar_get_rule` reads it, `stellar_check_payment` dry-runs a payment, and `stellar_pay` pays at once if the contract agrees. If the check says `review`, the owner must approve that exact payment first: tell them, and pay only after they say it is approved. The same rules for yourself apply. Amounts are XLM, such as `2.5`.
 
-Claim links are read-only for you. `get_claim_link` says what happened to a NEAR claim link (it takes the link, its secret or its public key, and looks up only the public key), and `list_claim_links` lists the links an account made. You cannot make or cancel a link, and must not try: a link pays whoever opens it, outside every rule.
+Claim links are read-only for you. `get_claim_link` says what happened to a claim link on NEAR or Stellar (it takes the link, its secret or its public key, and looks up only the public key), and `list_claim_links` lists the links a NEAR account or Stellar address made. You cannot make or cancel a link, and must not try: a link pays whoever opens it, outside every rule.
 
 ## Honest limits of this version
 

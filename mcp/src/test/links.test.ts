@@ -52,7 +52,7 @@ test("a claimed link says who claimed it; the secret is never sent", async () =>
   const out = await getClaimLink(d, { link: `https://usebridle.xyz/claim#${SECRET}` }, NOW);
   assert.equal(out.status, "claimed");
   assert.equal((out as { claimed_by: string }).claimed_by, "godwin.testnet");
-  assert.equal(out.amount_near, "1.5");
+  assert.equal((out as { amount_near: string }).amount_near, "1.5");
   assert.ok(d.calls.every((c) => !c.includes(SECRET)));
 });
 
@@ -84,4 +84,75 @@ test("listing returns each link with what happened to it", async () => {
   const out = await listClaimLinks(deps({ list: [rec(), rec({ state: "Failed" })] }), { sender: "maya.testnet" }, NOW);
   assert.equal(out.count, 2);
   assert.deepEqual(out.links.map((l) => l.status), ["waiting to be claimed", "not made; everything was refunded to the sender"]);
+});
+
+// Stellar links: read from Horizon. The secret is turned into the link account locally.
+const L = "GDUMMYLINKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".slice(0, 56);
+const S = "GSENDERAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".slice(0, 56);
+const C = "GCLAIMERAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".slice(0, 56);
+const SEC = "S" + "A".repeat(55);
+const at = "2026-12-16T10:00:00Z";
+const made = { type: "create_account", account: L, funder: S, starting_balance: "7.0000000", transaction_hash: "m", created_at: at, transaction: { memo: "Bridle claim link" } };
+
+function stellarDeps(routes: Record<string, unknown>): LinksDeps & { seen: string[] } {
+  const seen: string[] = [];
+  return {
+    seen,
+    linksContract: "links.bridle.testnet",
+    viewOn: async () => { throw new Error("NEAR must not be called for a Stellar link"); },
+    horizon: "https://h/",
+    stellarPublicKey: (s) => { assert.equal(s, SEC); return L; },
+    fetch: (async (url: string) => {
+      const path = url.replace("https://h", "").split("?")[0];
+      seen.push(path);
+      return path in routes ? new Response(JSON.stringify(routes[path])) : new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch,
+  };
+}
+
+test("an open Stellar link, from its link: amount without the deposit, and the sender", async () => {
+  const d = stellarDeps({
+    [`/accounts/${L}`]: { id: L, home_domain: "usebridle.xyz", balances: [{ asset_type: "native", balance: "7.0000000" }], signers: [{ key: L, weight: 1 }, { key: S, weight: 1 }] },
+    [`/accounts/${L}/operations`]: { _embedded: { records: [made] } },
+  });
+  const r: any = await getClaimLink(d, { link: `https://usebridle.xyz/claim?chain=stellar#${SEC}` });
+  assert.equal(r.network, "stellar");
+  assert.equal(r.status, "waiting to be claimed");
+  assert.equal(r.amount_xlm, "5");
+  assert.equal(r.sender, S);
+});
+
+test("a claimed and a taken-back Stellar link", async () => {
+  const claimed = stellarDeps({
+    [`/accounts/${L}/operations`]: { _embedded: { records: [
+      { type: "account_merge", account: L, into: S, transaction_hash: "c", created_at: at },
+      { type: "payment", from: L, to: C, asset_type: "native", transaction_hash: "c", created_at: at },
+      made,
+    ] } },
+  });
+  const r: any = await getClaimLink(claimed, { link: L });
+  assert.deepEqual([r.status, r.claimed_by, r.amount_xlm], ["claimed", C, "5"]);
+  const back = stellarDeps({
+    [`/accounts/${L}/operations`]: { _embedded: { records: [{ type: "account_merge", account: L, into: S, transaction_hash: "t", created_at: at }, made] } },
+  });
+  const b: any = await getClaimLink(back, { link: L });
+  assert.deepEqual([b.status, b.claimed_by], ["taken back by the sender", null]);
+});
+
+test("a Stellar account that is not a Bridle link is not found, and Stellar needs Horizon", async () => {
+  const d = stellarDeps({ [`/accounts/${L}`]: { id: L, balances: [], signers: [] }, [`/accounts/${L}/operations`]: { _embedded: { records: [] } } });
+  assert.equal(((await getClaimLink(d, { link: L })) as any).status, "not found");
+  await assert.rejects(getClaimLink(deps({}), { link: SEC }), LinkToolError);
+});
+
+test("a Stellar sender's links come from the memo on each funding transaction", async () => {
+  const d = stellarDeps({
+    [`/accounts/${S}/operations`]: { _embedded: { records: [made, { ...made, account: C, transaction: { memo: "" } }] } },
+    [`/accounts/${L}`]: { id: L, home_domain: "usebridle.xyz", balances: [{ asset_type: "native", balance: "7.0000000" }], signers: [{ key: S, weight: 1 }] },
+    [`/accounts/${L}/operations`]: { _embedded: { records: [made] } },
+  });
+  const r: any = await listClaimLinks(d, { sender: S });
+  assert.equal(r.network, "stellar");
+  assert.equal(r.count, 1);
+  assert.equal(r.links[0].link_account, L);
 });

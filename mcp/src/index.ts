@@ -9,6 +9,7 @@ import * as lk from "./links.js";
 import * as t from "./tools.js";
 import * as st from "./stellar.js";
 import { makeStellarDeps } from "./stellarRpc.js";
+import { Keypair } from "@stellar/stellar-sdk";
 import type { Proposal } from "./types.js";
 
 const stellarCfg = loadStellarConfig();
@@ -46,6 +47,8 @@ const links: lk.LinksDeps = {
   viewOn: (account, method, args) => viewOn(nearRpc, account, method, args),
   linksContract: (process.env.BRIDLE_LINKS_CONTRACT ?? "").trim() || lk.LINKS_CONTRACT,
   rulesContract: cfg?.contractId,
+  horizon: (process.env.BRIDLE_STELLAR_HORIZON ?? "").trim() || "https://horizon-testnet.stellar.org",
+  stellarPublicKey: (secret) => Keypair.fromSecret(secret).publicKey(),
 };
 
 const server = new McpServer(
@@ -57,7 +60,7 @@ const server = new McpServer(
       "If a payment is blocked, do not retry it with a different amount or address to get around the rule; tell your owner instead. " +
       "You cannot change the mandate, and there is deliberately no tool for it. Amounts are decimals in the mandate's asset: USDC for Base, for example 18.50, USDG for Robinhood, or NEAR for the Near chain, for example 1.5. " +
       "On Stellar the same idea is a rule: call stellar_get_rule, then stellar_check_payment, then stellar_pay. Stellar amounts are XLM, for example 2.5. " +
-      "Claim links are read-only for you: get_claim_link says what happened to a link, list_claim_links lists an account's links. You cannot make or cancel one.",
+      "Claim links are read-only for you, on NEAR and Stellar: get_claim_link says what happened to a link, list_claim_links lists an account's links. You cannot make or cancel one.",
   },
 );
 
@@ -192,16 +195,16 @@ server.registerTool("stellar_pay", {
 
 server.registerTool("get_claim_link", {
   title: "Check a claim link",
-  description: "Say what happened to a NEAR claim link: waiting, claimed (and by whom), taken back, expired or failed, with the amount and times. Takes the link, its secret or its public key; only the public key is looked up, the secret is never sent. Read-only.",
-  inputSchema: { link: z.string().describe("The claim link (…/claim#ed25519:…), its secret key, or its public key") },
+  description: "Say what happened to a claim link on NEAR or Stellar: waiting, claimed (and by whom), taken back, expired or failed, with the amount and times. Takes the link, its secret, or its public key (a Stellar link account G…); only the public key is looked up, the secret is never sent. Read-only.",
+  inputSchema: { link: z.string().describe("The claim link (…/claim#ed25519:… on NEAR, …/claim?chain=stellar#S… on Stellar), its secret key, or its public key") },
   annotations: READ,
 }, (a) => runLinks(() => lk.getClaimLink(links, a)));
 
 server.registerTool("list_claim_links", {
   title: "List claim links",
-  description: "The claim links a NEAR account has made, newest first, with what happened to each. Includes links made before claim links moved to their own contract. Read-only.",
+  description: "The claim links an account has made, newest first, with what happened to each: a NEAR account name or a Stellar address (G…). On NEAR this includes links made before claim links moved to their own contract. Read-only.",
   inputSchema: {
-    sender: z.string().describe("The NEAR account that made the links"),
+    sender: z.string().describe("The NEAR account or Stellar address (G…) that made the links"),
     limit: z.number().int().min(1).max(100).optional().describe("How many to return. Default 20"),
   },
   annotations: READ,

@@ -18,7 +18,7 @@ test("BridleLinks reads through its deps and never sends the secret", async () =
   const pub = "ed25519:7kuT1dfMhUysWcLEV1eYk8ir7RTjszHmsUdrrPQNThcv";
   const one = await links.get(`https://usebridle.xyz/claim#${secret}`);
   assert.equal(one.status, "not found");
-  assert.equal(one.public_key, pub);
+  assert.equal((one as { public_key: string }).public_key, pub);
   assert.ok(calls.length > 0 && calls.every((c) => !c.includes(secret.slice(8))));
   assert.equal((await links.listBy("maya.testnet")).count, 0);
 });
