@@ -93,10 +93,22 @@ const read = async (id: number) => {
   return chain[id] ?? null;
 };
 const rows = await readMandates({ ids: [3], scanFor: "GME", read });
-assert.deepEqual(rows.map((r) => r.id), [3, 2, 0]);
+// rule 3 is remembered by this browser but belongs to another wallet: it must not show
+assert.deepEqual(rows.map((r) => r.id), [2, 0]);
 assert.ok(Math.max(...reads) <= 4 + 8, "scan stops in the batch that hits MandateNotFound");
-// no wallet: only tracked ids, missing ones dropped
-assert.deepEqual((await readMandates({ ids: [1, 99], read })).map((r) => r.id), [1]);
+// no wallet: nothing, even for rules this browser remembers
+assert.deepEqual(await readMandates({ ids: [1, 99], read }), []);
+// a remembered rule shows when the connected wallet is its owner, agent or watcher
+assert.deepEqual((await readMandates({ ids: [1], scanFor: "GSOMEONE", read, scanLimit: 0 })).map((r) => r.id), [1]);
+
+// a refused transaction reads as plain words, whatever form the SDK gives the code in
+{
+  const { rejectionMessage } = await import("../lib/stellar/sdk.ts");
+  for (const c of ["tx_too_late", "txTooLate"]) assert.match(rejectionMessage(c), /expired before it was signed/);
+  assert.match(rejectionMessage("tx_bad_seq"), /went through first/);
+  assert.match(rejectionMessage(""), /refused the transaction\. Nothing changed/);
+  assert.doesNotMatch(rejectionMessage("tx_too_late"), /AAAA|RPC/);
+}
 
 console.log("stellar rail tests passed");
 

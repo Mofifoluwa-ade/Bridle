@@ -135,9 +135,12 @@ export async function readMandate(id: number): Promise<StellarMandateView | null
 }
 
 /**
- * Mandates for the given ids, plus (when `scanFor` is set) any mandate
- * owned by or delegated to that address, found by reading ids from 0 until
- * the contract reports MandateNotFound (capped at `scanLimit`).
+ * The rules the connected account (`scanFor`) owns, is the agent of, or
+ * watches. `ids` are rules this browser remembers; they are read first but
+ * kept only if that account has a role on them, so a rule made by another
+ * wallet in the same browser never shows. Other ids are found by reading from
+ * 0 until the contract reports MandateNotFound (capped at `scanLimit`).
+ * With no account connected there is nothing to show.
  */
 export async function readMandates(args: {
   ids: number[];
@@ -146,11 +149,12 @@ export async function readMandates(args: {
   read?: (id: number) => Promise<StellarMandateView | null>;
 }): Promise<StellarMandateView[]> {
   const read = args.read ?? readMandate;
+  if (!args.scanFor) return [];
   const found = new Map<number, StellarMandateView>();
   const tracked = await Promise.all(args.ids.map(async (id) => [id, await read(id)] as const));
-  for (const [id, m] of tracked) if (m) found.set(id, m);
+  for (const [id, m] of tracked) if (m && roleOf(m, args.scanFor)) found.set(id, m);
 
-  if (args.scanFor) {
+  {
     const limit = args.scanLimit ?? 50;
     const batch = 8;
     outer: for (let start = 0; start < limit; start += batch) {

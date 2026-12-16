@@ -106,8 +106,11 @@ controls; rule cards show watchers, a freeze end time and the fee rate.
     contract.
   - `lib/stellar/read.ts`: read-only `get_mandate` simulations (null
     source account, no wallet needed), mandate scan for the connected
-    wallet, recent events. `lib/stellar/saved.ts`: mandate ids tracked in
-    this browser (the contract has no by-owner index).
+    wallet, recent events. `lib/stellar/saved.ts`: mandate ids remembered in
+    this browser (the contract has no by-owner index). They only speed up the
+    lookup: the app shows a rule only when the connected account owns it, is
+    its agent or watches it, so rules made by another wallet in the same
+    browser never show, and nothing shows with no wallet connected.
   - `/app/stellar` now just switches to Stellar and opens the rule form.
   - The rest of the app follows the chain too:
     - `/app/settings`: Stellar testnet banner; Telegram alerts linked with

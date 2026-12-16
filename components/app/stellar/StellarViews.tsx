@@ -339,6 +339,16 @@ export function StellarDashboard() {
                 <Skeleton className="h-24" />
                 <Skeleton className="h-24" />
               </div>
+            ) : !address ? (
+              <div className="mt-3 rounded-xl border border-dashed border-line px-4 py-6 text-center dark:border-dark-border">
+                <p className="text-xs font-semibold text-ink dark:text-white">Connect a wallet to see your rules</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-mute dark:text-dark-mute">
+                  Only rules your account owns, runs as the agent or watches show here.
+                </p>
+                <Btn variant="primary" size="sm" className="mt-3" onClick={() => void connectStellarWallet()}>
+                  Connect wallet
+                </Btn>
+              </div>
             ) : rows.length === 0 ? (
               <div className="mt-3 rounded-xl border border-dashed border-line px-4 py-6 text-center dark:border-dark-border">
                 <p className="text-xs font-semibold text-ink dark:text-white">No spending rules yet</p>

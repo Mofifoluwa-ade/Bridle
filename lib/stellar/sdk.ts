@@ -73,7 +73,8 @@ export function createSdkTransport(opts: SdkTransportOptions): StellarTransport 
         networkPassphrase: opts.networkPassphrase,
       })
         .addOperation(contract.call(inv.method, ...args))
-        .setTimeout(180)
+        // Room to read and sign in the wallet; an expired transaction is refused as txTOO_LATE.
+        .setTimeout(600)
         .build();
       return { xdr: tx.toXDR() };
     },
@@ -100,8 +101,16 @@ export function createSdkTransport(opts: SdkTransportOptions): StellarTransport 
       const tx = sdk.TransactionBuilder.fromXDR(signedXdr, opts.networkPassphrase);
       const res = await rpc.sendTransaction(tx);
       if (res.status === "ERROR") {
-        const detail = res.errorResult ? res.errorResult.toXDR("base64") : "unknown error";
-        throw new Error(`RPC rejected the transaction: ${detail}`);
+        let code = "";
+        try {
+          // Older SDKs expose result() as a union; newer ones a plain string such as "tx_too_late".
+          const r = res.errorResult as unknown as { result?: unknown };
+          const v = typeof r?.result === "function" ? (r.result as () => { switch(): { name: string } })().switch().name : r?.result;
+          code = typeof v === "string" ? v : "";
+        } catch {
+          // leave the code blank and fall back to the generic message
+        }
+        throw new Error(rejectionMessage(code));
       }
       if (res.status === "TRY_AGAIN_LATER") {
         throw new Error("RPC asked to try again later; the transaction was not accepted. Retry signing/submitting.");
@@ -135,4 +144,21 @@ export function createSdkTransport(opts: SdkTransportOptions): StellarTransport 
       return { status: "pending" as const };
     },
   };
+}
+
+/** Plain words for a transaction the network refused before running it. Nothing changed on chain. */
+export function rejectionMessage(code: string): string {
+  switch (code.replace(/_/g, "").toLowerCase()) {
+    case "txtoolate":
+      return "The transaction expired before it was signed. Nothing changed. Try again and sign within 10 minutes.";
+    case "txbadseq":
+      return "Another transaction from this account went through first. Nothing changed. Try again.";
+    case "txinsufficientbalance":
+    case "txinsufficientfee":
+      return "This account does not have enough XLM for the network fee. Nothing changed.";
+    case "txbadauth":
+      return "The wallet signature did not match this account. Nothing changed. Check the connected account and try again.";
+    default:
+      return `The network refused the transaction${code ? ` (${code})` : ""}. Nothing changed.`;
+  }
 }
