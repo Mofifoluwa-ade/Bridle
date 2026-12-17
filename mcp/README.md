@@ -32,7 +32,7 @@ Owners can connect an AI app to the hosted Bridle MCP endpoint at `https://usebr
 
 ```bash
 BRIDLE_CONTRACT=bridle.testnet npx -y bridle-mcp   # speaks MCP over stdio
-# Version 0.3.0 or later has the Stellar and claim-link tools.
+# Stellar tools need 0.2.1 or later, claim-link tools 0.3.0 or later.
 ```
 
 Most clients launch it for you from their config (see below). From source:

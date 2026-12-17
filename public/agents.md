@@ -57,7 +57,7 @@ Without `BRIDLE_AGENT_ACCOUNT` and `BRIDLE_AGENT_KEY` the local server is read-o
 | `stellar_check_payment` | Dry run on Stellar: allowed, review (owner approves first) or blocked. Sends nothing |
 | `stellar_pay` | Pay XLM from the rule's escrow. The contract checks and pays in one transaction. Needs `BRIDLE_STELLAR_AGENT_SECRET` |
 
-Stellar settings: `BRIDLE_STELLAR_AGENT_SECRET` (the agent account's `S...` seed, only for `stellar_pay`), and optionally `BRIDLE_STELLAR_CONTRACT`, `BRIDLE_STELLAR_RPC` and `BRIDLE_STELLAR_HORIZON` (for Stellar claim links). Stellar amounts are XLM decimals such as `2.5`. Stellar has no key limited to one contract call, so use a dedicated agent account holding only fee XLM. The Stellar and claim-link tools ship in bridle-mcp and bridle-sdk 0.3.0. Agents can read claim links but never make or cancel one: a link pays whoever opens it, outside any rule.
+Stellar settings: `BRIDLE_STELLAR_AGENT_SECRET` (the agent account's `S...` seed, only for `stellar_pay`), and optionally `BRIDLE_STELLAR_CONTRACT`, `BRIDLE_STELLAR_RPC` and `BRIDLE_STELLAR_HORIZON` (for Stellar claim links). Stellar amounts are XLM decimals such as `2.5`. Stellar has no key limited to one contract call, so use a dedicated agent account holding only fee XLM. The Stellar tools ship in bridle-mcp and bridle-sdk 0.2.1 and later, the claim-link tools in 0.3.0 and later. Agents can read claim links but never make or cancel one: a link pays whoever opens it, outside any rule.
 
 There are deliberately no tools to create, change, revoke or veto a mandate. Those are owner actions. An agent cannot widen its own limits.
 
