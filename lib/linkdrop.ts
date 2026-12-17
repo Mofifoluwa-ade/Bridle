@@ -356,3 +356,26 @@ export function removeDrop(publicKey: string) {
 }
 
 export { claimLink } from "./claimUrl";
+
+export type LinksOverview = {
+  stats: { created: number; claimed: number; cancelled: number; imported: number; held: bigint };
+  open: number;
+  fees: bigint;
+  claimFee: bigint;
+  paused: boolean;
+  recent: LinkRecord[];
+};
+
+/** The links contract's own totals and newest links, for the owner page. */
+export async function linksOverview(): Promise<LinksOverview> {
+  const c = CONFIG.linksContract;
+  const [s, fees, cfg, paused, recent] = await Promise.all([
+    viewOn<{ created: number; claimed: number; cancelled: number; imported: number; held: string }>(c, "stats"),
+    viewOn<string>(c, "fees_accrued"),
+    viewOn<{ claim_fee: string }>(c, "get_config"),
+    viewOn<boolean>(c, "is_paused"),
+    viewOn<LinkRecord[]>(c, "list_links", { from: 0, limit: 5 }),
+  ]);
+  const stats = { created: s.created, claimed: s.claimed, cancelled: s.cancelled, imported: s.imported, held: BigInt(s.held) };
+  return { stats, open: Math.max(0, s.created + s.imported - s.claimed - s.cancelled), fees: BigInt(fees), claimFee: BigInt(cfg.claim_fee), paused, recent };
+}

@@ -14,6 +14,7 @@ import { usePoll, type Live } from "@/hooks/usePoll";
 import { useRail } from "@/components/app/ChainRail";
 import { ChainLogo } from "@/components/ChainLogo";
 import { StellarMonitor } from "@/components/app/admin/StellarMonitor";
+import { Overview } from "@/components/app/admin/Overview";
 import { useNearPrice } from "@/hooks/useNearBalance";
 import { useXlmPrice } from "@/hooks/useXlmBalance";
 import { STELLAR } from "@/lib/stellar/config";
@@ -146,6 +147,7 @@ function Monitor() {
           <Empty title="NEAR is not connected">This version of Bridle has no NEAR contract configured.</Empty>
         </Card>
       )}
+      <Overview />
     </div>
   );
 }

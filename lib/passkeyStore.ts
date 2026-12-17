@@ -108,3 +108,9 @@ export async function hitLimit(bucket: string, max: number, windowSecs: number):
   });
   return (await res.json()) === true;
 }
+
+/** Every passkey's account and dates, for the owner's totals. Never keys or blobs. */
+export async function passkeyStatRows(): Promise<{ account: string; created_at: string; last_used_at: string | null }[]> {
+  const res = await rest(`bridle_passkeys?select=account,created_at,last_used_at&limit=10000`);
+  return res.json();
+}
