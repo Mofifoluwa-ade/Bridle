@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Card, Label } from "@/components/app/ui";
 import { setPass, watchPass } from "@/lib/adminPass";
 
-/** The one place the owner passphrase is entered. Visitors and People both read it from here. */
+/** The one place the owner passphrase is entered. Visitors, People and Passkeys read it from here. */
 export function AdminUnlock() {
   const [saved, setSaved] = useState(false);
   const [value, setValue] = useState("");
@@ -27,7 +27,7 @@ export function AdminUnlock() {
       {saved ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <p className="text-[14px] text-mute dark:text-dark-mute">
-            Saved in this browser. Visitors and People use it; each card shows its own error if it is rejected.
+            Saved in this browser. Visitors, People and Passkeys use it; each card shows its own error if it is rejected.
           </p>
           <button
             type="button"
