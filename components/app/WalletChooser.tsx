@@ -95,7 +95,7 @@ export default function WalletChooser({ tab, setTab, stellar, evmProviders, near
                 : tab === "near"
                   ? "Sign NEAR transactions directly with a NEAR testnet wallet."
                   : tab === "passkey"
-                    ? "Sign in to a NEAR account you backed up with a passkey."
+                    ? "Sign in to a NEAR or Stellar account you backed up with a passkey."
                     : "Sign Stellar testnet rules and approvals with any Stellar wallet."}
             </p>
           </div>
@@ -145,7 +145,17 @@ export default function WalletChooser({ tab, setTab, stellar, evmProviders, near
         {tab === "passkey" && PASSKEYS_ON ? (
           <PasskeySignIn signIn={signInPasskey} />
         ) : tab === "stellar" && stellar ? (
-          <StellarWallets source={stellar} onDone={onClose} />
+          <>
+            <StellarWallets source={stellar} onDone={onClose} />
+            {PASSKEYS_ON && (
+              <p className="mt-3 text-[12.5px] leading-relaxed text-mute dark:text-dark-mute">
+                Backed up a Stellar account with a passkey?{" "}
+                <button type="button" className="font-medium text-ink underline underline-offset-2 dark:text-white" onClick={() => { setTab("passkey"); clearError(); }}>
+                  Use your passkey
+                </button>
+              </p>
+            )}
+          </>
         ) : tab === "evm" ? (
           <div className="mt-4 max-h-64 space-y-2 overflow-y-auto pr-0.5">
             {evmProviders.length > 0 ? (
@@ -312,8 +322,11 @@ function PasskeySignIn({ signIn }: { signIn: (account: string) => Promise<void> 
   const [account, setAccount] = usePasskeyAccount();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const name = account.trim().toLowerCase();
-  const ok = /^[a-z\d._-]{2,64}$/.test(name);
+  // A NEAR account name, or a Stellar address (kept in capitals).
+  const trimmed = account.trim();
+  const stellar = /^G[A-Z2-7]{55}$/i.test(trimmed);
+  const name = stellar ? trimmed.toUpperCase() : trimmed.toLowerCase();
+  const ok = stellar || /^[a-z\d._-]{2,64}$/.test(name);
 
   const go = async () => {
     if (!ok || busy) return;
@@ -346,7 +359,7 @@ function PasskeySignIn({ signIn }: { signIn: (account: string) => Promise<void> 
         <input
           value={account}
           onChange={(e) => setAccount(e.target.value)}
-          placeholder="yourname.testnet"
+          placeholder="yourname.testnet or G…"
           autoComplete="username webauthn"
           autoCapitalize="none"
           spellCheck={false}

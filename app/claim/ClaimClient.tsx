@@ -297,7 +297,7 @@ function NearClaim() {
             {mode === "new" ? "Create account and claim" : "Claim"}
           </Btn>
           <p className="mt-4 text-center text-[12.5px] leading-relaxed text-white/50">
-            Free to claim. No wallet, no gas, nothing to buy first.{mode === "new" ? " You will get a recovery key to save." : ""}
+            Free to claim. No wallet, no gas, nothing to buy first.{mode === "new" ? " Back it up with a passkey or a recovery key." : ""}
           </p>
         </div>
       </section>

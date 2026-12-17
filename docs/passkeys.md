@@ -1,10 +1,11 @@
 # Passkey backup and sign-in
 
-Someone who claims a link into a new NEAR account can back the account key up with a passkey
-(Face ID, Touch ID, Windows Hello, a phone's screen lock), restore it on any device the passkey
-syncs to, and sign in to Bridle with no wallet extension. Testnet only.
+Someone who claims a link into a new NEAR or Stellar account can back the account key up with a
+passkey (Face ID, Touch ID, Windows Hello, a phone's screen lock), restore it on any device the
+passkey syncs to, and sign in to Bridle with no wallet extension. Testnet only. Both chains use the
+same endpoints, tables and flow; only the proof and the signer differ.
 
-A passkey cannot be a NEAR key (different curve), so it protects the key instead. The passkey's
+A passkey cannot be a NEAR or Stellar key (different curve), so it protects the key instead. The passkey's
 PRF extension gives a stable 32-byte secret. The browser uses it to encrypt the account's ed25519
 key (AES-256-GCM, key from HKDF-SHA256, the account id as additional data). That locked copy is kept
 in the browser and on Bridle's server. Only the passkey can open it.
@@ -19,9 +20,11 @@ in the browser and on Bridle's server. Only the passkey can open it.
 
 ## Server protections
 
-1. Registering a passkey needs a NEP-413 signature from the account key being backed up, checked
-   against NEAR as a full-access key of the account (recipient `bridle-passkey`). Nobody can plant
-   a passkey on someone else's account. The same proof lets the owner of the recovery key register
+1. Registering a passkey needs a signature from the account key being backed up. On NEAR it is a
+   NEP-413 message checked against NEAR as a full-access key of the account (recipient
+   `bridle-passkey`). On Stellar it is a SEP-53 message from the account's own `G…` key, and Horizon
+   must show that key still controls the account (master weight above zero and at least the medium
+   threshold). Nobody can plant a passkey on someone else's account. The same proof lets the owner of the recovery key register
    a new passkey even when the account already has some (at most 10 per account).
 2. Fetching the copy needs a fresh WebAuthn assertion, verified on the server against the stored
    public key and counter. No assertion, no copy.
@@ -41,13 +44,18 @@ never logged. The PRF output is stripped from every WebAuthn response before it 
 ## In the app
 
 - Claim page: after claiming into a new account, "Back up with a passkey" sits above the recovery
-  key. Done needs one of the two plus the "I understand nobody can recover this account" box.
-- Connect wallet window: a Passkey tab (shown when `NEXT_PUBLIC_PASSKEY_RP_ID` is set). The
-  restored key is held in memory only and dropped on sign-out, reload or closing the page. Signing
-  in checks the key is still a full-access key; a backup whose key was removed reads as out of date.
-- Signing: every NEAR call, batch, transfer and NEP-413 message signs locally. Transfers, deposits,
-  new rules, approvals, withdrawals, limit and watcher changes, and unfreezing ask for the passkey
-  again first (`lib/passkey/stepUp.ts`).
+  key (NEAR) or the secret key (Stellar). Done needs one of the two plus the "I understand nobody
+  can recover this account" box.
+- Connect wallet window: a Passkey tab (shown when `NEXT_PUBLIC_PASSKEY_RP_ID` is set) that takes a
+  NEAR account name or a Stellar `G…` address. The Stellar tab links to it too. The restored key is
+  held in memory only and dropped on sign-out, reload or closing the page. Signing in checks the key
+  still controls the account; a backup whose key was removed reads as out of date.
+- Signing on NEAR: every call, batch, transfer and NEP-413 message signs locally. Transfers,
+  deposits, new rules, approvals, withdrawals, limit and watcher changes, and unfreezing ask for the
+  passkey again first (`lib/passkey/stepUp.ts`).
+- Signing on Stellar: the passkey stands in for the wallet (`lib/stellar/passkeyWallet.ts`). Every
+  transaction asks for the passkey first and is refused off testnet or for another address. SEP-53
+  messages (Telegram linking) sign without a prompt, as they move no money.
 - Settings: the account's passkeys with when each was added and last used, Add another passkey,
   and Remove.
 
@@ -58,9 +66,12 @@ never logged. The PRF output is stripped from every WebAuthn response before it 
 | `lib/passkey/wrap.ts` | Lock and unlock the key with the PRF secret |
 | `lib/passkey/client.ts` | Back up, restore, add, remove, step-up (browser) |
 | `lib/passkey/signer.ts` | Sign and send NEAR transactions and messages with a key in memory |
+| `lib/stellar/passkeyWallet.ts` | A Stellar wallet backed by the key in memory, with a passkey check per transaction |
+| `lib/stellar/strkey.ts` | Stellar secret decoding, address and SEP-53 signing |
+| `lib/passkey/stellarProof.ts` | Checks on Horizon that a key still controls a Stellar account |
 | `lib/passkey/session.ts` | In-memory key holder, last account name |
 | `lib/passkey/server.ts` | Endpoint logic with injected dependencies |
-| `lib/passkey/deps.ts` | The real dependencies: Supabase, SimpleWebAuthn, NEAR |
+| `lib/passkey/deps.ts` | The real dependencies: Supabase, SimpleWebAuthn, NEAR, Horizon |
 | `lib/passkey/challenge.ts`, `atRest.ts`, `proof.ts` | Challenges, at-rest sealing, the signed proof text |
 | `lib/passkeyStore.ts` | Supabase REST |
 | `app/api/passkey/*` | `options`, `register`, `fetch`, `add`, `remove` (POST), `list` (GET) |
@@ -104,4 +115,6 @@ falls back to the recovery key.
    sign in with the passkey, create a rule, rename it, link Telegram.
 4. Cancel a step-up prompt and check the action stops with "Cancelled. Nothing was sent."
 5. Add a second passkey from Settings, remove the first, sign in with the second.
-6. Repeat the claim and sign-in on a phone, and once in Firefox to see the fallback.
+6. Repeat 3 to 5 with a Stellar claim link into a new account: sign in with the `G…` address, create
+   a Stellar rule, and check every transaction asks for the passkey.
+7. Repeat the claim and sign-in on a phone, and once in Firefox to see the fallback.

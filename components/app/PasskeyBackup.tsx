@@ -10,7 +10,20 @@ type State = "checking" | "off" | "idle" | "working" | "backed-up" | "unsupporte
  * Offer to back up a new account's key with a passkey (Face ID, Touch ID, Windows Hello, a phone's
  * screen lock). Renders nothing where passkeys are not switched on, so the recovery key flow stands alone.
  */
-export function PasskeyBackup({ account, recoveryKey, onDone, onOffered }: { account: string; recoveryKey: string; onDone: () => void; onOffered?: (offered: boolean) => void }) {
+export function PasskeyBackup({
+  account,
+  recoveryKey,
+  onDone,
+  onOffered,
+  keyName = "recovery key",
+}: {
+  account: string;
+  recoveryKey: string;
+  onDone: () => void;
+  onOffered?: (offered: boolean) => void;
+  /** What the claim page calls the key the person can save instead ("secret key" on Stellar). */
+  keyName?: string;
+}) {
   const [state, setState] = useState<State>("checking");
   const [err, setErr] = useState<string | null>(null);
 
@@ -57,7 +70,7 @@ export function PasskeyBackup({ account, recoveryKey, onDone, onOffered }: { acc
   if (state === "unsupported") {
     return (
       <p className="rounded-2xl border border-line px-4 py-3 text-[14px] text-mute dark:border-dark-border dark:text-dark-mute">
-        This device cannot back up with a passkey. Save your recovery key below.
+        This device cannot back up with a passkey. Save your {keyName} below.
       </p>
     );
   }

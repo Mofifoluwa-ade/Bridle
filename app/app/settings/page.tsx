@@ -13,7 +13,7 @@ import { useRail, useStellarAddress } from "@/components/app/ChainRail";
 import { useSavedMandateIds } from "@/components/app/stellar/useStellarData";
 import { STELLAR } from "@/lib/stellar/config";
 import { latestLedger } from "@/lib/stellar/read";
-import { AccountSecurity } from "@/components/app/AccountSecurity";
+import { AccountSecurity, StellarAccountSecurity } from "@/components/app/AccountSecurity";
 
 export default function Settings() {
   const { rail, ready } = useRail();
@@ -70,7 +70,7 @@ export default function Settings() {
         {/* Notifications */}
         {ready && <TelegramCard stellar={stellar} />}
 
-        {ready && !stellar && <AccountSecurity />}
+        {ready && (stellar ? <StellarAccountSecurity /> : <AccountSecurity />)}
 
         {/* Appearance Setting Card */}
         <Card className="p-7 sm:p-8">
@@ -218,7 +218,7 @@ function TelegramCard({ stellar }: { stellar: boolean }) {
               <p className="mt-1 text-[14.5px] leading-relaxed text-mute dark:text-dark-mute">
                 {stellar
                   ? "Get a message each time your agent pays from one of your Stellar spending rules, with a link to the payment."
-                  : "Get a message when your agent has a payment that needs your decision, with Approve and Block buttons that open it in Bridle. You still approve in your wallet."}
+                  : "Get a message when your agent has a payment that needs your decision, with Approve and Block buttons that open it in Bridle. You still make the final approval yourself, in Bridle."}
               </p>
               {!accountId && (
                 <p className="mt-2 text-[13px] text-mute dark:text-dark-mute">

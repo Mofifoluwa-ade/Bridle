@@ -668,11 +668,12 @@ export function StellarMandateForm({ initialMandateId = "", initialAgent = "" }:
 }
 
 function TxStatus({ tx }: { tx: TxState }) {
+  const { stellarSigner } = useRail();
   return (
     <div className="space-y-1 rounded-2xl border border-line bg-white p-4 text-sm dark:border-dark-border dark:bg-dark-card" role="status">
       <p className={tx.phase === "failed" ? "font-medium text-bad" : "font-medium text-ink dark:text-white"}>
         {tx.method ? `${ACTION_LABEL[tx.method] ?? "Transaction"}: ` : ""}
-        {PHASE_LABEL[tx.phase]}
+        {tx.phase === "awaiting-signature" && stellarSigner === "passkey" ? "waiting for you to confirm with your passkey…" : PHASE_LABEL[tx.phase]}
       </p>
       {tx.hash && (
         <p className="text-mute dark:text-dark-mute">

@@ -3,6 +3,7 @@
 import { STELLAR } from "@/lib/stellar/config";
 import type { TxState } from "@/lib/stellar/transport";
 import { shortStellar } from "@/lib/stellar/xlm";
+import { useRail } from "@/components/app/ChainRail";
 
 const PHASE: Record<TxState["phase"], string> = {
   idle: "Not started",
@@ -18,11 +19,16 @@ const PHASE: Record<TxState["phase"], string> = {
 
 /** One line per phase, with the transaction link once there is a hash. */
 export function StellarTxStatus({ tx, done }: { tx: TxState; done?: string }) {
+  const { stellarSigner } = useRail();
   if (tx.phase === "idle") return null;
   return (
     <div className="space-y-1 rounded-2xl border border-line bg-white p-4 text-sm dark:border-dark-border dark:bg-dark-card" role="status">
       <p className={tx.phase === "failed" ? "font-medium text-bad" : "font-medium text-ink dark:text-white"}>
-        {tx.phase === "confirmed" && done ? done : PHASE[tx.phase]}
+        {tx.phase === "confirmed" && done
+          ? done
+          : tx.phase === "awaiting-signature" && stellarSigner === "passkey"
+            ? "Confirm with your passkey…"
+            : PHASE[tx.phase]}
       </p>
       {tx.hash && (
         <p className="text-mute dark:text-dark-mute">
