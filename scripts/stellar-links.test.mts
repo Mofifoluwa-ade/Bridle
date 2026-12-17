@@ -168,3 +168,13 @@ assert.equal(stellarClaimLink("https://usebridle.xyz", "SABC", "for lunch", "htt
 assert.equal(claimLink("https://usebridle.xyz", "ed25519:abc", "for lunch", ""), "https://usebridle.xyz/claim?m=for%20lunch#ed25519:abc");
 
 console.log("stellar links: ok");
+
+// On the claim. subdomain, "/" is the claim page itself, so links home must leave the subdomain.
+{
+  const { mainSiteHref } = await import("../lib/claimUrl.ts");
+  assert.equal(mainSiteHref("/", "claim.usebridle.xyz", "https:"), "https://usebridle.xyz/");
+  assert.equal(mainSiteHref("/app", "claim.usebridle.xyz", "https:"), "https://usebridle.xyz/app");
+  assert.equal(mainSiteHref("/", "usebridle.xyz", "https:"), "/");
+  assert.equal(mainSiteHref("/", "localhost:3000", "http:"), "/");
+  console.log("main site link tests passed");
+}

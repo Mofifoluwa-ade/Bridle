@@ -20,3 +20,11 @@ function build(origin: string, secret: string, memo: string, claimOrigin: string
   const base = claimOrigin.trim().replace(/\/+$/, "");
   return base ? `${base}/${q}#${secret}` : `${origin}/claim${q}#${secret}`;
 }
+
+/**
+ * A link to the main site from a claim page. On the claim. subdomain "/" is the claim page itself,
+ * so the link goes to the same domain without it; anywhere else the path is kept as it is.
+ */
+export function mainSiteHref(path: string, host = typeof location !== "undefined" ? location.host : "", protocol = typeof location !== "undefined" ? location.protocol : "https:"): string {
+  return host.startsWith("claim.") ? `${protocol}//${host.slice("claim.".length)}${path}` : path;
+}

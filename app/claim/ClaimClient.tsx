@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { PaidReceipt } from "@/components/app/PaidReceipt";
-import { Btn, LinkBtn, Notice } from "@/components/app/ui";
+import { Btn, Notice } from "@/components/app/ui";
 import { formatNear, validNearAccount } from "@/lib/format";
 import { claimToAccount, claimToNewAccount, keyBalance, publicKeyOf, validNewName } from "@/lib/linkdrop";
 import { accountExists } from "@/lib/near";
 import { StellarClaim } from "@/components/app/stellar/StellarClaim";
 import { isStellarSecret } from "@/lib/stellar/links";
 import { PasskeyBackup } from "@/components/app/PasskeyBackup";
+import { MainSiteLinkBtn } from "@/components/app/MainSiteLinkBtn";
 import { canFinish } from "@/lib/passkey/gate";
 
 type Done = { hash: string; account: string; recoveryKey?: string };
@@ -36,8 +37,8 @@ function RecoveryKey({ value, saved, onSaved, also }: { value: string; saved: bo
           : "This key is a way into your new account. Bridle cannot recover it for you."}{" "}
         You can import it into any NEAR wallet later using &ldquo;import with private key&rdquo;.
       </p>
-      <p className="mt-4 break-all rounded-xl border border-line bg-white p-3.5 font-mono text-[12.5px] leading-relaxed dark:border-dark-border dark:bg-dark-bg">
-        {shown ? value : "•".repeat(48)}
+      <p className={`mt-4 overflow-hidden rounded-xl border border-line bg-white p-3.5 font-mono text-[12.5px] leading-relaxed dark:border-dark-border dark:bg-dark-bg ${shown ? "break-all [overflow-wrap:anywhere]" : "truncate"}`}>
+        {shown ? value : "•".repeat(20)}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Btn size="sm" variant="outline" onClick={() => setShown((v) => !v)}>{shown ? "Hide" : "Show"}</Btn>
@@ -185,7 +186,7 @@ function NearClaim() {
               {passkeyDone || saved ? "Tick the box above to continue." : "Back up your account to continue."}
             </p>
           ) : (
-            <LinkBtn href="/" variant="primary">Done</LinkBtn>
+            <MainSiteLinkBtn href="/" variant="primary">Done</MainSiteLinkBtn>
           )
         }
       />
@@ -231,7 +232,7 @@ function NearClaim() {
               : "It was already claimed, cancelled, or it expired after 2 days and refunded to the sender. If that was not expected, let the sender know."}
           </p>
           <div className="mt-7 flex flex-col justify-center gap-2.5 sm:flex-row">
-            <LinkBtn href="/" variant="outline">What is Bridle?</LinkBtn>
+            <MainSiteLinkBtn href="/" variant="outline">What is Bridle?</MainSiteLinkBtn>
           </div>
         </div>
       </div>

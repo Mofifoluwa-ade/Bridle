@@ -61,6 +61,16 @@ const TESTNET = sdk.Networks.TESTNET;
   assert.equal((await handleOptions({ purpose: "register", account: badSum }, deps)).status, 400, "a mistyped Stellar address");
   assert.equal((await handleOptions({ purpose: "register", account: "G123" }, deps)).status, 400);
   assert.equal((await handleOptions({ purpose: "register", account: "maya.testnet" }, deps)).status, 200, "NEAR still works");
+
+  // The list endpoint, which the claim page asks first to see whether passkeys are on.
+  const { handleList } = await import("../lib/passkey/server.ts");
+  const store = { getPasskeys: async (a: string) => (a === G ? [{ credentialId: "c1", createdAt: "t", lastUsedAt: null, keyPublic: G }] : []) };
+  const listed = await handleList(G, { store } as never);
+  assert.equal(listed.status, 200, "a Stellar address can be listed");
+  assert.deepEqual(listed.body, { passkeys: [{ credentialId: "c1", createdAt: "t", lastUsedAt: null, keyPublic: G }], enabled: true });
+  assert.equal((await handleList("maya.testnet", { store } as never)).status, 200);
+  assert.equal((await handleList(badSum, { store } as never)).status, 400);
+  assert.equal((await handleList("", { store } as never)).status, 400);
 }
 
 // The last account name may be a Stellar address.
