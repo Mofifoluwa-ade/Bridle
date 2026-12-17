@@ -23,6 +23,7 @@ const stages: Stage[] = [
       done("Spending rules enforced on-chain, on NEAR and Stellar"),
       done("NEAR, USDC on Base Sepolia, USDG on Robinhood Chain and XLM"),
       done("Pay links, claim links and Telegram alerts"),
+      done("Passkey sign-in with no wallet, on NEAR and Stellar"),
       done("bridle-mcp for agents"),
     ],
   },

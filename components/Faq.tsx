@@ -26,6 +26,10 @@ const faqs = [
     a: "Connect the hosted MCP endpoint with OAuth from the Connect page, no key to copy, or install bridle-mcp with npx in an MCP-compatible client (Node.js 22.22.2 or newer; read-only without agent credentials, proposing requires a function-call key restricted to propose_payment). The full configuration is on the MCP setup page.",
   },
   {
+    q: "Do I need a crypto wallet?",
+    a: "Not to receive. A claim link can open a new NEAR or Stellar account for someone with no wallet, and they can back it up with a passkey (Face ID, Touch ID, Windows Hello or a phone's screen lock). That account can then sign in to Bridle with the passkey alone, and every payment asks for the passkey first. Bridle keeps only a copy of the key that the passkey locks, and cannot open it. If both the passkey and the recovery key are lost, nobody can recover the account.",
+  },
+  {
     q: "What do I still have to trust?",
     a: "The NEAR signing network that produces Base and Robinhood Chain signatures, and the executor that broadcasts them. Bridle limits what an agent can ask for; it does not remove trust in those two parts. Native NEAR and Stellar payments need neither: the contract pays them out itself.",
   },

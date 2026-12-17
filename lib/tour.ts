@@ -26,7 +26,7 @@ export const NEAR_TOUR_STEPS: TourStep[] = [
     targetId: "tour-wallet-btn",
     title: "Connect your wallet",
     description:
-      "Connect your NEAR wallet to manage your spending rules and approve payments for your AI agent.",
+      "Connect your NEAR wallet, or sign in with a passkey if you backed up an account with one, to manage your spending rules and approve payments for your AI agent.",
     actionText: "Connect wallet",
     route: "/app",
   },
@@ -76,7 +76,7 @@ export const STELLAR_TOUR_STEPS: TourStep[] = [
     targetId: "tour-wallet-btn",
     title: "Connect a Stellar wallet",
     description:
-      "Connect any Stellar wallet on testnet: Varial (Freighter), xBull, Lobstr, Albedo and more. You sign every rule change yourself; Bridle never holds your keys.",
+      "Connect any Stellar wallet on testnet: Varial (Freighter), xBull, Lobstr, Albedo and more, or sign in with a passkey if you backed up an account with one. You approve every rule change yourself; Bridle never holds your keys.",
     actionText: "Connect wallet",
     route: "/app",
   },

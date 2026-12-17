@@ -1075,6 +1075,15 @@ function FaqPage() {
               <div className="space-y-4">
                 <div className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-2">
                   <h3 className="text-sm font-semibold text-ink dark:text-white">
+                    Do I need a crypto wallet?
+                  </h3>
+                  <p className="text-xs text-mute dark:text-dark-mute leading-relaxed">
+                    Not to receive. A claim link can open a new NEAR or Stellar account for someone with no wallet, and they can back it up with a passkey. That account then signs in to Bridle with the passkey alone, and every payment asks for the passkey first. Bridle keeps only a copy of the key that the passkey locks, and cannot open it. If both the passkey and the recovery key are lost, nobody can recover the account.
+                  </p>
+                </div>
+
+                <div className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-2">
+                  <h3 className="text-sm font-semibold text-ink dark:text-white">
                     Can my AI agent steal my funds if it gets hacked or prompt injected?
                   </h3>
                   <p className="text-xs text-mute dark:text-dark-mute leading-relaxed">
