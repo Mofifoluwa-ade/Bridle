@@ -941,6 +941,7 @@ function StatusPage() {
                     <li>USDC on Base Sepolia and USDG on Robinhood Chain testnet through NEAR Chain Signatures, verified end to end.</li>
                     <li>Claim links on their own Bridle contract (links.bridle.testnet), expiring after 2 days with refund to the sender. Every link stays on record after it closes, including the ones made before the move.</li>
                     <li>Claim links on Stellar: the money waits in a small Stellar account only the link opens, the recipient needs no wallet or XLM, and the sender can take it back any time before it is claimed.</li>
+                    <li>Passkey backup for new NEAR accounts made from a claim link: Face ID, Touch ID, Windows Hello or a phone&apos;s screen lock keeps a locked copy of the account key that only the passkey opens, and signs in to Bridle with no wallet. Money and safety changes ask for the passkey again.</li>
                     <li>Payment-request links and one-click Pay for native NEAR.</li>
                     <li>bridle-mcp on npm: read-only without a key, proposals with a restricted one.</li>
                     <li>A Stellar testnet rail: the bridle_policy Soroban contract with per-rule escrow, signed with any Stellar wallet. See <a href="#stellar" className="underline text-accent dark:text-[#46D9A4]">Stellar rail</a>.</li>
@@ -951,6 +952,7 @@ function StatusPage() {
                   <ul className="space-y-2.5 text-xs text-mute dark:text-dark-mute leading-relaxed">
                     <li>Solana signing. It is planned, not built.</li>
                     <li>Stellar rules on the hosted MCP endpoint. Agents on Stellar use the local MCP server or the SDK.</li>
+                    <li>Account recovery by Bridle. If you lose both your passkey and your recovery key, nobody can get the account back, including us. Passkeys are for NEAR accounts only, and need a device and browser whose passkeys can hold a backup.</li>
                     <li>Mainnet. Everything runs on testnets with test assets.</li>
                     <li>An independent audit. The self-audit is done and published; no audit firm has reviewed the contract. See audit progress below.</li>
                     <li>Arbitrary contract calls. Every payment is a plain transfer.</li>

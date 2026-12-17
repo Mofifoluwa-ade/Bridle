@@ -40,14 +40,17 @@ async function hasFullAccessKey(account: string, publicKey: string): Promise<boo
   return body?.result?.permission === "FullAccess";
 }
 
-/** Same checks for any signed text: the caller supplies whether the message is the one it expects. */
-export async function checkSigned(p: Partial<Proof>, messageOk: (message: string) => boolean): Promise<string | null> {
+/**
+ * Same checks for any signed text: the caller supplies whether the message is the one it expects.
+ * `recipient` is the NEP-413 recipient the signature must name; features with their own signing keep their own label.
+ */
+export async function checkSigned(p: Partial<Proof>, messageOk: (message: string) => boolean, recipient: string = LINK_RECIPIENT): Promise<string | null> {
   if (!validAccount(p.account) || typeof p.message !== "string" || typeof p.nonce !== "string" || typeof p.publicKey !== "string" || typeof p.signature !== "string") {
     return "Missing or invalid fields.";
   }
   if (!messageOk(p.message)) return "The signed message is wrong or too old. Try again.";
   const nonce = new Uint8Array(Buffer.from(p.nonce, "base64"));
-  if (!verifyNep413({ message: p.message, nonce, recipient: LINK_RECIPIENT, publicKey: p.publicKey, signature: p.signature })) {
+  if (!verifyNep413({ message: p.message, nonce, recipient, publicKey: p.publicKey, signature: p.signature })) {
     return "The signature does not match.";
   }
   try {

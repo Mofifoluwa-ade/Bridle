@@ -13,6 +13,7 @@ import { useRail, useStellarAddress } from "@/components/app/ChainRail";
 import { useSavedMandateIds } from "@/components/app/stellar/useStellarData";
 import { STELLAR } from "@/lib/stellar/config";
 import { latestLedger } from "@/lib/stellar/read";
+import { AccountSecurity } from "@/components/app/AccountSecurity";
 
 export default function Settings() {
   const { rail, ready } = useRail();
@@ -68,6 +69,8 @@ export default function Settings() {
       <div className="grid gap-6 md:grid-cols-2">
         {/* Notifications */}
         {ready && <TelegramCard stellar={stellar} />}
+
+        {ready && !stellar && <AccountSecurity />}
 
         {/* Appearance Setting Card */}
         <Card className="p-7 sm:p-8">
