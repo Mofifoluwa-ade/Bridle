@@ -3,16 +3,17 @@
 import { RailView } from "@/components/app/ChainRail";
 import { StellarSend } from "@/components/app/stellar/StellarPages";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ClaimLinks } from "@/components/app/ClaimLinks";
 import { QrCode } from "@/components/app/QrCode";
 import { Btn, Card, Field, Label, Notice, PageHeader, monoInputCls } from "@/components/app/ui";
 import { useWallet } from "@/components/app/WalletProvider";
 import { formatNear, parseNear, validNearAccount } from "@/lib/format";
 import { CONFIG } from "@/lib/config";
-import { CLAIM_OVERHEAD, LEGACY_LINKDROP_ACCOUNT, LEGACY_LINKDROP_FEE, claimLink, linksReady, linksTerms, newDrop, ownClaimsSupported, removeDrop, saveDrop } from "@/lib/linkdrop";
+import { LEGACY_LINKDROP_ACCOUNT, claimLink, newDrop, planLink, removeDrop, saveDrop } from "@/lib/linkdrop";
+import { linkDeposit, sameCost, type LinkRoute } from "@/lib/linkCost";
 import { explainLinkError, failedWithoutFunding } from "@/lib/linkdropErrors";
-import { accountExists, feeConfig } from "@/lib/near";
+import { accountExists } from "@/lib/near";
 import { buildRequestLink, cleanMemo } from "@/lib/request";
 
 function NearSendPage() {
@@ -28,6 +29,16 @@ function NearSendPage() {
   const [memo, setMemo] = useState("");
   const [checking, setChecking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // The cost shown is the cost sent: both come from the same plan.
+  const [plan, setPlan] = useState<LinkRoute | null>(null);
+  useEffect(() => {
+    if (mode !== "link" || !accountId) return;
+    let live = true;
+    planLink().then((p) => live && setPlan(p)).catch(() => live && setPlan(null));
+    return () => {
+      live = false;
+    };
+  }, [mode, accountId]);
 
   const toId = to.trim().toLowerCase();
   const toOk = validNearAccount(toId);
@@ -62,27 +73,23 @@ function NearSendPage() {
     const drop = newDrop();
     try {
       const m = cleanMemo(memo);
-      // Save the key before the wallet opens: a wallet that redirects would otherwise lose it.
-      saveDrop({ ...drop, amount: amt.toString(), memo: m, createdAt: Date.now(), from: accountId ?? "" });
-      // New links go to the links contract once it is deployed; it refunds a failed link in full.
-      if (await linksReady()) {
-        const terms = await linksTerms();
-        if (terms.paused) throw new Error("Bridle links are paused");
-        await call({ to: CONFIG.linksContract, method: "create_link", args: { public_key: drop.publicKey, max_claim_fee: terms.claimFee.toString() }, deposit: (amt + CLAIM_OVERHEAD + terms.claimFee).toString(), gas: "80000000000000" });
-        setMade(claimLink(window.location.origin, drop.secret, m));
-        setRefresh((n) => n + 1);
+      // Read the cost again; if it moved since it was shown, show the new one and send nothing.
+      const now = await planLink();
+      if (!plan || !sameCost(plan, now)) {
+        setPlan(now);
+        setErr(`The cost is now ${formatNear(linkDeposit(now, amt))}. Check it below and press Create claim link again.`);
         return;
       }
-      // Before that, through the rules contract (also refunded automatically). A contract that
-      // predates fees has no such method, so use the linkdrop account directly there.
-      const fees = await feeConfig();
-      if (fees.legacy) {
-        await call({ to: LEGACY_LINKDROP_ACCOUNT, method: "send", args: { public_key: drop.publicKey, max_claim_fee: fees.claimFee.toString() }, deposit: (amt + LEGACY_LINKDROP_FEE).toString(), gas: "30000000000000" });
+      // Save the key before the wallet opens: a wallet that redirects would otherwise lose it.
+      saveDrop({ ...drop, amount: amt.toString(), memo: m, createdAt: Date.now(), from: accountId ?? "" });
+      const deposit = linkDeposit(now, amt).toString();
+      if (now.kind === "links") {
+        await call({ to: CONFIG.linksContract, method: "create_link", args: { public_key: drop.publicKey, max_claim_fee: now.claimFee.toString() }, deposit, gas: "80000000000000" });
+      } else if (now.kind === "legacy") {
+        // A rules contract that predates fees has no linkdrop of its own: use NEAR's directly.
+        await call({ to: LEGACY_LINKDROP_ACCOUNT, method: "send", args: { public_key: drop.publicKey, max_claim_fee: "0" }, deposit, gas: "30000000000000" });
       } else {
-        // A contract that has its own claim links keeps a small fixed overhead; an older one
-        // still forwards to the legacy linkdrop and needs its 1 NEAR.
-        const own = await ownClaimsSupported();
-        await call({ to: CONFIG.contractId, method: "create_linkdrop", args: { public_key: drop.publicKey, max_claim_fee: fees.claimFee.toString() }, deposit: (amt + (own ? CLAIM_OVERHEAD : LEGACY_LINKDROP_FEE) + fees.claimFee).toString(), gas: "80000000000000" });
+        await call({ to: CONFIG.contractId, method: "create_linkdrop", args: { public_key: drop.publicKey, max_claim_fee: now.claimFee.toString() }, deposit, gas: "80000000000000" });
       }
       setMade(claimLink(window.location.origin, drop.secret, m));
       setRefresh((n) => n + 1);
@@ -164,9 +171,10 @@ function NearSendPage() {
           ) : (
             <div>
               <Btn size="lg" busy={creating} disabled={!amtOk} onClick={makeLink}>Create claim link</Btn>
-              {amtOk && amt !== null && (
+              {amtOk && amt !== null && plan && (
                 <p className="mt-3 text-[13px] leading-relaxed text-mute dark:text-dark-mute">
-                  Your wallet will send {formatNear(amt + CLAIM_OVERHEAD)} plus any claim fee shown by your wallet: {formatNear(amt)} for the recipient plus {formatNear(CLAIM_OVERHEAD)} Bridle keeps for storage and claim gas. The link lasts 2 days. Cancel before it is claimed, or let it expire, to get the {formatNear(amt)} back.
+                  This sends {formatNear(linkDeposit(plan, amt))} in total: {formatNear(amt)} for the recipient, {formatNear(plan.overhead)} kept for storage and the claim&rsquo;s gas
+                  {plan.claimFee > BigInt(0) ? <>, and a {formatNear(plan.claimFee)} claim fee</> : null}. The link lasts 2 days. Cancel before it is claimed, or let it expire, to get the {formatNear(amt)} back.
                 </p>
               )}
             </div>
