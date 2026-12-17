@@ -3,6 +3,8 @@ import { Signature, SignedTransaction, actionCreators, createTransaction, encode
 import { baseDecode } from "@near-js/utils";
 import { CONFIG } from "./config";
 import { rpcFetch } from "./rpcFetch";
+import { linkRoute, type LinkRoute } from "./linkCost";
+import { feeConfig } from "./near";
 
 /**
  * Claim links.
@@ -17,10 +19,7 @@ import { rpcFetch } from "./rpcFetch";
  * each key is looked up on the links contract, the rules contract and the legacy account.
  */
 export const LEGACY_LINKDROP_ACCOUNT = "testnet";
-/** The legacy linkdrop contract keeps 1 NEAR of every deposit to pay for the claim. */
-export const LEGACY_LINKDROP_FEE = BigInt("1000000000000000000000000");
-/** Kept per link for storage and the link key's gas. Must equal LINK_OVERHEAD in the links contract and CLAIM_OVERHEAD in the rules contract. */
-export const CLAIM_OVERHEAD = BigInt("10000000000000000000000");
+export { CLAIM_OVERHEAD, LEGACY_LINKDROP_FEE } from "./linkCost";
 /**
  * Gas for a claim, paid from the link key's allowance. NEAR checks the whole prepaid amount
  * against the allowance at about 10x the reported gas price, so the gas asked for must stay well
@@ -194,6 +193,18 @@ export async function linksTerms(): Promise<{ claimFee: bigint; paused: boolean 
     viewOn<boolean>(CONFIG.linksContract, "is_paused"),
   ]);
   return { claimFee: BigInt(config.claim_fee), paused };
+}
+
+/** Where a new link goes now and what it costs. Throws when links are paused or a read fails. */
+export async function planLink(): Promise<LinkRoute> {
+  if (await linksReady()) {
+    const terms = await linksTerms();
+    if (terms.paused) throw new Error("Bridle links are paused");
+    return linkRoute({ linksReady: true, linksClaimFee: terms.claimFee });
+  }
+  const fees = await feeConfig();
+  if (fees.legacy) return linkRoute({ linksReady: false, rulesLegacy: true });
+  return linkRoute({ linksReady: false, rulesClaimFee: fees.claimFee, rulesOwnClaims: await ownClaimsSupported() });
 }
 
 export type LinkState = "Pending" | "Open" | "Claiming" | "Cancelling" | "Claimed" | "Cancelled" | "Failed";
