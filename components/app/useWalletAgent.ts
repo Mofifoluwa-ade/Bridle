@@ -20,13 +20,14 @@ import {
 import { parseNear } from "@/lib/format";
 import { provisionScopedAgent, rotateScopedAgent } from "@/lib/agentScopedKey";
 import { CONFIG } from "@/lib/config";
+import { compareAgentSignatures, mismatchMessage } from "@/lib/walletAgentSign";
 import { accountExists, api } from "@/lib/near";
 
 export const FUND = "0.1";
 
 /** The connected wallet's personal agent: load, create from a signature, import, fund. Shared by Connect and the approval page. */
 export function useWalletAgent() {
-  const { accountId, transfer, signMessage } = useWallet();
+  const { accountId, transfer, signMessageFull } = useWallet();
   const [agent, setAgent] = useState<AgentIdentity | null>(null);
   const [scoped, setScoped] = useState<AgentIdentity | null>(null);
   const [kind, setKind] = useState<AgentKind>("browser");
@@ -77,18 +78,22 @@ export function useWalletAgent() {
     setErr(null);
     try {
       const msg = walletAgentMessage(accountId);
-      const first = await signMessage(msg, WALLET_AGENT_RECIPIENT, WALLET_AGENT_NONCE);
-      const second = await signMessage(msg, WALLET_AGENT_RECIPIENT, WALLET_AGENT_NONCE);
-      if (first !== second) throw new Error("This wallet signs differently each time, so it cannot recreate the same agent on another device. Use a browser-only agent instead.");
-      adopt(agentFromSignature(first), "wallet");
+      const first = await signMessageFull(msg, WALLET_AGENT_RECIPIENT, WALLET_AGENT_NONCE);
+      const second = await signMessageFull(msg, WALLET_AGENT_RECIPIENT, WALLET_AGENT_NONCE);
+      const same = compareAgentSignatures({ message: msg, recipient: WALLET_AGENT_RECIPIENT, nonce: WALLET_AGENT_NONCE }, first, second);
+      if (!same.same) throw new Error(mismatchMessage(same.why));
+      adopt(agentFromSignature(first.signature), "wallet");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "The wallet did not sign.");
     } finally {
       setBusy(false);
     }
-  }, [accountId, signMessage, adopt]);
+  }, [accountId, signMessageFull, adopt]);
 
-  const createInBrowser = useCallback(() => adopt(newAgent(), "browser"), [adopt]);
+  const createInBrowser = useCallback(() => {
+    setErr(null);
+    adopt(newAgent(), "browser");
+  }, [adopt]);
 
   /** Accept an existing agent link or bare token. Returns an error message, or null on success. */
   const importLink = useCallback(

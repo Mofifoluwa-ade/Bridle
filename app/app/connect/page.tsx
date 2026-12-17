@@ -82,6 +82,13 @@ function Connect() {
             <p>Sign one message with your wallet. It moves no funds and costs nothing. The same wallet always makes the same agent, so it is there on any computer. If you made one before, tap again to bring it back.</p>
             <Btn onClick={createFromWallet} busy={busy}>Create or restore my agent</Btn>
             <p className="text-[13px]">Your wallet will ask twice, to confirm it signs the same way each time.</p>
+            <p className="text-[13px]">
+              Wallet cannot do this?{" "}
+              <button type="button" onClick={createInBrowser} className="underline underline-offset-2 hover:text-ink dark:hover:text-white">
+                Make a browser-only agent
+              </button>
+              . It works the same, but only in this browser.
+            </p>
           </>
         )}
       </Step>
