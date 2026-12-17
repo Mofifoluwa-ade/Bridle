@@ -90,7 +90,10 @@ export function useWalletAgent() {
     }
   }, [accountId, signMessageFull, adopt]);
 
-  const createInBrowser = useCallback(() => adopt(newAgent(), "browser"), [adopt]);
+  const createInBrowser = useCallback(() => {
+    setErr(null);
+    adopt(newAgent(), "browser");
+  }, [adopt]);
 
   /** Accept an existing agent link or bare token. Returns an error message, or null on success. */
   const importLink = useCallback(
