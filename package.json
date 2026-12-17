@@ -18,7 +18,7 @@
     "test:notifier": "node --experimental-strip-types scripts/notifier.test.mts",
     "test:money": "node --experimental-strip-types scripts/money.test.mts",
     "test": "npm run test:sentence && npm run test:prompt && npm run test:telegram && npm run test:derive && npm run test:notifier && npm run test:insight && npm run test:money && npm run test:jobs && npm run test:evm && npm run test:agentlink && npm run test:linkdrop && npm run test:rulenames && npm run test:rpc && npm run test:stellar && npm run test:passkey",
-    "test:passkey": "node --experimental-strip-types scripts/passkey.test.mts && node --experimental-strip-types scripts/passkey-stellar.test.mts && node --experimental-strip-types scripts/admin-summary.test.mts",
+    "test:passkey": "node --experimental-strip-types scripts/passkey.test.mts && node --experimental-strip-types scripts/passkey-stellar.test.mts && node --experimental-strip-types scripts/admin-summary.test.mts && node --experimental-strip-types scripts/admin-notes.test.mts",
     "test:rpc": "node --experimental-strip-types scripts/rpcFetch.test.mts",
     "test:insight": "node --experimental-strip-types scripts/insight.test.mts && node --experimental-strip-types scripts/insight-funnel.test.mts",
     "sync:mcp": "node scripts/sync-mcp.mjs",

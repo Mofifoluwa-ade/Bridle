@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Card, Label } from "@/components/app/ui";
+import { Btn, Card, Label, inputCls } from "@/components/app/ui";
 import { Row, Tile } from "@/components/app/admin/parts";
 import { usePoll } from "@/hooks/usePoll";
 import { watchPass } from "@/lib/adminPass";
-import { RECENT, TODO } from "@/lib/admin/notes";
+import type { Note, NoteKind } from "@/lib/admin/notes";
 import { CONFIG } from "@/lib/config";
 import { formatNear, shortAddr } from "@/lib/format";
 import { linksOverview } from "@/lib/linkdrop";
@@ -19,10 +19,7 @@ export function Overview() {
         <ClaimLinks />
         <Passkeys />
       </div>
-      <div className="grid gap-5 lg:grid-cols-2">
-        <NoteList label="Recent changes" items={RECENT} />
-        <NoteList label="Still to do" items={TODO} />
-      </div>
+      <Notes />
     </div>
   );
 }
@@ -122,18 +119,134 @@ function Passkeys() {
   );
 }
 
-function NoteList({ label, items }: { label: string; items: { title: string; detail: string }[] }) {
+/** "Recent changes" and "Still to do": stored in Supabase, so adding or removing needs no redeploy. */
+function Notes() {
+  const [token, setToken] = useState<string | null>(null);
+  const [notes, setNotes] = useState<Note[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const call = useCallback(async (t: string, body: Record<string, unknown>) => {
+    setErr(null);
+    const res = await fetch("/api/insight/notes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: t, ...body }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setErr(typeof j.error === "string" ? j.error : "Could not load the lists.");
+      return false;
+    }
+    setNotes(j.notes as Note[]);
+    return true;
+  }, []);
+
+  useEffect(
+    () =>
+      watchPass((t) => {
+        setToken(t);
+        if (t) void call(t, { action: "list" });
+        else setNotes(null);
+      }),
+    [call],
+  );
+
+  const lists: { kind: NoteKind; label: string }[] = [
+    { kind: "recent", label: "Recent changes" },
+    { kind: "todo", label: "Still to do" },
+  ];
+  return (
+    <div className="grid gap-5 lg:grid-cols-2">
+      {lists.map(({ kind, label }) => (
+        <NoteList
+          key={kind}
+          kind={kind}
+          label={label}
+          items={notes?.filter((n) => n.kind === kind) ?? null}
+          locked={!token}
+          err={err}
+          add={(title, detail) => (token ? call(token, { action: "add", kind, title, detail }) : Promise.resolve(false))}
+          remove={(id) => (token ? call(token, { action: "remove", id }) : Promise.resolve(false))}
+        />
+      ))}
+    </div>
+  );
+}
+
+function NoteList({
+  kind,
+  label,
+  items,
+  locked,
+  err,
+  add,
+  remove,
+}: {
+  kind: NoteKind;
+  label: string;
+  items: Note[] | null;
+  locked: boolean;
+  err: string | null;
+  add: (title: string, detail: string) => Promise<boolean>;
+  remove: (id: number) => Promise<boolean>;
+}) {
+  const [title, setTitle] = useState("");
+  const [detail, setDetail] = useState("");
+  const [busy, setBusy] = useState<number | "add" | null>(null);
+
+  const submit = async () => {
+    if (!title.trim() || busy) return;
+    setBusy("add");
+    if (await add(title, detail)) {
+      setTitle("");
+      setDetail("");
+    }
+    setBusy(null);
+  };
+
   return (
     <Card className="p-5 sm:p-6">
       <Label>{label}</Label>
-      <ul className="mt-4 space-y-3.5">
-        {items.map((i) => (
-          <li key={i.title}>
-            <p className="text-[14.5px] font-semibold text-ink dark:text-white">{i.title}</p>
-            <p className="mt-0.5 text-[13.5px] leading-relaxed text-mute dark:text-dark-mute">{i.detail}</p>
-          </li>
-        ))}
-      </ul>
+      {locked && <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">Unlock with the owner passphrase on the NEAR tab to see and edit this list.</p>}
+      {err && !locked && <p className="mt-3 text-[13px] text-bad">{err}</p>}
+      {!locked && !items && !err && <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">Loading…</p>}
+      {items && (
+        <>
+          {items.length === 0 && <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">{kind === "todo" ? "Nothing left to do." : "Nothing here yet."}</p>}
+          <ul className="mt-4 space-y-3.5">
+            {items.map((i) => (
+              <li key={i.id} className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[14.5px] font-semibold text-ink dark:text-white">{i.title}</p>
+                  {i.detail && <p className="mt-0.5 text-[13.5px] leading-relaxed text-mute dark:text-dark-mute">{i.detail}</p>}
+                </div>
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={async () => {
+                    setBusy(i.id);
+                    await remove(i.id);
+                    setBusy(null);
+                  }}
+                  aria-label={`Remove ${i.title}`}
+                  className="flex-none text-[12.5px] text-mute underline-offset-2 hover:text-bad hover:underline disabled:opacity-50 dark:text-dark-mute"
+                >
+                  {busy === i.id ? "Removing…" : "Remove"}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <form
+            className="mt-5 space-y-2.5 border-t border-line pt-4 dark:border-dark-border"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit();
+            }}
+          >
+            <input className={inputCls} value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder={kind === "todo" ? "Something still to do" : "Something that shipped"} aria-label="Title" />
+            <textarea className={`${inputCls} min-h-[64px]`} value={detail} maxLength={600} onChange={(e) => setDetail(e.target.value)} placeholder="Detail (optional)" aria-label="Detail" />
+            <Btn size="sm" disabled={!title.trim()} busy={busy === "add"}>
+              Add
+            </Btn>
+          </form>
+        </>
+      )}
     </Card>
   );
 }
