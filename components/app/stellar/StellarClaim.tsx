@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Btn, LinkBtn } from "@/components/app/ui";
+import { Btn } from "@/components/app/ui";
 import { STELLAR } from "@/lib/stellar/config";
 import { claimStellarLink, newStellarKeypair, peekStellarLink, stellarAccountOpen, type LinkPeek } from "@/lib/stellar/linkFlow";
 import { MIN_LINK } from "@/lib/stellar/links";
 import { formatXlm, isStellarAccount, shortStellar } from "@/lib/stellar/xlm";
 import { PasskeyBackup } from "@/components/app/PasskeyBackup";
+import { MainSiteLinkBtn } from "@/components/app/MainSiteLinkBtn";
 import { canFinish } from "@/lib/passkey/gate";
 
 type Done = { hash: string; to: string; amount: bigint; secret?: string };
@@ -43,8 +44,8 @@ function SecretKey({ value, saved, onSaved, also }: { value: string; saved: bool
           : "This key is a way into your new account. Bridle cannot recover it for you."}{" "}
         You can import it into any Stellar wallet later.
       </p>
-      <p className="mt-4 break-all rounded-xl border border-line bg-white p-3.5 font-mono text-[12.5px] leading-relaxed dark:border-dark-border dark:bg-dark-bg">
-        {shown ? value : "•".repeat(48)}
+      <p className={`mt-4 overflow-hidden rounded-xl border border-line bg-white p-3.5 font-mono text-[12.5px] leading-relaxed dark:border-dark-border dark:bg-dark-bg ${shown ? "break-all [overflow-wrap:anywhere]" : "truncate"}`}>
+        {shown ? value : "•".repeat(20)}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Btn size="sm" variant="outline" onClick={() => setShown((v) => !v)}>{shown ? "Hide" : "Show"}</Btn>
@@ -135,7 +136,7 @@ export function StellarClaim({ secret, memo }: { secret: string; memo: string })
               {passkeyDone || saved ? "Tick the box above to continue." : "Back up your account to continue."}
             </p>
           ) : (
-            <LinkBtn href="/" variant="primary">Done</LinkBtn>
+            <MainSiteLinkBtn href="/" variant="primary">Done</MainSiteLinkBtn>
           )}
         </div>
       </Shell>
@@ -165,7 +166,7 @@ export function StellarClaim({ secret, memo }: { secret: string; memo: string })
         <p className="mx-auto mt-3 max-w-[380px] text-[15px] leading-relaxed text-mute dark:text-dark-mute">
           It was already claimed, or the sender took it back. If that was not expected, let the sender know.
         </p>
-        <div className="mt-7 flex justify-center"><LinkBtn href="/" variant="outline">What is Bridle?</LinkBtn></div>
+        <div className="mt-7 flex justify-center"><MainSiteLinkBtn href="/" variant="outline">What is Bridle?</MainSiteLinkBtn></div>
       </Shell>
     );
   }

@@ -200,6 +200,16 @@ export function handleRemove(body: unknown, deps: PasskeyDeps): Promise<Result> 
 }
 
 /** For the security page: which passkeys an account has, without blobs. */
+/** The list endpoint: an account's passkeys, ids and dates only. Same account rules as every other endpoint. */
+export async function handleList(account: string, deps: Pick<PasskeyDeps, "store">): Promise<Result> {
+  if (!validAccount(account)) return { status: 400, body: { error: "Invalid account." } };
+  try {
+    return { status: 200, body: { passkeys: await listPasskeys(account, deps), enabled: true } };
+  } catch {
+    return { status: 502, body: { error: "Could not load passkeys." } };
+  }
+}
+
 export async function listPasskeys(account: string, deps: Pick<PasskeyDeps, "store">) {
   return (await deps.store.getPasskeys(account)).map((r) => ({ credentialId: r.credentialId, createdAt: r.createdAt, lastUsedAt: r.lastUsedAt, keyPublic: r.keyPublic }));
 }
