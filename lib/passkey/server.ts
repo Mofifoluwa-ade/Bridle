@@ -105,6 +105,10 @@ async function guarded(fn: () => Promise<Result>): Promise<Result> {
 
 export async function handleOptions(body: unknown, deps: PasskeyDeps): Promise<Result> {
   const b = (body ?? {}) as { purpose?: unknown; account?: unknown };
+  if (b.purpose === "signin") {
+    if (b.account !== undefined && b.account !== "") return { status: 400, body: { error: "Invalid request." } };
+    return { status: 200, body: { challenge: webauthnChallenge(makeChallenge("signin", "", deps.now())), rpId: deps.rpId } };
+  }
   if (!PURPOSES.includes(b.purpose as ChallengePurpose) || !validAccount(b.account)) return { status: 400, body: { error: "Invalid request." } };
   return { status: 200, body: { challenge: webauthnChallenge(makeChallenge(b.purpose as ChallengePurpose, b.account, deps.now())), rpId: deps.rpId } };
 }
@@ -151,6 +155,24 @@ export function handleFetch(body: unknown, deps: PasskeyDeps): Promise<Result> {
     const row = await assertOwner(b.assertion, expected, b.account, deps);
     if (!row) return NOPE;
     return { status: 200, body: { blob: deps.open(row.blob), credentialId: row.credentialId, keyPublic: row.keyPublic } };
+  });
+}
+
+/** Sign in with no account typed: whoever proves they hold a passkey gets its account and wrapped key. */
+export function handleSignIn(body: unknown, deps: PasskeyDeps): Promise<Result> {
+  return guarded(async () => {
+    const b = (body ?? {}) as { assertion?: unknown };
+    if (!isResponse(b.assertion)) return NOPE;
+    if (!(await deps.store.hitLimit(`ip:${deps.ip}`, 30, HOUR))) return SLOW;
+    if (!(await deps.store.hitLimit(`cred:${b.assertion.id}`, 10, HOUR))) return SLOW;
+    const expected = await spend(b.assertion, "signin", "", deps);
+    if (!expected) return NOPE;
+    const row = await deps.store.getPasskey(b.assertion.id);
+    if (!row) return NOPE;
+    const ok = await deps.verifyAssertion(b.assertion, expected, row);
+    if (!ok) return NOPE;
+    await deps.store.touchPasskey(row.credentialId, ok.newCounter);
+    return { status: 200, body: { account: row.account, blob: deps.open(row.blob), credentialId: row.credentialId, keyPublic: row.keyPublic } };
   });
 }
 

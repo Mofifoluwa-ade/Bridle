@@ -136,7 +136,7 @@ export function createSdkTransport(opts: SdkTransportOptions): StellarTransport 
         if (res.status === sdk.rpc.Api.GetTransactionStatus.FAILED) {
           return {
             status: "failed" as const,
-            error: `Transaction ${hash} failed on-chain. Check it in the explorer before retrying.`,
+            error: "The network ran it and it failed, so only the small network fee was spent. Open the transaction above to see why before you try again.",
           };
         }
         if (i < attempts - 1) await sleep(delay);

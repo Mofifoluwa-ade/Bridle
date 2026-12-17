@@ -5,7 +5,6 @@ import type { WalletManifest } from "@hot-labs/near-connect";
 import type { ChooserTab, StellarChooserSource } from "./WalletProvider";
 import type { StellarWalletOption } from "@/lib/stellar/wallet";
 import { WalletIcon } from "./WalletIcon";
-import { usePasskeyAccount } from "@/hooks/usePasskeyAccount";
 
 export type ChooserEvmProvider = { info: { rdns: string; name: string; icon: string }; provider: unknown };
 
@@ -23,7 +22,7 @@ type Props = {
   // Method syntax on purpose: the parent passes a narrower provider type.
   signInEvm(provider?: unknown, rdns?: string): Promise<void> | void;
   signInNear(walletId?: string): void;
-  signInPasskey(account: string): Promise<void>;
+  signInPasskey(account?: string): Promise<void>;
 };
 
 /** The Passkey tab shows wherever passkeys are switched on for this site. */
@@ -317,23 +316,17 @@ function StellarWallets({ source, onDone }: { source: StellarChooserSource; onDo
   );
 }
 
-/** The Passkey tab: an account name and one button. The key comes back from the passkey and stays in memory. */
-function PasskeySignIn({ signIn }: { signIn: (account: string) => Promise<void> }) {
-  const [account, setAccount] = usePasskeyAccount();
+/** The Passkey tab: one button. The device lists its Bridle passkeys by account; the key comes back and stays in memory. */
+function PasskeySignIn({ signIn }: { signIn: (account?: string) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // A NEAR account name, or a Stellar address (kept in capitals).
-  const trimmed = account.trim();
-  const stellar = /^G[A-Z2-7]{55}$/i.test(trimmed);
-  const name = stellar ? trimmed.toUpperCase() : trimmed.toLowerCase();
-  const ok = stellar || /^[a-z\d._-]{2,64}$/.test(name);
 
   const go = async () => {
-    if (!ok || busy) return;
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      await signIn(name);
+      await signIn();
     } catch (e) {
       if ((e as Error)?.name !== "PasskeyCancelledError") setError(e instanceof Error ? e.message : "Could not sign in with your passkey.");
     } finally {
@@ -342,36 +335,18 @@ function PasskeySignIn({ signIn }: { signIn: (account: string) => Promise<void> 
   };
 
   return (
-    <form
-      className="mt-4 space-y-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void go();
-      }}
-    >
+    <div className="mt-4 space-y-3">
       {error && (
         <div role="alert" className="rounded-xl border border-bad/30 bg-bad/10 px-3.5 py-2.5 text-[13px] leading-relaxed text-bad">
           {error}
         </div>
       )}
-      <label className="block">
-        <span className="text-[13px] font-medium text-ink dark:text-white">Account</span>
-        <input
-          value={account}
-          onChange={(e) => setAccount(e.target.value)}
-          placeholder="yourname.testnet or G…"
-          autoComplete="username webauthn"
-          autoCapitalize="none"
-          spellCheck={false}
-          className="mt-1.5 w-full rounded-xl border border-line bg-paper px-3.5 py-2.5 font-mono text-[14px] text-ink placeholder:text-mute/60 focus:border-accent focus:outline-none dark:border-dark-border dark:bg-dark-bg dark:text-white"
-        />
-      </label>
-      <button type="submit" disabled={!ok || busy} className={`${rowCls} justify-center`}>
+      <button type="button" onClick={() => void go()} disabled={busy} className={`${rowCls} justify-center`}>
         <span className="text-sm font-medium">{busy ? "Waiting for your passkey…" : "Sign in with passkey"}</span>
       </button>
       <p className="text-[12.5px] leading-relaxed text-mute dark:text-dark-mute">
-        Uses Face ID, Touch ID, Windows Hello or your phone&rsquo;s screen lock. Your key stays on this page and is forgotten when you close it.
+        Uses Face ID, Touch ID, Windows Hello or your phone&rsquo;s screen lock. Pick your account from the list your device shows. Your key stays on this page and is forgotten when you close it.
       </p>
-    </form>
+    </div>
   );
 }

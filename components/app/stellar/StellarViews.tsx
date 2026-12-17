@@ -225,7 +225,7 @@ export function StellarDashboard() {
                   <div className="text-2xl font-semibold tracking-[-0.03em] text-bad sm:text-3xl">Switch to testnet</div>
                 ) : (
                   <div className="text-4xl font-semibold leading-none tracking-[-0.045em] text-ink tabular-nums dark:text-white sm:text-5xl">
-                    {balance.loading ? "Loading…" : balance.usd}
+                    {balance.loading ? "Loading…" : balance.priceKnown ? balance.usd : balance.xlmFormatted}
                   </div>
                 )}
                 <p className="mt-2 text-xs text-mute dark:text-dark-mute">
@@ -233,7 +233,9 @@ export function StellarDashboard() {
                     ? `${w.walletName} is on another network. Switch it to Testnet to sign.`
                     : balance.raw === "0"
                       ? "This account has no test XLM yet. Fund it with Friendbot to create and fund rules."
-                      : `≈ ${balance.xlmFormatted} · Testnet tokens have no real monetary value`}
+                      : balance.priceKnown
+                        ? `≈ ${balance.xlmFormatted} · Testnet tokens have no real monetary value`
+                        : "Dollar value unavailable right now · Testnet tokens have no real monetary value"}
                 </p>
                 {balance.stale && (
                   <p className="mt-1 text-[11px] text-warn">

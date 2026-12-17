@@ -212,6 +212,30 @@ export async function restoreWithPasskey(account: string): Promise<{ key: string
   return { key, keyPublic: got.keyPublic, credentialId: got.credentialId };
 }
 
+export type Restored = { account: string; key: string; keyPublic: string | null; credentialId: string };
+
+/**
+ * Sign in with whichever passkey the person picks, with no account typed: the device lists its
+ * Bridle passkeys by account name, and Bridle says which account the chosen one backs up. One prompt.
+ */
+export async function signInWithAnyPasskey(): Promise<Restored> {
+  const { challenge, rpId } = await post<{ challenge: string; rpId: string }>("options", { purpose: "signin" });
+  const assertion = await assert(challenge, rpId);
+  if (!isPrfResult(assertion.clientExtensionResults)) throw new PasskeyUnsupportedError();
+  const secret = prfBytes(assertion.clientExtensionResults);
+  let got: { account: string; blob: string; credentialId: string; keyPublic: string | null };
+  try {
+    got = await post("signin", { assertion: withoutPrf(assertion) });
+  } catch (e) {
+    if (e instanceof Error && e.message === "Could not verify")
+      throw new Error("Bridle has no backup for that passkey. It may have been removed. Sign in with your wallet or your saved key instead.");
+    throw e;
+  }
+  const key = await unwrapKey(secret, got.blob, got.account);
+  writeLocal(got.account, { blob: got.blob, credentialId: got.credentialId });
+  return { account: got.account, key, keyPublic: got.keyPublic, credentialId: got.credentialId };
+}
+
 /** Add another passkey (say, on a second device), approved by one the account already has. */
 export async function addPasskey(account: string, secretKey: string): Promise<{ credentialId: string }> {
   const { challenge, rpId } = await options("add", account);

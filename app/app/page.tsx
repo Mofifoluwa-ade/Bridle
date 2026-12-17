@@ -339,12 +339,14 @@ function NearDashboard() {
                 <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-4xl font-semibold leading-none tracking-[-0.045em] text-ink tabular-nums dark:text-white sm:text-5xl">
-                      {walletBalance.loading && walletBalance.near === 0 ? "Loading…" : walletBalance.usd}
+                      {walletBalance.loading && walletBalance.near === 0 ? "Loading…" : walletBalance.priceKnown ? walletBalance.usd : `${walletBalance.near} NEAR`}
                     </div>
                     <p className="mt-2 text-xs text-mute dark:text-dark-mute">
                       {walletBalance.isUpdating
                         ? `Updating balance… · ${walletBalance.near} NEAR`
-                        : `≈ ${walletBalance.near} NEAR · Testnet tokens have no real monetary value`}
+                        : walletBalance.priceKnown
+                          ? `≈ ${walletBalance.near} NEAR · Testnet tokens have no real monetary value`
+                          : "Dollar value unavailable right now · Testnet tokens have no real monetary value"}
                     </p>
                     {walletBalance.stale && (
                       <p className="mt-1 text-[11px] text-warn">

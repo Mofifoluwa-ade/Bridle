@@ -44,7 +44,7 @@ export function StellarWalletButton() {
             {shortAddr(s.address, 6, 4)}
             <span className="text-dim dark:text-dark-dim">·</span>
             <span className="font-semibold text-accent dark:text-[#46D9A4]">{balance.loading ? "…" : balance.xlmFormatted}</span>
-            <span className="hidden text-mute dark:text-dark-mute text-[11px] font-sans lg:inline">({balance.usd})</span>
+            {balance.priceKnown && <span className="hidden text-mute dark:text-dark-mute text-[11px] font-sans lg:inline">({balance.usd})</span>}
           </button>
         ) : (
           <Pill tone="bad">{s.walletName} not on testnet</Pill>

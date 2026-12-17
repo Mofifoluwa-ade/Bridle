@@ -46,8 +46,10 @@ never logged. The PRF output is stripped from every WebAuthn response before it 
 - Claim page: after claiming into a new account, "Back up with a passkey" sits above the recovery
   key (NEAR) or the secret key (Stellar). Done needs one of the two plus the "I understand nobody
   can recover this account" box.
-- Connect wallet window: a Passkey tab (shown when `NEXT_PUBLIC_PASSKEY_RP_ID` is set) that takes a
-  NEAR account name or a Stellar `G…` address. The Stellar tab links to it too. The restored key is
+- Connect wallet window: a Passkey tab (shown when `NEXT_PUBLIC_PASSKEY_RP_ID` is set) with one
+  button and no account field. The device lists its Bridle passkeys by account name (each passkey's
+  WebAuthn user name is its account); `/api/passkey/signin` answers with the account the chosen
+  passkey backs up, from a challenge that names no account. The Stellar tab links to it too. The restored key is
   held in memory only and dropped on sign-out, reload or closing the page. Signing in checks the key
   still controls the account; a backup whose key was removed reads as out of date.
 - Signing on NEAR: every call, batch, transfer and NEP-413 message signs locally. Transfers,
@@ -74,7 +76,7 @@ never logged. The PRF output is stripped from every WebAuthn response before it 
 | `lib/passkey/deps.ts` | The real dependencies: Supabase, SimpleWebAuthn, NEAR, Horizon |
 | `lib/passkey/challenge.ts`, `atRest.ts`, `proof.ts` | Challenges, at-rest sealing, the signed proof text |
 | `lib/passkeyStore.ts` | Supabase REST |
-| `app/api/passkey/*` | `options`, `register`, `fetch`, `add`, `remove` (POST), `list` (GET) |
+| `app/api/passkey/*` | `options`, `register`, `fetch`, `signin`, `add`, `remove` (POST), `list` (GET) |
 | `supabase/passkeys.sql` | Tables, rate limiter and nonce functions |
 
 Tests: `npm run test:passkey`.
@@ -115,6 +117,6 @@ falls back to the recovery key.
    sign in with the passkey, create a rule, rename it, link Telegram.
 4. Cancel a step-up prompt and check the action stops with "Cancelled. Nothing was sent."
 5. Add a second passkey from Settings, remove the first, sign in with the second.
-6. Repeat 3 to 5 with a Stellar claim link into a new account: sign in with the `G…` address, create
+6. Repeat 3 to 5 with a Stellar claim link into a new account: sign in with the passkey (no address typed), create
    a Stellar rule, and check every transaction asks for the passkey.
 7. Repeat the claim and sign-in on a phone, and once in Firefox to see the fallback.

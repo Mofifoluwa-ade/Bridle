@@ -12,6 +12,7 @@ import type { StellarWalletOption, WalletState } from "@/lib/stellar/wallet";
 import dynamic from "next/dynamic";
 import type { Action } from "@near-js/transactions";
 import { createKeyHolder, rememberAccount } from "@/lib/passkey/session";
+import type { Restored } from "@/lib/passkey/client";
 import { needsStepUp } from "@/lib/passkey/stepUp";
 
 type Eip1193Provider = {
@@ -66,8 +67,8 @@ export type StellarChooserSource = {
   connectedName: string | null;
   /** The window closed (picked, cancelled or dismissed). */
   onClose: () => void;
-  /** Sign in to a Stellar account backed up with a passkey. */
-  signInPasskey: (address: string) => Promise<void>;
+  /** Sign in to a Stellar account backed up with a passkey. `restored` is its key when the passkey already gave it. */
+  signInPasskey: (address: string, restored?: Restored) => Promise<void>;
 };
 
 type WalletCtx = {
@@ -89,8 +90,11 @@ type WalletCtx = {
   signInNear: (walletId?: string) => void;
   /** NEAR signing for the current account: its wallet, or its passkey. */
   signer: Signer;
-  /** Sign in to a NEAR account, or a Stellar G… address, backed up with a passkey. Throws a readable Error; a closed prompt throws PasskeyCancelledError. */
-  signInPasskey: (account: string) => Promise<void>;
+  /**
+   * Sign in with a passkey. With no account, the person picks a passkey and it says which NEAR account
+   * or Stellar address it backs up. Throws a readable Error; a closed prompt throws PasskeyCancelledError.
+   */
+  signInPasskey: (account?: string) => Promise<void>;
   /** Add another passkey to the signed-in passkey account (say, on a second device). */
   addAnotherPasskey: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -391,7 +395,15 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signInPasskey = useCallback(async (account: string) => {
+  const signInPasskey = useCallback(async (typed?: string) => {
+    let account = typed ?? "";
+    let restored: Restored | undefined;
+    if (!account.trim()) {
+      if (connectingRef.current) return;
+      const { signInWithAnyPasskey } = await import("@/lib/passkey/client");
+      restored = await signInWithAnyPasskey();
+      account = restored.account;
+    }
     const stellarId = account.trim().toUpperCase();
     if (/^G[A-Z2-7]{55}$/.test(stellarId)) {
       const source = stellarRef.current;
@@ -401,7 +413,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       setConnecting(true);
       setConnectionError(null);
       try {
-        await source.signInPasskey(stellarId);
+        await source.signInPasskey(stellarId, restored);
         track("wallet_connect");
         setShowChooser(false);
       } finally {
@@ -417,7 +429,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setConnectionError(null);
     try {
       const [{ restoreWithPasskey }, { keyStillWorks }] = await Promise.all([import("@/lib/passkey/client"), import("@/lib/passkey/signer")]);
-      const { key, credentialId } = await restoreWithPasskey(name);
+      const { key, credentialId } = restored ?? (await restoreWithPasskey(name));
       if (!(await keyStillWorks(name, key))) {
         throw new Error("This passkey backup is out of date: its key is no longer on the account. Sign in with your wallet or recovery key, then back up with a passkey again.");
       }

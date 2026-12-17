@@ -5,6 +5,7 @@ import { useRail } from "@/components/app/ChainRail";
 import { STELLAR } from "@/lib/stellar/config";
 import type { StellarInvocation } from "@/lib/stellar/mandate";
 import { createSdkTransport } from "@/lib/stellar/sdk";
+import { checkSpendable, nativeOutflow } from "@/lib/stellar/spendable";
 import { submitInvocation, type TxState } from "@/lib/stellar/transport";
 import { shortStellar } from "@/lib/stellar/xlm";
 
@@ -33,6 +34,9 @@ export function useStellarTx() {
       if (liveAddress !== address) return fail(`Your wallet switched to ${shortStellar(liveAddress)}. Check the details, then try again. Nothing was sent.`);
       if (expectedSigner && expectedSigner !== address)
         return fail(`This needs ${shortStellar(expectedSigner)}, but your wallet is on ${shortStellar(address)}. Switch accounts in your wallet, then try again. Nothing was sent.`);
+      const out = nativeOutflow(inv, STELLAR.nativeAsset, STELLAR.policyContract);
+      const tooMuch = out === null ? null : await checkSpendable(STELLAR.horizon, address, out);
+      if (tooMuch) return fail(tooMuch);
       setTx({ phase: "idle", method: inv.method });
       return submitInvocation({
         transport,
