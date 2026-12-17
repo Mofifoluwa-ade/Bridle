@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { CONFIG } from "@/lib/config";
+import { serverUsdPrice } from "@/lib/price";
 import { useWallet } from "@/components/app/WalletProvider";
 
 type BalanceState = {
@@ -40,6 +41,17 @@ export async function fetchNearUsdPrice(): Promise<number | null> {
   const now = Date.now();
   if (cachedPrice && now - cachedPrice.timestamp < 60000) {
     return cachedPrice.price;
+  }
+
+  // 0. Bridle's own server, which no phone network or region blocks
+  const fromServer = await serverUsdPrice("near");
+  if (fromServer) {
+    const rounded = +fromServer.toFixed(2);
+    cachedPrice = { price: rounded, timestamp: now };
+    try {
+      localStorage.setItem("bridle:near_price", JSON.stringify({ price: rounded, timestamp: now }));
+    } catch {}
+    return rounded;
   }
 
   // 1. Try Binance ticker (fast, high rate-limit ceiling)

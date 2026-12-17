@@ -191,6 +191,24 @@ const KEY = "ed25519:3D4YudUahN1nawWogh8pAKSj92sUNMdbZGjn7kERKzYoTy8tnFQuwoGUC51
   {
     assert.equal(passkeyProofMessage("maya.testnet", "2027-01-01T00:00:00.000Z"), "Back up Bridle account maya.testnet with a passkey. Time: 2027-01-01T00:00:00.000Z");
   }
+
+  // Sign in with no account typed: the passkey says which account it backs up.
+  {
+    const { handleSignIn } = await import("../lib/passkey/server.ts");
+    const w = world();
+    await register(w, "maya.testnet", "cred1");
+    const c = await opts(w, "signin", "");
+    assert.ok(c, "options gives a sign-in challenge with no account");
+    const ok = await handleSignIn({ assertion: resp("cred1", c) }, w.deps);
+    assert.equal(ok.status, 200);
+    assert.deepEqual(ok.body, { account: "maya.testnet", blob: "BLOB-cred1", credentialId: "cred1", keyPublic: "ed25519:good" });
+    assert.equal((await handleSignIn({ assertion: resp("cred1", c) }, w.deps)).status, 400, "a sign-in challenge works once");
+    assert.equal((await handleSignIn({ assertion: resp("nobody", await opts(w, "signin", "")) }, w.deps)).status, 400, "an unknown passkey is refused");
+    assert.equal((await handleSignIn({ assertion: resp("cred1", await opts(w, "signin", ""), { ok: false }) }, w.deps)).status, 400, "a bad signature is refused");
+    assert.equal((await handleSignIn({ assertion: resp("cred1", await opts(w, "fetch", "maya.testnet")) }, w.deps)).status, 400, "a fetch challenge cannot sign in");
+    assert.equal((await handleOptions({ purpose: "signin", account: "maya.testnet" }, w.deps)).status, 400, "a sign-in challenge names no account");
+    assert.equal((await handleOptions({ purpose: "fetch", account: "" }, w.deps)).status, 400, "other purposes still need an account");
+  }
 }
 
 // Task 4: the browser client's pure parts.

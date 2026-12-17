@@ -3,6 +3,9 @@
  * newest first. Plain words, no dates the code cannot check.
  */
 export const RECENT: { title: string; detail: string }[] = [
+  { title: "Passkey sign-in without typing", detail: "The Passkey tab is one button: the device lists its Bridle passkeys by account, and the chosen passkey says which NEAR or Stellar account it backs up." },
+  { title: "Sends that fit the locked XLM", detail: "Stellar sends, payments, claim links and rule deposits now stop before signing when they would dip into the 1 XLM Stellar locks in every account, and say the most that can go." },
+  { title: "Prices from Bridle's server", detail: "XLM, NEAR and ETH dollar values come from Bridle's own server first, so a phone network or region cannot hide them. With no price, the balance shows in XLM or NEAR." },
   { title: "Passkeys on Stellar", detail: "New Stellar accounts from a claim link can be backed up with a passkey, sign in with it, and sign every transaction with it, asking first." },
   { title: "Claim link cost fix", detail: "The cost shown before sending a NEAR claim link now always matches what is charged, whichever contract makes the link." },
   { title: "Passkeys on NEAR", detail: "New NEAR accounts from a claim link can be backed up with a passkey and used with no wallet. Money and safety changes ask for the passkey again." },

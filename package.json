@@ -25,7 +25,7 @@
     "test:agentlink": "node --experimental-strip-types scripts/agentLink.test.mts",
     "test:rulenames": "node --experimental-strip-types scripts/ruleNames.test.mts",
     "test:linkdrop": "node --experimental-strip-types scripts/linkdrop.test.mts",
-    "test:stellar": "node --experimental-strip-types scripts/stellar.test.mts && node --experimental-strip-types scripts/stellar-transport.test.mts && node --experimental-strip-types scripts/stellar-rail.test.mts && node --experimental-strip-types scripts/stellar-admin.test.mts && node --experimental-strip-types scripts/stellar-history.test.mts && node --experimental-strip-types scripts/stellar-pages.test.mts && node --experimental-strip-types scripts/stellar-links.test.mts",
+    "test:stellar": "node --experimental-strip-types scripts/stellar.test.mts && node --experimental-strip-types scripts/stellar-transport.test.mts && node --experimental-strip-types scripts/stellar-rail.test.mts && node --experimental-strip-types scripts/stellar-admin.test.mts && node --experimental-strip-types scripts/stellar-history.test.mts && node --experimental-strip-types scripts/stellar-pages.test.mts && node --experimental-strip-types scripts/stellar-links.test.mts && node --experimental-strip-types scripts/stellar-spendable.test.mts && node --experimental-strip-types scripts/price.test.mts",
     "watcher:stellar": "node --experimental-strip-types scripts/stellar-watcher.mts",
     "watcher:stellar:once": "node --experimental-strip-types scripts/stellar-watcher.mts --once"
   },

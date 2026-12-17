@@ -7,6 +7,7 @@ import { STELLAR } from "@/lib/stellar/config";
 import { createKitWallet, type StellarWallet, type WalletState } from "@/lib/stellar/wallet";
 import { createPasskeyStellarWallet } from "@/lib/stellar/passkeyWallet";
 import { createKeyHolder, rememberAccount } from "@/lib/passkey/session";
+import type { Restored } from "@/lib/passkey/client";
 import { railSupportsPath, type Rail } from "@/lib/rail";
 
 /**
@@ -163,13 +164,13 @@ export function ChainRailProvider({ children }: { children: ReactNode }) {
       : null;
 
   const signInStellarPasskey = useCallback(
-    async (address: string) => {
+    async (address: string, restored?: Restored) => {
       const [{ restoreWithPasskey, listPasskeys }, { stellarAddressOfSecret }, { loadHorizonAccount, masterKeyControls }] = await Promise.all([
         import("@/lib/passkey/client"),
         import("@/lib/stellar/strkey"),
         import("@/lib/passkey/stellarProof"),
       ]);
-      const { key, credentialId } = await restoreWithPasskey(address);
+      const { key, credentialId } = restored ?? (await restoreWithPasskey(address));
       let controls = false;
       try {
         controls = stellarAddressOfSecret(key) === address && masterKeyControls(await loadHorizonAccount(STELLAR.horizon, address), address);

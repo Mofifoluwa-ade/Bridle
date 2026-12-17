@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { serverUsdPrice } from "@/lib/price";
 
 const KEY = "bridle:eth_price";
 let cached: { price: number; timestamp: number } | null = null;
@@ -16,6 +17,8 @@ async function fetchEthUsdPrice(): Promise<number | null> {
     } catch {}
     return price;
   };
+  const fromServer = await serverUsdPrice("eth");
+  if (fromServer) return save(fromServer);
   try {
     const r = await fetch("https://api.binance.com/api/v3/ticker/price?symbol=ETHUSDT");
     if (r.ok) {

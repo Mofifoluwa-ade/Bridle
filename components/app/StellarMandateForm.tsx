@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Btn, Card, Field, HelpButton, HelpDropdown, HelpGuideMenu, Label, Notice, monoInputCls } from "@/components/app/ui";
 import { stellarErrorText } from "@/lib/stellar/errorText";
 import { STELLAR } from "@/lib/stellar/config";
+import { checkSpendable, nativeOutflow } from "@/lib/stellar/spendable";
 import { formatStroops } from "@/lib/stellar/events";
 import {
   approvePaymentInvocation,
@@ -146,6 +147,12 @@ export function StellarMandateForm({ initialMandateId = "", initialAgent = "" }:
         failedAt: "idle",
         error: `Connected wallet ${short(connectedAddress)} is not the ${role} (${short(expectedSigner)}). Switch to the ${role} account in your wallet to sign this step. Nothing was submitted.`,
       });
+      return;
+    }
+    const out = nativeOutflow(inv, STELLAR.nativeAsset, STELLAR.policyContract);
+    const tooMuch = out === null ? null : await checkSpendable(STELLAR.horizon, connectedAddress, out);
+    if (tooMuch) {
+      setTx({ phase: "failed", method: inv.method, failedAt: "idle", error: tooMuch });
       return;
     }
     setTx({ phase: "idle", method: inv.method });

@@ -8,6 +8,7 @@ import { stellarClaimLink } from "@/lib/claimUrl";
 import { cleanMemo } from "@/lib/request";
 import { STELLAR } from "@/lib/stellar/config";
 import { makeStellarLink, takeBackStellarLink } from "@/lib/stellar/linkFlow";
+import { checkSpendable } from "@/lib/stellar/spendable";
 import { LINK_RESERVE, MIN_LINK, closeOf, linkAmount, linksMadeBy, openLinksOf, savedStellarLinks, type LinkClose } from "@/lib/stellar/links";
 import { formatXlm, parseXlm, shortStellar } from "@/lib/stellar/xlm";
 
@@ -57,6 +58,8 @@ export function StellarLinkForm({ address, onMade }: { address: string; onMade: 
     try {
       const live = await syncStellarWallet();
       if (live.status === "connected" && live.address !== address) throw new Error(`Your wallet switched to ${shortStellar(live.address)}. Check the details, then try again. Nothing was sent.`);
+      const tooMuch = await checkSpendable(STELLAR.horizon, address, amt!, LINK_RESERVE);
+      if (tooMuch) throw new Error(tooMuch);
       const m = cleanMemo(memo);
       const r = await makeStellarLink(stellarWallet, address, amt!, m);
       setMade(stellarClaimLink(window.location.origin, r.secret, m));

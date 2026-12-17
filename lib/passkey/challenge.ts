@@ -5,7 +5,8 @@
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-export type ChallengePurpose = "register" | "fetch" | "add" | "remove";
+/** "signin" challenges carry no account: the passkey itself says which account it backs up. */
+export type ChallengePurpose = "register" | "fetch" | "add" | "remove" | "signin";
 const TTL_MS = 2 * 60_000;
 
 function mac(nonce: string, expiry: number, purpose: ChallengePurpose, account: string): string {

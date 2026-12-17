@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePoll } from "@/hooks/usePoll";
 import { STELLAR } from "@/lib/stellar/config";
+import { serverUsdPrice } from "@/lib/price";
 
 const PRICE_KEY = "bridle:xlm_price";
 const PRICE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -31,6 +32,8 @@ export async function fetchXlmUsdPrice(): Promise<number | null> {
     } catch {}
     return price;
   };
+  const fromServer = await serverUsdPrice("xlm");
+  if (fromServer) return save(fromServer);
   try {
     const r = await fetch("https://api.binance.com/api/v3/ticker/price?symbol=XLMUSDT");
     if (r.ok) {
