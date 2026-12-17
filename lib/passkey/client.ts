@@ -8,6 +8,7 @@ import { platformAuthenticatorIsAvailable, startAuthentication, startRegistratio
 import { nep413Hash } from "../telegram/nep413.ts";
 import { PASSKEY_RECIPIENT, passkeyProofMessage } from "./proof.ts";
 import { PRF_SALT, unwrapKey, wrapKey } from "./wrap.ts";
+import { decodeStellarSeed, signSep53, stellarAddressOfSecret } from "../stellar/strkey.ts";
 
 /** This device or browser can make a passkey, but not one that can hold the backup. */
 export class PasskeyUnsupportedError extends Error {
@@ -49,8 +50,19 @@ export function withoutPrf<T extends Resp>(r: T): T {
 
 const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
 
-/** The NEP-413 proof that `secretKey` is a key of `account`, signed locally. */
+/** True for a Stellar G… account id. */
+export const isStellarAccountId = (a: string) => /^G[A-Z2-7]{55}$/.test(a);
+
+/**
+ * The proof that `secretKey` is a key of `account`, signed locally: NEP-413 for NEAR, SEP-53 by the
+ * account's own key for Stellar.
+ */
 export function signProof(account: string, secretKey: string, atIso = new Date().toISOString()) {
+  if (isStellarAccountId(account)) {
+    if (!decodeStellarSeed(secretKey) || stellarAddressOfSecret(secretKey) !== account) throw new Error("This key does not belong to that Stellar account.");
+    const message = passkeyProofMessage(account, atIso);
+    return { account, message, nonce: "", publicKey: account, signature: signSep53(secretKey, message) };
+  }
   const kp = KeyPair.fromString(secretKey as KeyPairString);
   const message = passkeyProofMessage(account, atIso);
   const nonce = crypto.getRandomValues(new Uint8Array(32));

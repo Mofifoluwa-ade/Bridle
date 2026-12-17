@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { QrCode } from "@/components/app/QrCode";
 import { Btn, Card, Field, Label, LinkBtn, Notice, PageHeader, monoInputCls } from "@/components/app/ui";
 import { useStellarMandates } from "@/components/app/stellar/useStellarData";
+import { useRail } from "@/components/app/ChainRail";
 import { useStellarTx } from "@/components/app/stellar/useStellarTx";
 import { StellarTxStatus } from "@/components/app/stellar/StellarTxStatus";
 import { StellarClaimLinks, StellarLinkForm } from "@/components/app/stellar/StellarLinks";
@@ -64,6 +65,7 @@ function ConnectFirst({ what, connect }: { what: string; connect: () => void }) 
 
 export function StellarSend() {
   const { tx, run, busy, address, wrongNetwork, connect } = useStellarTx();
+  const { stellarSigner } = useRail();
   const [mode, setMode] = useState<"account" | "link">("account");
   const [refresh, setRefresh] = useState(0);
   const [to, setTo] = useState("");
@@ -148,7 +150,12 @@ export function StellarSend() {
           <aside className="min-w-0 space-y-6 lg:sticky lg:top-6 lg:self-start">
             {mode === "account" ? (
               <Notice title="How it works">
-                <p>This is a direct XLM transfer from your wallet, not a payment under a rule. Your wallet shows the amount and address before you sign, and nothing moves until you do.</p>
+                <p>
+                  This is a direct XLM transfer from your account, not a payment under a rule.{" "}
+                  {stellarSigner === "passkey"
+                    ? "Check the amount and address above: your passkey asks before anything is sent, and nothing moves until you approve."
+                    : "Your wallet shows the amount and address before you sign, and nothing moves until you do."}
+                </p>
                 <p className="mt-2">No Stellar account for them yet? Use a claim link instead. Want someone to pay you? Make a <Link href="/app/request?chain=stellar" className="underline underline-offset-2">payment request</Link>.</p>
               </Notice>
             ) : (

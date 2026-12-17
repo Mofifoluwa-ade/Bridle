@@ -66,6 +66,8 @@ export type StellarChooserSource = {
   connectedName: string | null;
   /** The window closed (picked, cancelled or dismissed). */
   onClose: () => void;
+  /** Sign in to a Stellar account backed up with a passkey. */
+  signInPasskey: (address: string) => Promise<void>;
 };
 
 type WalletCtx = {
@@ -87,7 +89,7 @@ type WalletCtx = {
   signInNear: (walletId?: string) => void;
   /** NEAR signing for the current account: its wallet, or its passkey. */
   signer: Signer;
-  /** Sign in to a NEAR account backed up with a passkey. Throws a readable Error; a closed prompt throws PasskeyCancelledError. */
+  /** Sign in to a NEAR account, or a Stellar G… address, backed up with a passkey. Throws a readable Error; a closed prompt throws PasskeyCancelledError. */
   signInPasskey: (account: string) => Promise<void>;
   /** Add another passkey to the signed-in passkey account (say, on a second device). */
   addAnotherPasskey: () => Promise<void>;
@@ -390,6 +392,24 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signInPasskey = useCallback(async (account: string) => {
+    const stellarId = account.trim().toUpperCase();
+    if (/^G[A-Z2-7]{55}$/.test(stellarId)) {
+      const source = stellarRef.current;
+      if (!source) throw new Error("Stellar is not available here.");
+      if (connectingRef.current) return;
+      connectingRef.current = true;
+      setConnecting(true);
+      setConnectionError(null);
+      try {
+        await source.signInPasskey(stellarId);
+        track("wallet_connect");
+        setShowChooser(false);
+      } finally {
+        connectingRef.current = false;
+        setConnecting(false);
+      }
+      return;
+    }
     const name = account.trim().toLowerCase();
     if (connectingRef.current) return;
     connectingRef.current = true;

@@ -3,6 +3,9 @@ import { verifyAuthenticationResponse, verifyRegistrationResponse, type Authenti
 import * as store from "../passkeyStore";
 import { clientIp } from "../telegram/limit";
 import { checkSigned } from "../telegram/proof";
+import { stellarPublicKey, verifyStellarMessage } from "../telegram/sigs";
+import { STELLAR } from "../stellar/config";
+import { loadHorizonAccount, masterKeyControls } from "./stellarProof";
 import { openAtRest, sealAtRest } from "./atRest";
 import { PASSKEY_RECIPIENT, passkeyProofValid } from "./proof";
 import type { PasskeyDeps, Result } from "./server";
@@ -31,6 +34,12 @@ export function realDeps(req: Request): PasskeyDeps {
     open: openAtRest,
     async verifyProof(proof, account) {
       if (proof.account !== account) return false;
+      if (stellarPublicKey(account)) {
+        // Stellar: signed (SEP-53) by the account's own key, and that key still runs the account.
+        if (proof.publicKey !== account || typeof proof.message !== "string" || typeof proof.signature !== "string") return false;
+        if (!passkeyProofValid(proof.message, account, Date.now()) || !verifyStellarMessage(account, proof.message, proof.signature)) return false;
+        return masterKeyControls(await loadHorizonAccount(STELLAR.horizon, account), account);
+      }
       return (await checkSigned({ ...proof, account }, (m) => passkeyProofValid(m, account, Date.now()), PASSKEY_RECIPIENT)) === null;
     },
     async verifyRegistration(attestation, expectedChallenge) {

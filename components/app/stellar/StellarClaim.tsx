@@ -6,6 +6,8 @@ import { STELLAR } from "@/lib/stellar/config";
 import { claimStellarLink, newStellarKeypair, peekStellarLink, stellarAccountOpen, type LinkPeek } from "@/lib/stellar/linkFlow";
 import { MIN_LINK } from "@/lib/stellar/links";
 import { formatXlm, isStellarAccount, shortStellar } from "@/lib/stellar/xlm";
+import { PasskeyBackup } from "@/components/app/PasskeyBackup";
+import { canFinish } from "@/lib/passkey/gate";
 
 type Done = { hash: string; to: string; amount: bigint; secret?: string };
 
@@ -21,7 +23,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 /** The new account's secret key: the only way into it. The page will not let go until it is saved. */
-function SecretKey({ value, saved, onSaved }: { value: string; saved: boolean; onSaved: (v: boolean) => void }) {
+function SecretKey({ value, saved, onSaved, also }: { value: string; saved: boolean; onSaved: (v: boolean) => void; also?: boolean }) {
   const [shown, setShown] = useState(false);
   const [copied, setCopied] = useState(false);
   const download = () => {
@@ -33,10 +35,13 @@ function SecretKey({ value, saved, onSaved }: { value: string; saved: boolean; o
     URL.revokeObjectURL(url);
   };
   return (
-    <div className="mt-6 rounded-3xl border border-warn/40 bg-warn/[0.06] p-5 text-left sm:p-6">
-      <p className="font-semibold">Save your secret key now</p>
+    <div className="rounded-3xl border border-warn/40 bg-warn/[0.06] p-5 text-left sm:p-6">
+      <p className="font-semibold">{also ? "Also save your secret key" : "Save your secret key now"}</p>
       <p className="mt-1.5 text-[14px] leading-relaxed text-mute dark:text-dark-mute">
-        This key is the only way into your new account. Bridle cannot recover it for you. You can import it into any Stellar wallet later.
+        {also
+          ? "If you lose your passkey and this key, nobody can get your account back, including us."
+          : "This key is a way into your new account. Bridle cannot recover it for you."}{" "}
+        You can import it into any Stellar wallet later.
       </p>
       <p className="mt-4 break-all rounded-xl border border-line bg-white p-3.5 font-mono text-[12.5px] leading-relaxed dark:border-dark-border dark:bg-dark-bg">
         {shown ? value : "•".repeat(48)}
@@ -66,6 +71,10 @@ export function StellarClaim({ secret, memo }: { secret: string; memo: string })
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [saved, setSaved] = useState(false);
+  const [passkeyDone, setPasskeyDone] = useState(false);
+  const [passkeyOffered, setPasskeyOffered] = useState(false);
+  const [understood, setUnderstood] = useState(false);
+  const finished = canFinish({ passkey: passkeyDone, keySaved: saved, understood });
 
   useEffect(() => {
     let live = true;
@@ -90,11 +99,11 @@ export function StellarClaim({ secret, memo }: { secret: string; memo: string })
   }, [to]);
 
   useEffect(() => {
-    if (!done?.secret || saved) return;
+    if (!done?.secret || finished) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [done, saved]);
+  }, [done, finished]);
 
   if (done) {
     return (
@@ -108,10 +117,23 @@ export function StellarClaim({ secret, memo }: { secret: string; memo: string })
         </p>
         {memo && <p className="mx-auto mt-3 max-w-[400px] text-[14px] text-mute dark:text-dark-mute">&ldquo;{memo}&rdquo;</p>}
         <p className="mt-3"><a className="text-[14px] underline underline-offset-2" href={STELLAR.explorerTx(done.hash)} target="_blank" rel="noreferrer">See the transaction ↗</a></p>
-        {done.secret && <SecretKey value={done.secret} saved={saved} onSaved={setSaved} />}
+        {done.secret && (
+          <div className="mt-6 space-y-4 text-left">
+            <PasskeyBackup account={done.to} recoveryKey={done.secret} keyName="secret key" onDone={() => setPasskeyDone(true)} onOffered={setPasskeyOffered} />
+            <SecretKey value={done.secret} saved={saved} onSaved={setSaved} also={passkeyDone} />
+            <label className="flex cursor-pointer items-start gap-2.5 px-1 text-[14px] leading-snug">
+              <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#0A7C59]" />
+              {passkeyOffered || passkeyDone
+                ? "I understand nobody can recover this account without my passkey or secret key."
+                : "I understand nobody can recover this account without my secret key."}
+            </label>
+          </div>
+        )}
         <div className="mt-7 flex justify-center">
-          {done.secret && !saved ? (
-            <p className="text-[13.5px] text-mute dark:text-dark-mute">Save your secret key to continue.</p>
+          {done.secret && !finished ? (
+            <p className="text-[13.5px] text-mute dark:text-dark-mute">
+              {passkeyDone || saved ? "Tick the box above to continue." : "Back up your account to continue."}
+            </p>
           ) : (
             <LinkBtn href="/" variant="primary">Done</LinkBtn>
           )}
@@ -217,7 +239,7 @@ export function StellarClaim({ secret, memo }: { secret: string; memo: string })
             ) : (
               <p className="text-[14px] leading-relaxed text-white/70">
                 {canOpen
-                  ? "We make a new Stellar account for you in this browser and claim into it. You get its secret key to save."
+                  ? "We make a new Stellar account for you in this browser and claim into it. Back it up with a passkey, or save its secret key."
                   : `${formatXlm(peek.amount)} XLM is too little to open a new Stellar account. Claim to an address that is already open.`}
               </p>
             )}
@@ -228,7 +250,7 @@ export function StellarClaim({ secret, memo }: { secret: string; memo: string })
             {mode === "new" ? "Create account and claim" : "Claim"}
           </Btn>
           <p className="mt-4 text-center text-[12.5px] leading-relaxed text-white/50">
-            Free to claim. No wallet, no XLM, nothing to buy first.{mode === "new" ? " You will get a secret key to save." : ""}
+            Free to claim. No wallet, no XLM, nothing to buy first.{mode === "new" ? " Back it up with a passkey or a secret key." : ""}
           </p>
         </div>
       </section>

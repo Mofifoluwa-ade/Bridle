@@ -7,6 +7,7 @@
  */
 import { challengeExpiry, challengeNonce, checkChallenge, makeChallenge, type ChallengePurpose } from "./challenge.ts";
 import type { PasskeyRow } from "../passkeyStore.ts";
+import { stellarPublicKey } from "../telegram/sigs.ts";
 
 export type WebAuthnResponse = { id: string; response: { clientDataJSON: string } } & Record<string, unknown>;
 export type SignedProof = { account?: string; message?: string; publicKey?: string; nonce?: string; signature?: string };
@@ -26,7 +27,7 @@ export type PasskeyDeps = {
   };
   seal(blob: string): string;
   open(sealed: string): string;
-  /** True when `proof` is a fresh passkey proof signed by a full-access key of `account`. */
+  /** True when `proof` is a fresh passkey proof signed by a full-access key of `account` (NEAR), or by its own key (Stellar). */
   verifyProof(proof: SignedProof, account: string): Promise<boolean>;
   verifyRegistration(attestation: WebAuthnResponse, expectedChallenge: string): Promise<{ credentialId: string; publicKey: string; counter: number } | null>;
   verifyAssertion(assertion: WebAuthnResponse, expectedChallenge: string, row: PasskeyRow): Promise<{ newCounter: number } | null>;
@@ -43,8 +44,10 @@ const NOPE: Result = { status: 400, body: { error: "Could not verify" } };
 const SLOW: Result = { status: 429, body: { error: "Too many tries. Wait a while and try again." } };
 const DOWN: Result = { status: 502, body: { error: "Could not reach storage. Try again." } };
 
+/** A NEAR account name, or a Stellar G… address with a good checksum. */
 const validAccount = (a: unknown): a is string =>
-  typeof a === "string" && a.length >= 2 && a.length <= 64 && /^(([a-z\d]+[-_])*[a-z\d]+\.)*([a-z\d]+[-_])*[a-z\d]+$/.test(a);
+  typeof a === "string" &&
+  ((a.length >= 2 && a.length <= 64 && /^(([a-z\d]+[-_])*[a-z\d]+\.)*([a-z\d]+[-_])*[a-z\d]+$/.test(a)) || stellarPublicKey(a) !== null);
 const validBlob = (b: unknown): b is string => typeof b === "string" && b.length > 0 && b.length <= MAX_BLOB;
 const isResponse = (r: unknown): r is WebAuthnResponse =>
   !!r && typeof r === "object" && typeof (r as WebAuthnResponse).id === "string" && (r as WebAuthnResponse).id.length <= 1024 &&

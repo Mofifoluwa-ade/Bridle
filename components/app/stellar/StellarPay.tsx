@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PaymentHero } from "@/components/app/PaymentHero";
 import { Btn, LinkBtn, Notice } from "@/components/app/ui";
+import { useRail } from "@/components/app/ChainRail";
 import { useStellarTx } from "@/components/app/stellar/useStellarTx";
 import { STELLAR } from "@/lib/stellar/config";
 import { transferInvocation } from "@/lib/stellar/mandate";
@@ -16,6 +17,7 @@ export function StellarPay() {
   const sp = useSearchParams();
   const req = parseStellarRequest((k) => sp.get(k));
   const { tx, run, busy, address, wrongNetwork, connect } = useStellarTx();
+  const { stellarSigner } = useRail();
   const [typed, setTyped] = useState("");
   const [exists, setExists] = useState<boolean | null>(null);
   const to = req.ok ? req.to : "";
@@ -114,7 +116,7 @@ export function StellarPay() {
       )}
       {["awaiting-signature", "submitting", "submitted", "building", "simulating", "simulated"].includes(tx.phase) && (
         <div className="mt-6">
-          <Notice title={tx.phase === "awaiting-signature" ? "Sign in your wallet" : tx.phase === "submitted" ? "Sent, waiting for Stellar" : "Preparing the payment"}>
+          <Notice title={tx.phase === "awaiting-signature" ? (stellarSigner === "passkey" ? "Confirm with your passkey" : "Sign in your wallet") : tx.phase === "submitted" ? "Sent, waiting for Stellar" : "Preparing the payment"}>
             {tx.phase === "submitted" && tx.hash ? (
               <a className="underline" href={STELLAR.explorerTx(tx.hash)} target="_blank" rel="noreferrer">See the transaction ↗</a>
             ) : (

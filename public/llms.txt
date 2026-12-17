@@ -21,6 +21,6 @@
 - Transfers only. No arbitrary contract calls.
 - Caps are in stablecoin amounts, so no price oracle is needed.
 - Base and Robinhood Chain signing verified end to end on testnet. Solana signing is planned, not built.
-- New NEAR accounts made from a claim link can be backed up with a passkey (Face ID, Touch ID, Windows Hello, a phone's screen lock). Bridle keeps a copy of the account key that only the passkey can unlock, and the account can then sign in to Bridle with the passkey and no wallet. Bridle cannot recover an account whose passkey and recovery key are both lost. See docs/passkeys.md.
+- New NEAR and Stellar accounts made from a claim link can be backed up with a passkey (Face ID, Touch ID, Windows Hello, a phone's screen lock). Bridle keeps a copy of the account key that only the passkey can unlock, and the account can then sign in to Bridle with the passkey and no wallet. Bridle cannot recover an account whose passkey and recovery key (or Stellar secret key) are both lost. See docs/passkeys.md.
 - Claim links live on their own Bridle contract (links.bridle.testnet) and expire after 2 days; unclaimed money refunds to the sender. Closed links stay on record as history. Stellar claim links hold XLM in a small Stellar account that only the link opens; they do not expire, the sender can take the money back until it is claimed, and a 2 XLM deposit returns to the sender when the link closes.
 - Trusts the NEAR Chain Signatures network for signing once connected. Bridle does not remove that trust.
