@@ -122,6 +122,11 @@ export default function McpPage() {
             <p className="mt-3 break-all font-mono text-[13px] text-ink dark:text-white">https://usebridle.xyz/mcp</p>
             <Link href="/app/connect" className={`mt-4 inline-flex ${link}`}>Connect your agent in Bridle →</Link>
           </div>
+          <div className="mt-4 rounded-2xl border border-line bg-white/70 p-5 dark:border-dark-border dark:bg-dark-card/70">
+            <h3 className="text-base font-semibold text-ink dark:text-white">Read-only connector</h3>
+            <p className={`mt-2 ${body}`}>Lets an AI app look up your rules, the payments under them, receipts and claim links. It cannot make a payment, sign anything or change a rule. You approve it with your wallet, and Bridle gives the app your account name only, never a key.</p>
+            <p className="mt-3 break-all font-mono text-[13px] text-ink dark:text-white">https://usebridle.xyz/mcp/read</p>
+          </div>
           <div className="mt-6 grid gap-4">
             <CodeBlock code={clientConfig} label="Local: Claude Desktop, Cursor, most MCP clients" />
             <CodeBlock code={claudeCode} label="Or: Claude Code" />

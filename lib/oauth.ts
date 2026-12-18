@@ -112,3 +112,22 @@ export const OAUTH_CORS = {
 };
 export const oauthJson = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...OAUTH_CORS } });
+
+// --- Read-only connector (/mcp/read). Its codes and tokens carry an account name only, never a key,
+// and use their own purposes, so they can never be used on /mcp and the reverse.
+
+export function issueReadAccess(account: string): string {
+  return seal("read-access", { a: account }, ACCESS_TTL);
+}
+export function issueReadRefresh(account: string): string {
+  return seal("read-refresh", { a: account }, REFRESH_TTL);
+}
+
+export function accountFromReadBearer(header: string | null): { account: string } | { error: "missing" | "invalid" | "expired" | "unconfigured" } {
+  if (!oauthConfigured()) return { error: "unconfigured" };
+  const m = /^Bearer\s+(.+)$/i.exec(header ?? "");
+  if (!m) return { error: "missing" };
+  const r = open<{ a: unknown }>("read-access", m[1].trim());
+  if (!r.ok) return { error: r.reason };
+  return typeof r.data.a === "string" && r.data.a ? { account: r.data.a } : { error: "invalid" };
+}

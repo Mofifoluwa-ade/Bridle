@@ -12,7 +12,7 @@ Status: NEAR testnet, version 0.1. Base and Robinhood Chain signing through NEAR
 
 ## Connect with MCP
 
-The MCP server is available in two ways: a hosted remote endpoint at `https://usebridle.xyz/mcp` (OAuth 2.1 + PKCE; approve the AI app in Bridle, no key pasted into the client), or the local npm package `bridle-mcp` (Node 22.22.2+, stdio). To connect the hosted version, open https://usebridle.xyz/app/connect.
+The MCP server is available in two ways: a hosted remote endpoint at `https://usebridle.xyz/mcp` (OAuth 2.1 + PKCE; approve the AI app in Bridle, no key pasted into the client), or the local npm package `bridle-mcp` (Node 22.22.2+, stdio). To connect the hosted version, open https://usebridle.xyz/app/connect. A read-only connector at `https://usebridle.xyz/mcp/read` can look up rules, payments, receipts and claim links, and cannot make a payment.
 
 Claude Desktop, Cursor and most MCP clients take this shape:
 

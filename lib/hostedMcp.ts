@@ -38,7 +38,7 @@ const payment = {
 };
 const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
 
-const TOOLS = [
+export const TOOLS = [
   { name: "list_mandates", title: "List my rules", description: "Find the spending rules (mandates) that name you as the agent. Start here to get the rule id.", inputSchema: { type: "object", properties: { account_id: { type: "string", description: "A NEAR account. Defaults to your own agent account" } } }, annotations: READ },
   { name: "get_mandate", title: "Read a rule", description: "Read the limits that govern you: per-payment cap, daily cap and what is left today, the review threshold, and the approved recipients.", inputSchema: { type: "object", properties: { mandate_id: mandateId }, required: ["mandate_id"] }, annotations: READ },
   { name: "check_payment", title: "Check a payment (dry run)", description: "Ask whether a payment would be allowed, held for the owner's review, or blocked, and which rule decides. Sends nothing and leaves no record. Prefer this before propose_payment.", inputSchema: payment, annotations: READ },
@@ -82,7 +82,7 @@ export function makeDeps(account: string, secret: string): t.Deps {
   };
 }
 
-async function callTool(d: t.Deps, name: string, a: any, origin: string) {
+export async function callTool(d: t.Deps, name: string, a: any, origin: string) {
   const run = async (fn: () => Promise<unknown>) => {
     try {
       return { content: [{ type: "text", text: JSON.stringify(await fn(), null, 2) }] };

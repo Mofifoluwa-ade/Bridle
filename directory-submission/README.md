@@ -9,8 +9,8 @@ This folder contains drafts for OpenAI's public plugin directory and an Anthropi
 - Walkthrough script prepared; recording URL is outstanding.
 - Individual publisher selected; OpenAI identity verification and the exact verified display name remain outstanding.
 - Privacy, Terms and Support routes are drafted in the website; Privacy and Terms need operator/legal review before finalization.
-- Claude exception request drafted; written permission/eligibility guidance is outstanding.
-- No external portal actions have been taken.
+- Claude: the full connector was not approved (no crypto transactions in the directory). A read-only connector at /mcp/read is ready to submit; see claude/README.md.
+- External portals: one Claude directory submission (the full connector), not approved. Nothing submitted to OpenAI yet.
 
 ## Material technical blocker
 
@@ -20,4 +20,4 @@ Hosted OAuth tokens are sealed and stateless. There is currently no per-app toke
 
 - [OpenAI package](./openai/README.md)
 - [Reviewer fixture plan](./openai/fixtures.md)
-- [Claude exception request](./claude/policy-exception-request.md)
+- [Claude read-only listing](./claude/listing.md)
