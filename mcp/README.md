@@ -28,6 +28,8 @@ It is deliberately small. The contract is the authority, and this server is a th
 
 Owners can connect an AI app to the hosted Bridle MCP endpoint at `https://usebridle.xyz/mcp` from [Connect your agent](https://usebridle.xyz/app/connect). Bridle uses OAuth 2.1 with PKCE: the owner approves the app in Bridle, and the app receives a scoped agent token. No private key is pasted into the AI chat or connector settings. The endpoint exposes the same agent-only tool surface as the local server. The personal `/mcp/<token>` link remains an advanced fallback and should be treated like a password.
 
+A separate read-only connector lives at `https://usebridle.xyz/mcp/read`. It serves only lookups (`list_mandates`, `get_mandate`, `list_proposals`, `get_proposal`, `get_payment_receipt`, `get_supported_networks`, `get_claim_link`, `list_claim_links`). Its OAuth sign-in carries the owner's account name and no key, so it cannot sign or send anything.
+
 ## Run
 
 ```bash
