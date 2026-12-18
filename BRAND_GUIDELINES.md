@@ -112,7 +112,7 @@ Bridle is the brand of steering: it makes agent autonomy safe by putting a clear
 | Approved recipients only | A rule with no recipients cannot pay anyone |
 | Payments above the threshold pause for review | The review window is set per rule |
 | Any Stellar wallet can sign | Some wallets cannot sign messages, so cannot link Telegram |
-| Live on testnet | Test tokens only, not audited |
+| Live on testnet | Test tokens only |
 
 ---
 

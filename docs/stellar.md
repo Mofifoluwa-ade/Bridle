@@ -9,7 +9,7 @@ The agent never holds the funds — the owner deposits them into the
 mandate's own escrow in the contract, and the agent can only draw that
 mandate's escrow, inside its rules.
 
-Honest scope: testnet only, not audited, and the paid-endpoint leg is a
+Honest scope: testnet only, and the paid-endpoint leg is a
 plain Stellar Asset Contract (SAC) transfer through the policy contract,
 **not** a live x402 facilitator integration. x402 is the intended caller.
 

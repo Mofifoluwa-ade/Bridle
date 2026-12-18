@@ -968,7 +968,7 @@ function StatusPage() {
               <div id="bug-bounty" className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-2">
                 <h3 className="text-sm font-semibold text-ink dark:text-white">Bug bounty</h3>
                 <p className="text-xs text-mute dark:text-dark-mute leading-relaxed">
-                  Bridle does not have a bug bounty yet. One may be planned in the future, but not now. If you find a security issue, report it privately by email from the <Link href="/support" className="underline underline-offset-2">support page</Link>, not on GitHub.
+                  Bridle does not have a bug bounty yet. One may be planned in the future, but not now. If you find a bug, report it privately by email from the <Link href="/support" className="underline underline-offset-2">support page</Link>, not on GitHub.
                 </p>
               </div>
             </section>
