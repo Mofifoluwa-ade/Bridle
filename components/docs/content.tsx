@@ -300,7 +300,7 @@ function QuickstartPage() {
                     </h3>
                   </div>
                   <p className="text-xs text-mute dark:text-dark-mute pl-9">
-                    Use our <Link href="/app/agent" className="underline text-accent dark:text-[#46D9A4]">Test Console</Link> or the Python / TypeScript SDK code below. The contract validates all limits, pausing or approving transactions in real time.
+                    Use our <Link href="/app/agent" className="underline text-accent dark:text-[#46D9A4]">Test Console</Link> or the code below. The <Link href="/sdk" className="underline text-accent dark:text-[#46D9A4]">SDK guide</Link> covers setup, keys and every method. The contract validates all limits, pausing or approving transactions in real time.
                   </p>
                 </div>
               </div>
@@ -443,7 +443,7 @@ function ToolSchemaPage() {
                       [
                         ["sdk", "SDK (npm)"],
                         ["schema", "JSON Schema"],
-                        ["python", "Python SDK"],
+                        ["python", "Python"],
                         ["typescript", "TypeScript / Node"],
                         ["langchain", "LangChain Tool"],
                         ["cli", "NEAR CLI"],
