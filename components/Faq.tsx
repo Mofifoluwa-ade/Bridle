@@ -35,7 +35,7 @@ const faqs = [
   },
   {
     q: "Is Bridle handling real funds?",
-    a: "No. On testnet for now: NEAR testnet, Stellar testnet, Base Sepolia and Robinhood Chain testnet. Use test assets only. The contracts have had a self-audit in the open, not an independent audit, and are not presented as audited production infrastructure.",
+    a: "No. On testnet for now: NEAR testnet, Stellar testnet, Base Sepolia and Robinhood Chain testnet. Use test assets only. There is no bug bounty yet. One may be planned in the future, but not now.",
   },
 ];
 

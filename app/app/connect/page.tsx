@@ -212,7 +212,7 @@ function Connect() {
       )}
 
       <Notice tone="warn" title="If the link leaks">
-        With a scoped link, anyone holding it can only propose payments on the rules that use this agent, inside their limits — rotate the link above to kill it. With an old full-access link, they can also drain the agent&apos;s gas and bond and add keys; the only fix is a new agent and new rules, so create a scoped link and stop sharing the full one. A wallet agent is derived from a signature of a fixed message, so never sign that message on a site you do not trust. Bridle&apos;s server sees the key whenever the link is used. On testnet for now, with a self-audit in the open and no independent audit.
+        With a scoped link, anyone holding it can only propose payments on the rules that use this agent, inside their limits — rotate the link above to kill it. With an old full-access link, they can also drain the agent&apos;s gas and bond and add keys; the only fix is a new agent and new rules, so create a scoped link and stop sharing the full one. A wallet agent is derived from a signature of a fixed message, so never sign that message on a site you do not trust. Bridle&apos;s server sees the key whenever the link is used. On testnet for now.
       </Notice>
 
       <ConfirmDialog

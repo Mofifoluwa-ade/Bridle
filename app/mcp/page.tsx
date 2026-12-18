@@ -158,7 +158,7 @@ export default function McpPage() {
         </section>
 
         <section className="mt-16 sm:mt-20" aria-labelledby="tools-title">
-          <h2 id="tools-title" className={h2}>Nine tools</h2>
+          <h2 id="tools-title" className={h2}>The tools</h2>
           <ul className="mt-6 divide-y divide-rule dark:divide-dark-border border-y border-rule dark:border-dark-border">
             {tools.map(([name, desc]) => (
               <li key={name} className="grid gap-1 py-4 sm:grid-cols-[190px_1fr] sm:gap-6">
@@ -168,7 +168,7 @@ export default function McpPage() {
             ))}
           </ul>
           <p className={`mt-5 max-w-[640px] ${body}`}>
-            Amounts are decimals in the chain&apos;s asset: USDC on Base, USDG on Robinhood, NEAR on Near (<code className="font-mono text-[13px]">18.50</code>). The server converts to the contract&apos;s smallest unit. The published npm 0.1.1 predates Robinhood in its chain list; the hosted endpoint is current.
+            Amounts are decimals in the chain&apos;s asset: USDC on Base, USDG on Robinhood, NEAR on Near (<code className="font-mono text-[13px]">18.50</code>). The server converts to the contract&apos;s smallest unit.
           </p>
         </section>
 
@@ -208,7 +208,7 @@ export default function McpPage() {
             <code className="font-mono text-[13px]">BRIDLE_STELLAR_AGENT_SECRET</code> to the agent&apos;s own Stellar account
             to pay; without it the tools read and dry-run only. A Stellar-only agent can leave{" "}
             <code className="font-mono text-[13px]">BRIDLE_CONTRACT</code> unset. The hosted endpoint is NEAR-only for now,
-            and the Stellar tools ship in the next npm release, so run the server from source to use them today.
+            so use the npm package for Stellar.
           </p>
           <p className={`mt-3 max-w-[680px] ${body}`}>
             Stellar has no key limited to one contract call, so the secret controls the whole agent account. Give the agent
@@ -231,6 +231,7 @@ export default function McpPage() {
             <li><a className={link} href="/llms.txt">/llms.txt</a>: index for agents</li>
             <li><a className={link} href="https://github.com/Mofifoluwa-ade/Bridle/tree/main/mcp" target="_blank" rel="noopener noreferrer">Server source</a> on GitHub</li>
             <li><Link className={link} href="/docs">Docs</Link>: the tool schema and rules</li>
+            <li><Link className={link} href="/sdk">SDK</Link>: the same rules from your own code</li>
           </ul>
         </section>
       </Container>

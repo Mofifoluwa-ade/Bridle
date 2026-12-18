@@ -19,6 +19,7 @@ const groups = [
     title: "Build",
     links: [
       { href: "/mcp", label: "MCP setup" },
+      { href: "/sdk", label: "SDK" },
       { href: "/agents.md", label: "Agent guide" },
       { href: "/llms.txt", label: "LLMs.txt" },
       { href: "https://github.com/Mofifoluwa-ade/Bridle", label: "GitHub", external: true },
