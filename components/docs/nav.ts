@@ -80,7 +80,7 @@ export const DOC_GROUPS: DocGroup[] = [
         label: "Status & Limits",
         anchors: [
           { id: "threat-model", label: "What you still trust" },
-          { id: "audit", label: "Audit progress" },
+          { id: "bug-bounty", label: "Bug bounty" },
         ],
       },
       { slug: "error-codes", label: "Error Messages & Fixes" },

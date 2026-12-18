@@ -32,7 +32,6 @@ const stages: Stage[] = [
     title: "Hardening",
     state: "next",
     items: [
-      done("Self-audit findings fixed and published"),
       todo("Deploy the fixed contract and verify end to end"),
       todo("A separate executor account"),
       todo("On-chain payment requests"),

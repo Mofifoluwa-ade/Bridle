@@ -332,8 +332,8 @@ export default function SdkPage() {
             not to retry with a different amount or address.
           </p>
           <p className={`mt-3 max-w-[680px] ${body}`}>
-            On testnet for now; amounts have no real value. Solana is planned and not payable. The contract is self-audited
-            in the open, with no independent audit yet.
+            On testnet for now; amounts have no real value. Solana is planned and not payable. There is no bug bounty yet.
+            One may be planned in the future, but not now.
           </p>
           <ul className={`mt-6 grid gap-2 ${body}`}>
             <li><a className={link} href="https://github.com/Mofifoluwa-ade/Bridle/tree/main/sdk#readme" target="_blank" rel="noopener noreferrer">SDK readme</a> on GitHub</li>

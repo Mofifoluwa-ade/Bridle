@@ -181,16 +181,6 @@ near contract call-function as-transaction bridle.testnet propose_payment \\
 `,
 };
 
-const AUDIT_STEPS: { label: string; state: "Done" | "Next" }[] = [
-  { label: "Contract test suite: 156 tests, all passing, including native NEAR payments and claim links", state: "Done" },
-  { label: "Negative checks on testnet: the cases that should be refused were refused", state: "Done" },
-  { label: "Mixed-asset gap found and closed: one rule can no longer mix NEAR with other chains", state: "Done" },
-  { label: "Line-by-line self-audit of the contract (M1-M5, L1-L8)", state: "Done" },
-  { label: "Review of the signing path, executor and claim links", state: "Done" },
-  { label: "Publish findings and fixes (contract/AUDIT.md in the repo)", state: "Done" },
-  { label: "Deploy the fixed contract and verify end to end", state: "Next" },
-  { label: "Independent audit before mainnet", state: "Next" },
-];
 
 function OverviewPage() {
   return (
@@ -954,7 +944,7 @@ function StatusPage() {
                     <li>Stellar rules on the hosted MCP endpoint. Agents on Stellar use the local MCP server or the SDK.</li>
                     <li>Account recovery by Bridle. If you lose both your passkey and your recovery key, nobody can get the account back, including us. Passkeys are for accounts made from a claim link, and need a device and browser whose passkeys can hold a backup.</li>
                     <li>Mainnet. Everything runs on testnets with test assets.</li>
-                    <li>An independent audit. The self-audit is done and published; no audit firm has reviewed the contract. See audit progress below.</li>
+                    <li>A bug bounty. There is none yet. One may be planned in the future, but not now.</li>
                     <li>Arbitrary contract calls. Every payment is a plain transfer.</li>
                     <li>Mixed assets in one rule. A NEAR rule is NEAR-only, and caps are set in that asset&apos;s units.</li>
                   </ul>
@@ -970,26 +960,16 @@ function StatusPage() {
                   <li>For payments on other chains, the NEAR Chain Signatures network signs the transaction, and Bridle does not remove that trust.</li>
                   <li>An executor account broadcasts the signed transaction. It cannot change the payment, but it can delay it.</li>
                   <li>The operators can pause the NEAR contract in an emergency. A pause stops payments and new rules; it cannot move funds or block owner withdrawals.</li>
-                  <li>The contract is the only enforcement point. Its self-audit is done by the author, with no paid or independent auditor.</li>
+                  <li>The contract is the only enforcement point.</li>
                   <li>Loosening a rule, including adding a recipient, waits out the challenge window. Tightening and revoking are instant.</li>
                 </ul>
               </div>
 
-              <div id="audit" className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-4">
-                <div className="space-y-1">
-                  <h3 className="text-sm font-semibold text-ink dark:text-white">Audit progress</h3>
-                  <p className="text-xs text-mute dark:text-dark-mute leading-relaxed">
-                    The contract was audited by its author, alone and in the open. No audit firm is involved and no one was paid for it. That is a weaker assurance than an independent audit, and you should weigh it that way. Findings and fixes are published in contract/AUDIT.md in the repo. The fixed contract still has to be deployed and verified end to end.
-                  </p>
-                </div>
-                <ul className="divide-y divide-line dark:divide-dark-border">
-                  {AUDIT_STEPS.map((a) => (
-                    <li key={a.label} className="flex items-start justify-between gap-4 py-2.5 text-xs">
-                      <span className="text-ink dark:text-white leading-relaxed">{a.label}</span>
-                      <span className={`flex-none font-mono text-[10px] uppercase tracking-wider ${a.state === "Done" ? "text-accent dark:text-[#46D9A4]" : "text-mute dark:text-dark-mute"}`}>{a.state}</span>
-                    </li>
-                  ))}
-                </ul>
+              <div id="bug-bounty" className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-2">
+                <h3 className="text-sm font-semibold text-ink dark:text-white">Bug bounty</h3>
+                <p className="text-xs text-mute dark:text-dark-mute leading-relaxed">
+                  Bridle does not have a bug bounty yet. One may be planned in the future, but not now. If you find a security issue, report it privately by email from the <Link href="/support" className="underline underline-offset-2">support page</Link>, not on GitHub.
+                </p>
               </div>
             </section>
     </div>
@@ -1276,7 +1256,7 @@ function StellarPage() {
         <div id="stellar-limits" className="p-5 rounded-2xl border border-line dark:border-dark-border bg-white dark:bg-dark-card space-y-3">
           <h3 className="text-sm font-semibold text-ink dark:text-white">Limits</h3>
           <ul className="space-y-2 text-xs text-mute dark:text-dark-mute leading-relaxed list-disc pl-4">
-            <li>Testnet only, with test XLM. Not audited.</li>
+            <li>Testnet only, with test XLM.</li>
             <li>One asset per rule. Caps are in that asset&apos;s units.</li>
             <li>The payment is a plain Stellar Asset Contract transfer, not a live x402 facilitator integration.</li>
             <li>Any wallet in the Connect wallet list can sign rules. Linking Telegram also needs a wallet that can sign messages: Albedo cannot, so use another wallet, such as Varial (Freighter) or xBull, for that step.</li>
