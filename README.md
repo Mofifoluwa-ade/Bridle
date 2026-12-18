@@ -194,7 +194,7 @@ Notes on the design:
 * The tool logic is copied from `mcp/src` into `lib/agentmcp` by `npm run sync:mcp`.
 
 ### Known Limitations (v1)
-Bridle is a testnet project. There is no bug bounty yet. One may be planned in the future, but not now. Do not put real funds behind it.
+Bridle is a testnet project. There is no bug bounty yet. One may be planned in the future, but not now.
 
 * **On testnet for now.** The signer, chain IDs (Base Sepolia, Robinhood Chain testnet), token addresses and gas caps are fixed in the contract. The latest contract code, with claim links, is merged but not yet deployed to `bridle.testnet`; deploy runs `migrate_v8` once (the live layout already has the claimable ledger and indexes; never `migrate_v7` on it).
 * **Transfers only.** Base USDC, Robinhood Chain USDG and native NEAR payments are supported. Solana proposals are checked against the rule, but Solana signing is not built, so they cannot be executed.
