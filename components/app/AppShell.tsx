@@ -363,9 +363,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <LogoMark size={24} className="text-ink dark:text-white" />
                 <Wordmark className="text-[18px]" />
               </Link>
-              <span className="font-mono text-[10.5px] uppercase tracking-wider text-mute dark:text-dark-mute">
-                Protocol
-              </span>
             </div>
 
             {/* Chain switcher just below the logo: reconfigures the whole app */}
