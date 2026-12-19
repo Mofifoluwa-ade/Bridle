@@ -1,7 +1,8 @@
 "use client";
 
+import { CardTitle } from "@/components/app/admin/parts";
 import { useEffect, useState } from "react";
-import { Card, Label } from "@/components/app/ui";
+import { Card } from "@/components/app/ui";
 import { setPass, watchPass } from "@/lib/adminPass";
 
 /** The one place the owner passphrase is entered. Visitors, People and Passkeys read it from here. */
@@ -14,10 +15,10 @@ export function AdminUnlock() {
   return (
     <Card className="p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3">
-        <Label>Owner passphrase</Label>
+        <CardTitle>Owner passphrase</CardTitle>
         <span
           role="status"
-          className={`font-mono text-[11px] uppercase tracking-label ${
+          className={`text-xs font-medium ${
             saved ? "text-accent dark:text-[#46D9A4]" : "text-mute dark:text-dark-mute"
           }`}
         >

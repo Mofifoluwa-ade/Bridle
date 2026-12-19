@@ -68,8 +68,8 @@ const TONES: Record<Tone, string> = {
   neutral:
     "bg-paper dark:bg-dark-bg text-mute dark:text-dark-mute border border-line dark:border-dark-border",
   ok: "bg-accent-tint dark:bg-accent-tint/15 text-accent dark:text-[#46D9A4] border border-accent/20",
-  warn: "bg-warn-tint dark:bg-warn-tint/15 text-warn dark:text-warn border border-warn/20",
-  bad: "bg-bad-tint dark:bg-bad-tint/15 text-bad dark:text-bad border border-bad/20",
+  warn: "bg-warn-tint dark:bg-warn-tint/15 text-warn dark:text-[#FDB022] border border-warn/20",
+  bad: "bg-bad-tint dark:bg-bad-tint/15 text-bad dark:text-[#FDA29B] border border-bad/20",
 };
 
 export function Pill({

@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Btn, Card, Label, inputCls } from "@/components/app/ui";
-import { Row, Tile } from "@/components/app/admin/parts";
+import { Btn, Card, inputCls } from "@/components/app/ui";
+import { CardTitle, Row, Tile } from "@/components/app/admin/parts";
 import { usePoll } from "@/hooks/usePoll";
 import { watchPass } from "@/lib/adminPass";
 import type { Note, NoteKind } from "@/lib/admin/notes";
@@ -15,7 +15,7 @@ import type { PasskeySummary } from "@/lib/passkey/summary";
 export function Overview() {
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid items-start gap-5 lg:grid-cols-2">
         <ClaimLinks />
         <Passkeys />
       </div>
@@ -29,8 +29,8 @@ function ClaimLinks() {
   return (
     <Card className="p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3">
-        <Label>Claim links (NEAR)</Label>
-        {data?.paused && <span className="font-mono text-[11px] uppercase tracking-label text-bad">Paused</span>}
+        <CardTitle>Claim links (NEAR)</CardTitle>
+        {data?.paused && <span className="text-xs font-medium text-bad">Paused</span>}
       </div>
       {error && !data && <p className="mt-3 text-[13px] text-bad">Could not read {CONFIG.linksContract}.</p>}
       {!data && !error && <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">Loading…</p>}
@@ -42,7 +42,7 @@ function ClaimLinks() {
             <Tile label="Taken back" value={data.stats.cancelled} />
             <Tile label="Imported" value={data.stats.imported} />
           </div>
-          <dl className="mt-5 space-y-2 text-[14px]">
+          <dl className="mt-4 divide-y divide-line text-[14px] dark:divide-dark-border">
             <Row k="Waiting to be claimed">{formatNear(data.stats.held)}</Row>
             <Row k="Claim fee">{formatNear(data.claimFee)}</Row>
             <Row k="Fees collected">{formatNear(data.fees)}</Row>
@@ -51,10 +51,10 @@ function ClaimLinks() {
           {data.recent.length > 0 && (
             <ul className="mt-5 space-y-1.5 text-[13px]">
               {data.recent.map((l) => (
-                <li key={l.key} className="flex justify-between gap-3 text-mute dark:text-dark-mute">
+                <li key={l.key} className="grid grid-cols-[minmax(0,1fr)_auto_5.5rem] items-baseline gap-3 text-mute dark:text-dark-mute">
                   <span className="truncate">{shortAddr(l.sender)}</span>
-                  <span className="font-mono text-ink dark:text-white">{formatNear(l.amount)}</span>
-                  <span>{l.state}</span>
+                  <span className="text-right font-mono tabular-nums text-ink dark:text-white">{formatNear(l.amount)}</span>
+                  <span className="text-right">{l.state}</span>
                 </li>
               ))}
             </ul>
@@ -96,8 +96,8 @@ function Passkeys() {
 
   return (
     <Card className="p-5 sm:p-6">
-      <Label>Passkeys</Label>
-      {locked && <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">Counts of passkey backups on both chains. Unlock with the owner passphrase on the NEAR tab to view them.</p>}
+      <CardTitle>Passkeys</CardTitle>
+      {locked && <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">Counts of passkey backups on both chains. Unlock with the owner passphrase in Visitors and people to view them.</p>}
       {err && <p className="mt-3 text-[13px] text-bad">{err}</p>}
       {data && (
         <>
@@ -106,7 +106,7 @@ function Passkeys() {
             <Tile label="NEAR accounts" value={data.accounts.near} />
             <Tile label="Stellar accounts" value={data.accounts.stellar} />
           </div>
-          <dl className="mt-5 space-y-2 text-[14px]">
+          <dl className="mt-4 divide-y divide-line text-[14px] dark:divide-dark-border">
             <Row k="Added this week">{data.addedWeek}</Row>
             <Row k="Used to sign in this week">{data.usedWeek}</Row>
             <Row k="Never used to sign in">{data.neverUsed}</Row>
@@ -152,7 +152,7 @@ function Notes() {
     { kind: "todo", label: "Still to do" },
   ];
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid items-start gap-5 lg:grid-cols-2">
       {lists.map(({ kind, label }) => (
         <NoteList
           key={kind}
@@ -202,8 +202,8 @@ function NoteList({
 
   return (
     <Card className="p-5 sm:p-6">
-      <Label>{label}</Label>
-      {locked && <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">Unlock with the owner passphrase on the NEAR tab to see and edit this list.</p>}
+      <CardTitle>{label}</CardTitle>
+      {locked && <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">Unlock with the owner passphrase in Visitors and people to see and edit this list.</p>}
       {err && !locked && <p className="mt-3 text-[13px] text-bad">{err}</p>}
       {!locked && !items && !err && <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">Loading…</p>}
       {items && (

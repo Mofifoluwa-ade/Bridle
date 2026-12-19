@@ -4,9 +4,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AreaChart, ChartNote, Funnel, StackedBars } from "@/components/app/charts";
-import { Card, Empty, Label, PageHeader, Skeleton, STATUS, StatusPill } from "@/components/app/ui";
+import { Card, Empty, PageHeader, Skeleton, STATUS, StatusPill } from "@/components/app/ui";
 import { AdminUnlock } from "@/components/app/AdminUnlock";
-import { Row, StatCard, Tile } from "@/components/app/admin/parts";
+import { CardTitle, Change, Row, SectionHead, StatCard, Tile } from "@/components/app/admin/parts";
 import { watchPass } from "@/lib/adminPass";
 import { PeopleInsight } from "@/components/app/PeopleInsight";
 import { useWallet } from "@/components/app/WalletProvider";
@@ -113,31 +113,34 @@ function Monitor() {
     { id: "near", label: "NEAR" },
     ...(STELLAR.enabled ? [{ id: "stellar" as const, label: "Stellar" }] : []),
   ];
+  const tabBar =
+    tabs.length > 1 ? (
+      <div role="tablist" aria-label="Chain" className="inline-flex rounded-xl border border-line bg-white p-1 dark:border-dark-border dark:bg-dark-card">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={chain === t.id}
+            onClick={() => setChain(t.id)}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
+              chain === t.id ? "bg-ink text-white dark:bg-white dark:text-ink" : "text-mute hover:text-ink dark:text-dark-mute dark:hover:text-white"
+            }`}
+          >
+            <ChainLogo chain={t.id} size={14} label={false} />
+            {t.label}
+          </button>
+        ))}
+      </div>
+    ) : null;
   return (
     <div className="space-y-5">
       <AllChains
         near={{ data: near.data, error: near.error, off: !CONFIG.contractId }}
         stellar={{ data: stellar.data, error: stellar.error, off: false }}
       />
-      {tabs.length > 1 && (
-        <div role="tablist" aria-label="Chain" className="inline-flex rounded-xl border border-line bg-white p-1 dark:border-dark-border dark:bg-dark-card">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={chain === t.id}
-              onClick={() => setChain(t.id)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
-                chain === t.id ? "bg-ink text-white dark:bg-white dark:text-ink" : "text-mute hover:text-ink dark:text-dark-mute dark:hover:text-white"
-              }`}
-            >
-              <ChainLogo chain={t.id} size={14} label={false} />
-              {t.label}
-            </button>
-          ))}
-        </div>
-      )}
+
+      <SectionHead title="By chain" lead="Live contract data, one chain at a time." right={tabBar} />
       {chain === "stellar" ? (
         <StellarMonitor live={stellar} />
       ) : CONFIG.contractId ? (
@@ -147,6 +150,13 @@ function Monitor() {
           <Empty title="NEAR is not connected">This version of Bridle has no NEAR contract configured.</Empty>
         </Card>
       )}
+
+      <SectionHead title="Visitors and people" lead="Anonymous counts and opted-in accounts. Unlock with your owner passphrase." />
+      <AdminUnlock />
+      <Visitors />
+      {near.data && <PeopleInsight mandates={near.data.mandates} proposals={near.data.proposals} />}
+
+      <SectionHead title="Across Bridle" lead="Claim links, passkeys, recent changes and what is left to do." />
       <Overview />
     </div>
   );
@@ -202,18 +212,40 @@ function AllChains({ near: nearLoad, stellar: stellarLoad }: { near: ChainLoad<N
   const allLoaded = !pending;
   const totalUsd = rows.some((r) => r.d && r.d.usd === null) ? null : rows.reduce((a, r) => a + (r.d?.usd ?? 0), 0);
   const usd = (v: number | null) => (v === null ? "—" : v >= 1000 ? `$${(v / 1000).toFixed(1)}K` : `$${v.toFixed(2)}`);
-  const cell = "px-3 py-2.5 text-right font-mono text-[13px] tabular-nums text-ink dark:text-white";
-  const head = "px-3 pb-2 font-mono text-[10.5px] font-normal uppercase tracking-label text-mute dark:text-dark-mute";
+  const cell = "px-5 py-3 text-right font-mono text-[13px] tabular-nums text-ink dark:text-white";
+  const head = "px-5 py-2.5 text-xs font-medium text-mute dark:text-dark-mute";
+  const kpis: { k: string; v: string; warn?: boolean; title?: string }[] = [
+    { k: "Rules", v: allLoaded ? String(total("rules")) : "…" },
+    { k: "Active now", v: allLoaded ? String(total("active")) : "…" },
+    { k: "Payments sent", v: allLoaded ? String(total("payments")) : "…" },
+    { k: "Money moved", v: allLoaded ? usd(totalUsd) : "…" },
+    { k: "Needs attention", v: allLoaded ? String(total("attention")) : "…", warn: allLoaded && total("attention") > 0 },
+  ];
   return (
-    <Card className="p-5 sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <Label>All chains</Label>
-        <span className="font-mono text-[12px] text-mute dark:text-dark-mute">Money at market rate · testnet tokens</span>
+    <section className="overflow-hidden rounded-3xl border border-line bg-white dark:border-dark-border dark:bg-dark-card" aria-labelledby="all-chains">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-5 sm:px-6">
+        <h2 id="all-chains" className="text-[15px] font-semibold tracking-[-0.01em] text-ink dark:text-white">
+          All chains
+        </h2>
+        <span className="text-xs text-mute dark:text-dark-mute">Money at market rate. Testnet tokens.</span>
       </div>
-      <div className="mt-3 overflow-x-auto">
+      <dl className="mt-4 grid grid-cols-2 border-t border-line dark:border-dark-border sm:grid-cols-5">
+        {kpis.map((x, idx) => (
+          <div
+            key={x.k}
+            className={`min-w-0 px-5 py-4 sm:px-6 sm:py-5 ${idx > 0 ? "sm:border-l" : ""} ${idx % 2 === 1 ? "border-l" : ""} ${idx >= 2 ? "border-t sm:border-t-0" : ""} border-line dark:border-dark-border ${idx === 4 ? "col-span-2 sm:col-span-1" : ""}`}
+          >
+            <dt className="truncate text-xs text-mute dark:text-dark-mute">{x.k}</dt>
+            <dd className={`mt-1 truncate text-[28px] font-semibold leading-tight tracking-[-0.03em] tabular-nums ${x.warn ? "text-warn dark:text-[#FDB022]" : "text-ink dark:text-white"}`}>
+              {x.v}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <div className="overflow-x-auto border-t border-line bg-paper/50 dark:border-dark-border dark:bg-dark-bg/40">
         <table className="w-full min-w-[560px] border-collapse">
           <thead>
-            <tr>
+            <tr className="border-b border-line dark:border-dark-border">
               <th className={`${head} text-left`}>Chain</th>
               <th className={`${head} text-right`}>Rules</th>
               <th className={`${head} text-right`}>Active</th>
@@ -225,7 +257,7 @@ function AllChains({ near: nearLoad, stellar: stellarLoad }: { near: ChainLoad<N
           <tbody className="divide-y divide-line dark:divide-dark-border">
             {rows.map((r) => (
               <tr key={r.chain}>
-                <td className="px-3 py-2.5 text-[14px] font-medium text-ink dark:text-white">
+                <td className="px-5 py-3 text-[14px] font-medium text-ink dark:text-white">
                   <span className="inline-flex items-center gap-2">
                     <ChainLogo chain={r.chain} size={16} label={false} />
                     {r.name}
@@ -242,34 +274,24 @@ function AllChains({ near: nearLoad, stellar: stellarLoad }: { near: ChainLoad<N
                     <td className={cell} title={r.d.native}>
                       {usd(r.d.usd)}
                     </td>
-                    <td className={`${cell} ${r.d.attention > 0 ? "!text-warn" : ""}`}>{r.d.attention}</td>
+                    <td className={`${cell} ${r.d.attention > 0 ? "!text-warn dark:!text-[#FDB022]" : ""}`}>{r.d.attention}</td>
                   </>
                 ) : (
-                  <td colSpan={5} className="px-3 py-2.5 text-right text-[13px] text-mute dark:text-dark-mute">
+                  <td colSpan={5} className="px-5 py-3 text-right text-[13px] text-mute dark:text-dark-mute">
                     {r.load.off ? "Not set up" : r.load.error ? "Could not load" : "Loading…"}
                   </td>
                 )}
               </tr>
             ))}
-            {rows.length > 1 && (
-              <tr className="border-t-2 border-line dark:border-dark-border">
-                <td className="px-3 py-2.5 text-[14px] font-semibold text-ink dark:text-white">Total</td>
-                <td className={`${cell} font-semibold`}>{allLoaded ? total("rules") : "…"}</td>
-                <td className={`${cell} font-semibold`}>{allLoaded ? total("active") : "…"}</td>
-                <td className={`${cell} font-semibold`}>{allLoaded ? total("payments") : "…"}</td>
-                <td className={`${cell} font-semibold`}>{allLoaded ? usd(totalUsd) : "…"}</td>
-                <td className={`${cell} font-semibold`}>{allLoaded ? total("attention") : "…"}</td>
-              </tr>
-            )}
           </tbody>
         </table>
       </div>
       {STELLAR.enabled && (
-        <p className="mt-3 text-[12px] leading-relaxed text-mute dark:text-dark-mute">
+        <p className="border-t border-line px-5 py-3 text-xs leading-relaxed text-mute dark:border-dark-border dark:text-dark-mute sm:px-6">
           * Stellar keeps about a week of activity, so its payment count covers the last {stellar?.activityDays || 6} days. Money moved is since launch on both chains. Hover a figure for the token amounts.
         </p>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -342,16 +364,16 @@ function Body({ live }: { live: Live<NearData> }) {
         </button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-5">
+      <div className="grid items-start gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-3 p-5 sm:p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <Label>Needs attention</Label>
+            <CardTitle>Needs attention</CardTitle>
             {stuck.length + waiting + flagged > 0 ? (
-              <span className="font-mono text-[12px] font-semibold text-warn">
+              <span className="rounded-full border border-warn/30 bg-warn-tint/50 px-2 py-0.5 text-xs font-semibold text-warn dark:bg-warn-tint/10 dark:text-[#FDB022]">
                 {stuck.length + waiting + flagged} open
               </span>
             ) : (
-              <span className="font-mono text-[12px] text-accent dark:text-[#46D9A4]">All clear</span>
+              <span className="rounded-full border border-accent/25 bg-accent-tint/50 px-2 py-0.5 text-xs font-semibold text-accent dark:bg-accent-tint/10 dark:text-[#46D9A4]">All clear</span>
             )}
           </div>
           <div className="mt-4 grid grid-cols-3 gap-3">
@@ -386,8 +408,8 @@ function Body({ live }: { live: Live<NearData> }) {
         </Card>
 
         <Card className="lg:col-span-2 p-5 sm:p-6">
-          <Label>Contract</Label>
-          <dl className="mt-4 space-y-3 text-[14px]">
+          <CardTitle>Contract</CardTitle>
+          <dl className="mt-3 divide-y divide-line text-[14px] dark:divide-dark-border">
             <Row k="Account">{CONFIG.contractId}</Row>
             <Row k="Balance">{d.balance ? formatNear(d.balance) : "unavailable"}</Row>
             <Row k="Executor">{d.config ? shortAddr(d.config.executor, 10, 6) : "unavailable"}</Row>
@@ -415,7 +437,7 @@ function Body({ live }: { live: Live<NearData> }) {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid items-start gap-4 lg:grid-cols-3">
         <StatCard
           title="Payments"
           sub="Requested, last 30 days"
@@ -483,9 +505,9 @@ function Body({ live }: { live: Live<NearData> }) {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-5">
+      <div className="grid items-start gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-2 p-5 sm:p-6">
-          <Label>Payments by outcome</Label>
+          <CardTitle>Payments by outcome</CardTitle>
           <ul className="mt-4 space-y-4">
             {statusRows.map(([status, v]) => (
               <li key={status}>
@@ -506,11 +528,6 @@ function Body({ live }: { live: Live<NearData> }) {
 
         <LatestPayments proposals={d.proposals} now={now} />
       </div>
-
-      <AdminUnlock />
-      <Visitors />
-
-      <PeopleInsight mandates={d.mandates} proposals={d.proposals} />
 
       <p className="text-xs text-mute dark:text-dark-mute">
         Refreshes every 30 seconds. Chain numbers come from public contract data. For stuck payments, run the executor (<span className="font-mono">npm run once</span> in <span className="font-mono">executor/</span>).
@@ -548,7 +565,7 @@ function LatestPayments({ proposals, now }: { proposals: Proposal[]; now: number
   return (
     <Card className="lg:col-span-3 p-5 sm:p-6">
       <div className="flex items-baseline justify-between gap-3">
-        <Label>Latest payments</Label>
+        <CardTitle>Latest payments</CardTitle>
         {proposals.length > 0 && (
           <span className="font-mono text-[12px] text-mute dark:text-dark-mute">
             {rows.length} of {proposals.length}
@@ -621,7 +638,7 @@ function Visitors() {
   if (!trackingConfigured) {
     return (
       <Card className="p-5 sm:p-6">
-        <Label>Visitors</Label>
+        <CardTitle>Visitors</CardTitle>
         <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">
           Visitor counting is off. Set <span className="font-mono">NEXT_PUBLIC_SUPABASE_URL</span> and <span className="font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</span> in Vercel and redeploy.
         </p>
@@ -632,7 +649,7 @@ function Visitors() {
   if (!rows) {
     return (
       <Card className="p-5 sm:p-6">
-        <Label>Visitors</Label>
+        <CardTitle>Visitors</CardTitle>
         <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">
           Anonymous daily counts of visits, wallet connects and MCP calls. Unlock with your owner passphrase above to view them.
         </p>
@@ -657,17 +674,13 @@ function Visitors() {
   return (
     <div className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="rounded-3xl border border-line bg-gradient-to-b from-accent-tint/70 via-white to-white p-5 shadow-xs dark:border-dark-border dark:from-accent-tint/10 dark:via-dark-card dark:to-dark-card sm:p-6 lg:col-span-2">
+        <div className="rounded-3xl border border-line bg-white p-5 dark:border-dark-border dark:bg-dark-card sm:p-6 lg:col-span-2">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className="text-[17px] font-semibold text-ink dark:text-white">Traffic</h2>
-              <p className="mt-1 text-[14px] text-mute dark:text-dark-mute">Page loads, last {days} days</p>
+              <CardTitle>Traffic</CardTitle>
+              <p className="mt-0.5 text-[13px] text-mute dark:text-dark-mute">Page loads, last {days} days</p>
             </div>
-            {siteChange !== null && (
-              <span className={`rounded-full px-2 py-0.5 font-mono text-[12px] font-semibold ${siteChange >= 0 ? "bg-accent-tint text-accent dark:bg-accent-tint/15 dark:text-accent-dark" : "bg-red-50 text-bad dark:bg-red-500/10"}`}>
-                {siteChange >= 0 ? "↑" : "↓"} {Math.abs(siteChange).toFixed(1)}% vs earlier half
-              </span>
-            )}
+            {siteChange !== null && <Change value={siteChange} suffix=" vs earlier half" />}
           </div>
           <div className="mt-5">
             <AreaChart
@@ -689,15 +702,15 @@ function Visitors() {
               ] as [string, string][]
             ).map(([k, v]) => (
               <div key={k} className="min-w-0">
-                <p className="font-mono text-[11px] uppercase tracking-label text-mute dark:text-dark-mute">{k}</p>
-                <p className="mt-1 truncate text-[24px] font-light tracking-tight text-ink dark:text-white">{v}</p>
+                <p className="text-xs text-mute dark:text-dark-mute">{k}</p>
+                <p className="mt-1 truncate text-[22px] font-semibold tracking-[-0.02em] text-ink tabular-nums dark:text-white">{v}</p>
               </div>
             ))}
           </div>
         </div>
 
         <Card className="p-5 sm:p-6">
-          <Label>Visitor journey</Label>
+          <CardTitle>Visitor journey</CardTitle>
           <p className="mt-2 mb-5 text-[13px] text-mute dark:text-dark-mute">Last {days} days, step by step.</p>
           <Funnel
             steps={[
@@ -726,7 +739,7 @@ function Visitors() {
                 <h3 className="text-[15px] font-semibold text-ink dark:text-white">{title}</h3>
                 <p className="text-[13px] text-mute dark:text-dark-mute">{sub}</p>
               </div>
-              <p className="text-[28px] font-light tracking-tight text-ink dark:text-white">{totalOf(s)}</p>
+              <p className="text-[26px] font-semibold tracking-[-0.02em] text-ink tabular-nums dark:text-white">{totalOf(s)}</p>
             </div>
             <div className="mt-4">
               <StackedBars
@@ -735,7 +748,7 @@ function Visitors() {
                 series={[{ label: title, dot: "bg-accent dark:bg-accent-dark", bar: "bg-accent dark:bg-accent-dark" }]}
               />
             </div>
-            <p className="mt-3 font-mono text-[11px] uppercase tracking-label text-mute dark:text-dark-mute">
+            <p className="mt-3 text-xs text-mute dark:text-dark-mute">
               Today {s[s.length - 1].v} · 7 days {last7(s)}
             </p>
           </Card>

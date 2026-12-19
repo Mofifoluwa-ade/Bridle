@@ -1,8 +1,9 @@
 "use client";
 
+import { CardTitle } from "@/components/app/admin/parts";
 import { useCallback, useEffect, useState } from "react";
 import { AreaChart, ChartNote, Funnel } from "@/components/app/charts";
-import { Card, Label } from "@/components/app/ui";
+import { Card } from "@/components/app/ui";
 import { watchPass } from "@/lib/adminPass";
 import { shortAddr, timeAgo } from "@/lib/format";
 import { insightFunnel, rulesByOwner } from "@/lib/insight/funnel";
@@ -52,8 +53,8 @@ export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; pr
     return (
       <Card className="p-5 sm:p-6">
         <div className="flex items-center justify-between gap-3">
-          <Label>People</Label>
-          {busy && <span className="font-mono text-[11px] uppercase tracking-label text-mute dark:text-dark-mute">Loading…</span>}
+          <CardTitle>People</CardTitle>
+          {busy && <span className="text-xs font-medium text-mute dark:text-dark-mute">Loading…</span>}
         </div>
         {busy ? (
           <div className="mt-4 grid gap-4 lg:grid-cols-3" aria-busy="true">
@@ -111,7 +112,7 @@ export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; pr
     <div className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="p-5 sm:p-6 lg:col-span-2">
-          <Label>People</Label>
+          <CardTitle>People</CardTitle>
           <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
             {tiles.map(([k, v]) => (
               <div key={k}>
@@ -133,7 +134,7 @@ export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; pr
           <ChartNote>Only visitors who tapped Allow are counted here. Anonymous totals above count everyone.</ChartNote>
         </Card>
         <Card className="p-5 sm:p-6">
-          <Label>How far they get</Label>
+          <CardTitle>How far they get</CardTitle>
           <div className="mt-4">
             <Funnel steps={steps} />
           </div>
@@ -143,7 +144,7 @@ export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; pr
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="p-5 sm:p-6">
-          <Label>Where they came from</Label>
+          <CardTitle>Where they came from</CardTitle>
           {data.sources.length === 0 ? (
             <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">Nothing yet. Tag links like <span className="font-mono">?ref=rh-flyer</span>.</p>
           ) : (
@@ -170,7 +171,7 @@ export function PeopleInsight({ mandates, proposals }: { mandates: Mandate[]; pr
           )}
         </Card>
         <Card className="p-5 sm:p-6">
-          <Label>Recent accounts</Label>
+          <CardTitle>Recent accounts</CardTitle>
           {data.recent.length === 0 ? (
             <p className="mt-3 text-[14px] text-mute dark:text-dark-mute">No wallets recorded yet.</p>
           ) : (
