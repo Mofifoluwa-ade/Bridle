@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { AreaChart, ChartNote } from "@/components/app/charts";
-import { Card, Empty, Label, Skeleton } from "@/components/app/ui";
-import { Row, StatCard, Tile } from "@/components/app/admin/parts";
+import { Card, Empty, Skeleton } from "@/components/app/ui";
+import { CardTitle, Row, StatCard, Tile } from "@/components/app/admin/parts";
 import { STATUS_TONE, StellarEventRow } from "@/components/app/stellar/StellarParts";
 import { useStellarPaused } from "@/hooks/usePaused";
 import { useXlmPrice } from "@/hooks/useXlmBalance";
@@ -80,14 +80,14 @@ export function StellarMonitor({ live }: { live: Live<StellarOverview> }) {
         </button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-5">
+      <div className="grid items-start gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-3 p-5 sm:p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <Label>Needs attention</Label>
+            <CardTitle>Needs attention</CardTitle>
             {attention.length > 0 ? (
-              <span className="font-mono text-[12px] font-semibold text-warn">{attention.length} open</span>
+              <span className="rounded-full border border-warn/30 bg-warn-tint/50 px-2 py-0.5 text-xs font-semibold text-warn dark:bg-warn-tint/10 dark:text-[#FDB022]">{attention.length} open</span>
             ) : (
-              <span className="font-mono text-[12px] text-accent dark:text-[#46D9A4]">All clear</span>
+              <span className="rounded-full border border-accent/25 bg-accent-tint/50 px-2 py-0.5 text-xs font-semibold text-accent dark:bg-accent-tint/10 dark:text-[#46D9A4]">All clear</span>
             )}
           </div>
           <div className="mt-4 grid grid-cols-3 gap-3">
@@ -117,8 +117,8 @@ export function StellarMonitor({ live }: { live: Live<StellarOverview> }) {
         </Card>
 
         <Card className="lg:col-span-2 p-5 sm:p-6">
-          <Label>Contract</Label>
-          <dl className="mt-4 space-y-3 text-[14px]">
+          <CardTitle>Contract</CardTitle>
+          <dl className="mt-3 divide-y divide-line text-[14px] dark:divide-dark-border">
             <Row k="Contract">{shortAddr(STELLAR.policyContract, 10, 6)}</Row>
             <Row k="Network">Stellar testnet</Row>
             <Row k="Held in escrow">{withUsd(s.escrow)}</Row>
@@ -147,7 +147,7 @@ export function StellarMonitor({ live }: { live: Live<StellarOverview> }) {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid items-start gap-4 lg:grid-cols-3">
         <StatCard
           title="Payments"
           sub={`Sent by agents, last ${DAYS} days`}
@@ -220,9 +220,9 @@ export function StellarMonitor({ live }: { live: Live<StellarOverview> }) {
         </ChartNote>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-5">
+      <div className="grid items-start gap-4 lg:grid-cols-5">
         <Card className="lg:col-span-2 p-5 sm:p-6">
-          <Label>Rules by status</Label>
+          <CardTitle>Rules by status</CardTitle>
           <ul className="mt-4 space-y-4">
             {STATUS_ORDER.map((k) => (
               <li key={k}>
@@ -251,7 +251,7 @@ function LatestActivity({ overview }: { overview: StellarOverview }) {
   return (
     <Card className="lg:col-span-3 p-5 sm:p-6">
       <div className="flex items-baseline justify-between gap-3">
-        <Label>Latest activity</Label>
+        <CardTitle>Latest activity</CardTitle>
         {overview.events.length > 0 && (
           <span className="font-mono text-[12px] text-mute dark:text-dark-mute">
             {rows.length} of {overview.events.length}
