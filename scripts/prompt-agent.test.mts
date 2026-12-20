@@ -77,7 +77,7 @@ const v3 = evaluateMandatePolicy(
   BigInt("1000000000000000000000000")
 );
 assert.equal(v3.blocked, true);
-assert.equal(v3.reason, "Chain not permitted by mandate.");
+assert.equal(v3.reason, "Chain not permitted by the rule.");
 
 // Test 8: Policy Evaluation - Cooling Threshold Holding
 const v4 = evaluateMandatePolicy(

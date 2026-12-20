@@ -181,7 +181,7 @@ export function evaluateMandatePolicy(
     return {
       blocked: true,
       label: "Blocked",
-      reason: "Chain not permitted by mandate.",
+      reason: "Chain not permitted by the rule.",
       invariant: "Network scope invariant: The agent cannot move funds onto unapproved chains.",
     };
   }
@@ -191,8 +191,8 @@ export function evaluateMandatePolicy(
     return {
       blocked: true,
       label: "Blocked",
-      reason: "Asset not permitted by mandate.",
-      invariant: "Asset restriction invariant: The agent can only spend assets explicitly permitted in the mandate.",
+      reason: "Asset not permitted by the rule.",
+      invariant: "Asset restriction invariant: The agent can only spend assets explicitly permitted in the rule.",
     };
   }
 
@@ -202,7 +202,7 @@ export function evaluateMandatePolicy(
       blocked: true,
       label: "Blocked",
       reason: `This rule's limits are in ${capUnit(mandate)}, not ${attempt.asset}.`,
-      invariant: "Asset restriction invariant: The agent can only spend assets explicitly permitted in the mandate.",
+      invariant: "Asset restriction invariant: The agent can only spend assets explicitly permitted in the rule.",
     };
   }
 
@@ -260,7 +260,7 @@ export function evaluateMandatePolicy(
   return {
     blocked: false,
     label: "Allowed",
-    reason: "Within every mandate limit.",
+    reason: "Within every limit of the rule.",
     invariant: "Policy boundary invariant: Payments only proceed when all constraints evaluate true on-chain.",
   };
 }

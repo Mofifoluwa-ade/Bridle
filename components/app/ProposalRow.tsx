@@ -7,6 +7,7 @@ import Link from "next/link";
 import { nsToMs, shortAddr, timeAgo, amountOf } from "@/lib/format";
 import type { Proposal } from "@/lib/types";
 import { STATUS, StatusPill } from "./ui";
+import { ruleWords } from "@/lib/ruleWords";
 
 const ICON: Record<string, { path: string; cls: string }> = {
   ok: {
@@ -42,7 +43,7 @@ export function ProposalRow({
   const isAdmin = useIsAdmin();
   const s = STATUS[p.status];
   const icon = ICON[s.tone];
-  const detail = p.status === "Rejected" && p.reason ? p.reason : s.line;
+  const detail = p.status === "Rejected" && p.reason ? ruleWords(p.reason) : s.line;
 
   if (compact) {
     return (

@@ -233,12 +233,48 @@ function Connect() {
   );
 }
 
+const PREVIEW_STEPS = [
+  { title: "Create your agent", body: "Bridle makes an agent account that belongs to you. It can only propose payments." },
+  { title: "Give it a little gas", body: "A small amount of testnet NEAR pays for the agent's proposals." },
+  { title: "Connect your AI app", body: "Add one link to Claude or another MCP app. The agent works only inside the rules you sign." },
+  { title: "Try it", body: "Ask your agent to check a payment. The rule decides whether it clears, waits for your review or is blocked." },
+];
+
+/** What a signed-out visitor sees under the wallet prompt: the steps ahead, and a way to try Bridle with no wallet. */
+function ConnectPreview() {
+  return (
+    <Card className="p-5 sm:p-6">
+      <h2 className="text-[16px] font-semibold tracking-tight">What happens next</h2>
+      <ol className="mt-4 space-y-4">
+        {PREVIEW_STEPS.map((s, i) => (
+          <li key={s.title} className="flex items-start gap-4">
+            <span className="mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-full border border-line text-[12.5px] font-semibold text-mute dark:border-dark-border dark:text-dark-mute">
+              {i + 1}
+            </span>
+            <div className="min-w-0">
+              <div className="text-[14.5px] font-medium text-ink dark:text-white">{s.title}</div>
+              <p className="mt-0.5 text-[14px] leading-relaxed text-mute dark:text-dark-mute">{s.body}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-5 border-t border-line pt-4 text-[14px] text-mute dark:border-dark-border dark:text-dark-mute">
+        No wallet yet?{" "}
+        <Link href="/break" className="font-medium text-ink underline underline-offset-2 dark:text-white">
+          Try to break a rule
+        </Link>{" "}
+        on testnet, no sign-in needed.
+      </div>
+    </Card>
+  );
+}
+
 function NearConnectPage() {
   return (
     <>
       <PageHeader title="Connect your agent" lead="One link lets an AI app act as your agent. It can only work inside the rules you sign." />
       <div className="mx-auto max-w-[760px]">
-        <NeedsWallet why="Connect your wallet to make an agent that belongs to you.">
+        <NeedsWallet why="Connect your wallet to make an agent that belongs to you." preview={<ConnectPreview />}>
           <Connect />
         </NeedsWallet>
       </div>

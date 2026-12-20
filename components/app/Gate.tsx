@@ -6,9 +6,28 @@ import { Btn, Card, Empty } from "./ui";
 import { useWallet } from "./WalletProvider";
 
 /** Blocks a page until a wallet is connected. */
-export function NeedsWallet({ children, why }: { children: ReactNode; why: string }) {
+export function NeedsWallet({ children, why, preview }: { children: ReactNode; why: string; preview?: ReactNode }) {
   const { accountId, signIn, ready } = useWallet();
   if (accountId) return <>{children}</>;
+  if (preview) {
+    return (
+      <div className="space-y-4">
+        <Card>
+          <Empty
+            title="Connect a testnet wallet"
+            action={
+              <Btn onClick={signIn} disabled={!ready}>
+                {ready ? "Connect wallet" : "Loading wallet"}
+              </Btn>
+            }
+          >
+            {why}
+          </Empty>
+        </Card>
+        {preview}
+      </div>
+    );
+  }
   return (
     <Card>
       <Empty

@@ -118,13 +118,13 @@ body {
     transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--i, 0) * 90ms);
 }
 
-/* Hero: headline words rise out of a mask. */
+/* Hero: headline words settle in with a light fade. Never clipped, so the headline reads at first paint. */
 @keyframes wordRise {
-  from { transform: translateY(105%); opacity: 0; }
+  from { transform: translateY(0.12em); opacity: 0.35; }
   to { transform: translateY(0); opacity: 1; }
 }
-.hero-word-mask { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 0.08em; }
-.hero-word { display: inline-block; animation: wordRise 800ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.hero-word-mask { display: inline-block; vertical-align: top; }
+.hero-word { display: inline-block; animation: wordRise 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
 /* Hero background: a faint grid that fades out, and a glow that drifts with the page scroll. */
 .hero-grid {

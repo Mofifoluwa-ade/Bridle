@@ -14,6 +14,7 @@ import { CHAIN_EXPLORER } from "@/lib/config";
 import { countdown, nsToMs, amountOf } from "@/lib/format";
 import { api } from "@/lib/near";
 import type { Chain, Mandate, Proposal } from "@/lib/types";
+import { ruleWords } from "@/lib/ruleWords";
 
 export default function ProposalPage() {
   const id = Number(useParams<{ id: string }>().id);
@@ -78,7 +79,7 @@ function Body({ id }: { id: number }) {
       <TxBanner />
       <PageHeader
         title={`Payment #${p.id}`}
-        lead={p.status === "Rejected" && p.reason ? p.reason : STATUS[p.status].line}
+        lead={p.status === "Rejected" && p.reason ? ruleWords(p.reason) : STATUS[p.status].line}
         action={<StatusPill status={p.status} />}
       />
 
@@ -142,7 +143,7 @@ function Timeline({ p, m }: { p: Proposal; m: Mandate }) {
   const big = p.status !== "Rejected" && BigInt(p.amount) > BigInt(m.cooling_threshold);
   const steps: Step[] = [{ label: "Agent requested payment", state: "done" }];
   if (p.status === "Rejected") {
-    steps.push({ label: "Blocked by spending rules", note: p.reason ?? undefined, state: "stop" });
+    steps.push({ label: "Blocked by spending rules", note: ruleWords(p.reason) ?? undefined, state: "stop" });
   } else {
     steps.push({ label: "Passed all spending rules", state: "done" });
     if (big) {

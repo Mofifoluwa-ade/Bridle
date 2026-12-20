@@ -29,8 +29,8 @@ type Props = {
 const PASSKEYS_ON = Boolean(process.env.NEXT_PUBLIC_PASSKEY_RP_ID);
 
 const TABS: { id: ChooserTab; label: string }[] = [
-  { id: "evm", label: "EVM" },
   { id: "near", label: "NEAR" },
+  { id: "evm", label: "EVM" },
   { id: "stellar", label: "Stellar" },
   { id: "passkey", label: "Passkey" },
 ];
@@ -94,7 +94,7 @@ export default function WalletChooser({ tab, setTab, stellar, evmProviders, near
                 : tab === "near"
                   ? "Sign NEAR transactions directly with a NEAR testnet wallet."
                   : tab === "passkey"
-                    ? "Sign in to a NEAR or Stellar account you backed up with a passkey."
+                    ? "For accounts opened from a claim link. Sign in with the passkey you backed the account up with."
                     : "Sign Stellar testnet rules and approvals with any Stellar wallet."}
             </p>
           </div>

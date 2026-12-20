@@ -144,7 +144,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [evmProviders, setEvmProviders] = useState<Eip6963ProviderDetail[]>([]);
   const [nearWallets, setNearWallets] = useState<WalletManifest[]>([]);
   const [showChooser, setShowChooser] = useState(false);
-  const [chooserTab, setChooserTab] = useState<ChooserTab>("evm");
+  const [chooserTab, setChooserTab] = useState<ChooserTab>("near");
   const [stellarSource, setStellarSource] = useState<StellarChooserSource | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
@@ -358,7 +358,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setConnectionError(null);
     // Buttons that name no tab open on EVM or NEAR, never on Stellar.
     if (tab) setChooserTab(tab);
-    else setChooserTab((t) => (t === "stellar" ? "evm" : t));
+    else setChooserTab((t) => (t === "stellar" ? "near" : t));
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("eip6963:requestProvider"));
     }
@@ -370,7 +370,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const registerStellar = useCallback((source: StellarChooserSource | null) => {
     setStellarSource(source);
-    if (!source) setChooserTab((t) => (t === "stellar" ? "evm" : t));
+    if (!source) setChooserTab((t) => (t === "stellar" ? "near" : t));
   }, []);
 
   // Whatever closes the window (a pick on any tab, Escape, the backdrop),
@@ -748,7 +748,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       {children}
       {showChooser && (
         <WalletChooser
-          tab={chooserTab === "stellar" && !stellarSource ? "evm" : chooserTab}
+          tab={chooserTab === "stellar" && !stellarSource ? "near" : chooserTab}
           setTab={setChooserTab}
           stellar={stellarSource}
           evmProviders={evmProviders}

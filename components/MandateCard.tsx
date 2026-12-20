@@ -5,8 +5,9 @@ import { ChainLogo } from "./ChainLogo";
 
 /**
  * Hero card. A ~13 second loop that shows the whole product:
- * the rule writes itself and goes active, then three decisions arrive
- * (approved, blocked, held), the owner vetoes the held one, and it repeats.
+ * the rule is active, then three decisions arrive (approved, blocked, held),
+ * the owner vetoes the held one, and it repeats. It opens already showing the
+ * active rule and the first payment, so the first paint is never empty.
  *
  * Pauses when off-screen or the tab is hidden. With prefers-reduced-motion
  * it renders the final state as a still. The card keeps a fixed height, so
@@ -32,9 +33,9 @@ const TONE = {
 
 export function MandateCard() {
   const root = useRef<HTMLDivElement>(null);
-  const introDone = useRef(false);
-  const [intro, setIntro] = useState(0); // 1 words · 2 chips · 3 active
-  const [feed, setFeed] = useState<Feed>(0);
+  // Starts on a filled card (rule active, first payment in) so first paint is never empty.
+  const [intro, setIntro] = useState(3); // 1 words · 2 chips · 3 active
+  const [feed, setFeed] = useState<Feed>(1);
   const [cycle, setCycle] = useState(0);
   const [reduced, setReduced] = useState(false);
   const [visible, setVisible] = useState(true);
@@ -76,19 +77,8 @@ export function MandateCard() {
     if (!visible) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const at = (ms: number, fn: () => void) => timers.push(setTimeout(fn, ms));
-    let t: number;
-    if (!introDone.current) {
-      at(150, () => setIntro(1));
-      at(1900, () => setIntro(2));
-      at(2700, () => {
-        setIntro(3);
-        introDone.current = true;
-      });
-      t = 3300;
-    } else {
-      setIntro(3);
-      t = 500;
-    }
+    setIntro(3);
+    const t = 500;
     at(t, () => setFeed(1));
     at(t + 1600, () => setFeed(2));
     at(t + 3200, () => setFeed(3));
@@ -117,7 +107,7 @@ export function MandateCard() {
         <div aria-hidden>
           <div className="flex items-center justify-between gap-3">
             <span className="font-mono text-xs uppercase tracking-[0.1em] text-mute dark:text-dark-mute font-medium">
-              Mandate
+              Rule
             </span>
             <span className="relative grid h-[30px] min-w-[84px] place-items-center">
               <Pill show={intro < 3} off>Draft</Pill>
