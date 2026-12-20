@@ -26,6 +26,7 @@ import { MandateStatePill } from "@/components/app/MandateCard";
 import { useRuleName } from "@/hooks/useRuleName";
 import { TelegramPrompt } from "@/components/app/TelegramPrompt";
 import { SetupStep } from "@/components/app/SetupStep";
+import { ruleWords } from "@/lib/ruleWords";
 
 const FILTERS = ["All", "Needs review", "Allowed", "Stopped"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -131,7 +132,7 @@ function NearDashboard() {
       : []),
     ...filteredProposals.map((p) => {
       const mandate = displayMandates.find((m) => m.id === p.mandate_id);
-      const outcome = p.reason || p.flag_reason || proposalStatusDetail(p.status);
+      const outcome = ruleWords(p.reason) || p.flag_reason || proposalStatusDetail(p.status);
       const status = STATUS[p.status];
       return {
         id: `proposal-${p.id}`,

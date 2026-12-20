@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Container, Eyebrow, PrimaryButton, SecondaryButton } from "./Container";
 import { ChainLogo } from "./ChainLogo";
 import { HeroGrid } from "./HeroGrid";
@@ -24,14 +25,14 @@ export function Hero() {
           </div>
           <Eyebrow>Policy-bound payments for autonomous agents</Eyebrow>
           <h1 className="max-w-[760px] text-[clamp(36px,4.7vw,62px)] font-semibold leading-[1.015] tracking-display text-ink dark:text-white">
-            <span className="hero-word-mask"><span className="hero-word" style={{ animationDelay: "60ms" }}>Steer</span></span>{" "}
-            <span className="hero-word-mask"><span className="hero-word" style={{ animationDelay: "140ms" }}>your</span></span>{" "}
-            <span className="hero-word-mask"><span className="hero-word" style={{ animationDelay: "220ms" }}>agents,</span></span>
+            <span className="hero-word-mask"><span className="hero-word" style={{ animationDelay: "0ms" }}>Steer</span></span>{" "}
+            <span className="hero-word-mask"><span className="hero-word" style={{ animationDelay: "30ms" }}>your</span></span>{" "}
+            <span className="hero-word-mask"><span className="hero-word" style={{ animationDelay: "60ms" }}>agents,</span></span>
             <br />
             <span className="text-[#7A8494] dark:text-[#9BA3AF]">
-              <span className="hero-word-mask"><span className="hero-word" style={{ animationDelay: "380ms" }}>don&rsquo;t</span></span>{" "}
-              <span className="hero-word-mask"><span className="hero-word" style={{ animationDelay: "460ms" }}>trust</span></span>{" "}
-              <span className="hero-word-mask"><span className="hero-word" style={{ animationDelay: "540ms" }}>them.</span></span>
+              <span className="hero-word-mask"><span className="hero-word" style={{ animationDelay: "90ms" }}>don&rsquo;t</span></span>{" "}
+              <span className="hero-word-mask"><span className="hero-word" style={{ animationDelay: "120ms" }}>trust</span></span>{" "}
+              <span className="hero-word-mask"><span className="hero-word" style={{ animationDelay: "150ms" }}>them.</span></span>
             </span>
           </h1>
           <p className="mt-5 sm:mt-7 max-w-[520px] text-[17px] sm:text-[19px] leading-[1.65] text-mute dark:text-dark-mute">
@@ -42,6 +43,24 @@ export function Hero() {
               Create a rule <span aria-hidden className="ml-2">↗</span>
             </PrimaryButton>
             <SecondaryButton href="/mcp">Connect an agent</SecondaryButton>
+          </div>
+          <div className="mt-5 flex flex-col gap-1.5 text-[14px] leading-[1.6] text-mute dark:text-dark-mute sm:flex-row sm:flex-wrap sm:gap-x-6">
+            <span>
+              No wallet yet?{" "}
+              <Link href="/break" className="font-medium text-ink underline underline-offset-2 hover:text-accent dark:text-white dark:hover:text-accent-dark">
+                Try to break a rule
+              </Link>
+            </span>
+            <span>
+              Building an agent?{" "}
+              <Link href="/mcp" className="font-medium text-ink underline underline-offset-2 hover:text-accent dark:text-white dark:hover:text-accent-dark">
+                MCP setup
+              </Link>{" "}
+              or the{" "}
+              <Link href="/sdk" className="font-medium text-ink underline underline-offset-2 hover:text-accent dark:text-white dark:hover:text-accent-dark">
+                SDK
+              </Link>
+            </span>
           </div>
           <p className="mt-6 max-w-[520px] text-[13px] leading-[1.65] text-mute dark:text-dark-mute">
             Your agent can only propose payments: on NEAR with a restricted function-call key, on Stellar from the rule&rsquo;s own escrow. It cannot change the rule or move funds directly.

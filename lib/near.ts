@@ -1,6 +1,7 @@
 import { CONFIG } from "./config";
 import { rpcFetch } from "./rpcFetch";
 import type { Mandate, Proposal } from "./types";
+import { ruleWords } from "./ruleWords";
 
 /** Read-only call over JSON-RPC. No wallet needed. */
 export async function view<T>(method: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -90,10 +91,10 @@ export async function feeConfig(): Promise<Fees> {
 export function explainError(e: unknown): string {
   const raw = e instanceof Error ? e.message : String(e);
   const m = raw.match(/Smart contract panicked: ([^"\\]+)/);
-  if (m) return m[1].trim();
+  if (m) return ruleWords(m[1].trim());
   if (/User rejected|rejected the request|closed the window/i.test(raw)) return "You cancelled the request in your wallet.";
   if (/does not exist while viewing|CodeDoesNotExist|no contract code/i.test(raw))
-    return "No contract is deployed at that account. Check NEXT_PUBLIC_BRIDLE_CONTRACT.";
+    return "Bridle could not reach its contract on testnet. Try again in a moment.";
   return raw.length > 220 ? raw.slice(0, 220) + "…" : raw;
 }
 

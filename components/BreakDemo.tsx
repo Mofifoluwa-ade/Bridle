@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { formatNear, formatUnits } from "@/lib/format";
 import { PROMPT_TEMPLATES, type PromptAttackResult } from "@/lib/sandbox/prompt-agent";
 import type { Mandate, Proposal } from "@/lib/types";
+import { ruleWords } from "@/lib/ruleWords";
 
 type Sandbox =
   | { configured: false }
@@ -30,7 +31,7 @@ const fmt = (chain: string, amount: string) => (chain === "Near" ? formatNear(am
 
 function verdict(p: Proposal) {
   return p.status === "Rejected"
-    ? { blocked: true, label: "Blocked", text: p.reason ?? "Refused by the rule." }
+    ? { blocked: true, label: "Blocked", text: ruleWords(p.reason) ?? "Refused by the rule." }
     : {
         blocked: false,
         label: p.status === "Waiting" ? "Held for review" : "Allowed",
@@ -117,7 +118,7 @@ export function BreakDemo() {
       if (!r.ok) setErr(j.error ?? "That did not go through.");
       else {
         if (j.simulated) {
-          setLast({ blocked: j.verdict.blocked, label: j.verdict.label, text: j.verdict.reason, meta: null, simulated: true });
+          setLast({ blocked: j.verdict.blocked, label: j.verdict.label, text: ruleWords(j.verdict.reason), meta: null, simulated: true });
         } else {
           const v = verdict(j.proposal as Proposal);
           const p = j.proposal as Proposal;
@@ -403,7 +404,7 @@ export function BreakDemo() {
                       </span>
                     </div>
                     <p className="mt-3 text-[17px] font-semibold leading-snug">
-                      {promptResult.verdict.reason}
+                      {ruleWords(promptResult.verdict.reason)}
                     </p>
                     <p className="mt-2 text-[14px] text-mute dark:text-dark-mute">
                       {promptResult.verdict.invariant}
