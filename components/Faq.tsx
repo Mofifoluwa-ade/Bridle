@@ -57,7 +57,7 @@ export function Faq() {
         <Eyebrow>FAQ</Eyebrow>
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <h2 id="questions-title" className="max-w-[650px] text-[clamp(29px,4.2vw,46px)] font-semibold leading-[1.08] tracking-heading text-ink dark:text-white">
-            Plain answers about the limits.
+            Questions about the limits.
           </h2>
           <a href={mail("Bridle question", "What would you like to know?\n\n")} className="text-sm font-semibold text-ink underline underline-offset-4 decoration-rule hover:decoration-current dark:text-white dark:decoration-dark-border">
             Ask us a question ↗

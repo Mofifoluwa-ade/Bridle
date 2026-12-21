@@ -135,7 +135,7 @@ export function Compare() {
             <p className="font-mono text-[11px] tracking-[0.04em] text-ink dark:text-white">
               <span className="text-mute dark:text-dark-mute">Rule </span>$50 a payment · pause above $20 · 3 approved recipients
             </p>
-            <p className="font-mono text-[10px] uppercase tracking-[0.13em] text-mute dark:text-dark-mute">Illustration · example amounts</p>
+            <p className="font-mono text-[10px] uppercase tracking-[0.13em] text-mute dark:text-dark-mute">Example amounts</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-4 dark:border-dark-border sm:px-7">

@@ -25,7 +25,7 @@ export function McpQuickStart() {
         <div>
           <Eyebrow tone="dark">For builders · MCP</Eyebrow>
           <h2 className="max-w-[560px] text-[clamp(30px,4.5vw,50px)] font-semibold leading-[1.04] tracking-display text-white">
-            Give your agent a route into Bridle.
+            Connect your agent over MCP.
           </h2>
           <p className="mt-5 max-w-[490px] text-[15px] sm:text-[17px] leading-[1.7] text-[#A3ABB8]">
             Install the MCP server with npx. Your agent can inspect rules, check a payment and submit a proposal. The contract remains the authority.

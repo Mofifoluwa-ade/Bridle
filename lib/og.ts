@@ -23,12 +23,13 @@ export function ogUrl(i: OgInput): string {
 /** Page metadata with a generated link-preview image, so each screen shows its own card when shared. */
 export function ogMeta(i: OgInput & { description?: string; path?: string; noindex?: boolean }): Metadata {
   const description = i.description ?? i.sub ?? "Steer your agents, don't trust them.";
-  const title = `${i.title} — Bridle`;
+  const title = `${i.title} | Bridle`;
   const img = [{ url: ogUrl(i), width: 1200, height: 630, alt: i.title }];
   return {
     title: i.title,
     description,
     ...(i.noindex ? { robots: { index: false, follow: false } } : {}),
+    ...(i.path && !i.noindex ? { alternates: { canonical: i.path } } : {}),
     openGraph: { title, description, siteName: "Bridle", type: "website", ...(i.path ? { url: i.path } : {}), images: img },
     twitter: { card: "summary_large_image", title, description, images: [img[0].url] },
   };

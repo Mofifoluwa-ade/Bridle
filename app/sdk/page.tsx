@@ -191,7 +191,7 @@ export default function SdkPage() {
             <a key={number} href={href} className="rounded-2xl border border-line dark:border-dark-border bg-white/70 dark:bg-dark-card/70 p-4 transition-colors hover:border-accent/50">
               <span className="font-mono text-[10px] text-accent dark:text-[#46D9A4]">{number}</span>
               <span className="mt-2 block text-sm font-semibold text-ink dark:text-white">{title}</span>
-              <span className="mt-1 block text-xs text-mute dark:text-dark-mute">{description} →</span>
+              <span className="mt-1 block text-xs text-mute dark:text-dark-mute">{description}</span>
             </a>
           ))}
         </nav>

@@ -9,6 +9,7 @@ import { Nav } from "@/components/Nav";
 
 export const metadata: Metadata = {
   ...ogMeta({
+    path: "/brand",
     kind: "Brand",
     title: "How Bridle looks and sounds",
     sub: "The line, the mark, the colours, the type and the voice.",

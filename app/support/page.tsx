@@ -6,8 +6,9 @@ import { Nav } from "@/components/Nav";
 import { ogMeta } from "@/lib/og";
 
 export const metadata: Metadata = ogMeta({
+  path: "/support",
   kind: "Support",
-  title: "Bridle support",
+  title: "Support",
   sub: "Help with connecting agents, understanding rules and reporting issues.",
   description: "Contact Bridle support or report a technical issue.",
 });

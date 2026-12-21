@@ -7,16 +7,17 @@ import { Nav } from "@/components/Nav";
 
 export const metadata: Metadata = ogMeta({
   kind: "How it works",
-  title: "One rule. Four fields. No keys.",
-  sub: "How an owner-signed rule bounds what an AI agent can spend.",
-  description: "One rule, four fields, no keys. How an owner-signed rule bounds what an AI agent can spend, and what happens to every payment it proposes.",
+  title: "How a Bridle rule limits what an AI agent can spend",
+  sub: "You sign the limits once. The agent can only propose, and the contract decides.",
+  description: "How a Bridle spending rule works: what you set, what the agent can send, and how the contract clears, holds or blocks each payment it proposes.",
+  path: "/how-it-works",
 });
 
 const steps = [
   {
     n: "01",
     title: "You write the rule",
-    body: "A rule is the rulebook for one agent. You set a per-payment cap, a daily cap, the chains and assets allowed, the recipients it may pay, a pause threshold for larger payments, and an expiry. You can write it as a sentence and sign it once. Raising a limit later waits out a delay, so a hijacked session cannot loosen it instantly.",
+    body: "A rule covers one agent. You set a per-payment cap, a daily cap, the chains and assets allowed, the recipients it may pay, a pause threshold for larger payments, and an expiry. You can write it as a sentence and sign it once. Raising a limit later waits out a delay, so a hijacked session cannot loosen it instantly.",
   },
   {
     n: "02",
@@ -56,7 +57,7 @@ export default function HowItWorksPage() {
       <Container className="pt-14 sm:pt-24 pb-16 sm:pb-28">
         <Eyebrow>How it works</Eyebrow>
         <h1 className="max-w-[760px] text-[clamp(32px,5vw,56px)] font-semibold leading-[1.05] tracking-heading text-ink dark:text-white">
-          One rule. Four fields. No keys.
+          How a rule limits what your agent can spend
         </h1>
         <p className="mt-5 max-w-[640px] text-base sm:text-lg leading-[1.65] text-mute dark:text-dark-mute">
           Bridle lets an AI agent spend without holding a key. You set the limits, the agent proposes payments, and a
@@ -120,7 +121,7 @@ export default function HowItWorksPage() {
         </section>
 
         <div className="mt-14 flex flex-wrap items-center gap-5">
-          <PrimaryButton href="/app">Write a mandate</PrimaryButton>
+          <PrimaryButton href="/app">Create a rule</PrimaryButton>
           <Link
             href="/docs"
             className="text-[15px] font-medium text-ink dark:text-white underline underline-offset-4 decoration-rule dark:decoration-dark-border hover:decoration-current"

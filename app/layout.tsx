@@ -21,13 +21,13 @@ const mono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://usebridle.xyz"),
-  title: "Bridle — Steer your agents. Don't trust them.",
-  description:
-    "Bridle lets AI agents make payments within strict spending limits, without ever holding a private key.",
+  title: { default: "Bridle | Spending rules for AI agent payments", template: "%s | Bridle" },
+  description: "Bridle lets an AI agent make payments inside limits you sign once, on NEAR or Stellar testnet. The agent never holds a key to your funds, and you keep the veto.",
+  applicationName: "Bridle",
+  keywords: ["AI agent payments", "agent spending limits", "spending rules", "MCP payments", "NEAR", "Stellar", "Soroban", "Chain Signatures", "agentic payments"],
   openGraph: {
-    title: "Bridle — Steer your agents. Don't trust them.",
-    description:
-      "Policy-bound payments for AI agents. Set the limits. Let the contract enforce them.",
+    title: "Bridle: steer your agents, don't trust them",
+    description: "Bridle lets an AI agent make payments inside limits you sign once, on NEAR or Stellar testnet. The agent never holds a key to your funds, and you keep the veto.",
     url: "https://usebridle.xyz/",
     siteName: "Bridle",
     type: "website",
@@ -36,15 +36,14 @@ export const metadata: Metadata = {
         url: "/bridle-og-v2.png",
         width: 1200,
         height: 630,
-        alt: "Bridle — Steer your agents. Don't trust them.",
+        alt: "Bridle: steer your agents, don't trust them",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Bridle — Steer your agents. Don't trust them.",
-    description:
-      "Policy-bound payments for AI agents. Set the limits. Let the contract enforce them.",
+    title: "Bridle: steer your agents, don't trust them",
+    description: "Bridle lets an AI agent make payments inside limits you sign once, on NEAR or Stellar testnet. The agent never holds a key to your funds, and you keep the veto.",
     images: ["/bridle-og-v2.png"],
   },
 };

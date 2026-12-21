@@ -9,6 +9,7 @@ import { ChainLogo } from "@/components/ChainLogo";
 import { AGENT_PROMPT } from "@/lib/agentPrompt";
 
 export const metadata: Metadata = ogMeta({
+  path: "/mcp",
   kind: "MCP server",
   title: "Give your agent a spending rule over MCP",
   sub: "Read limits, check a payment, propose one. Owner actions are never exposed.",
@@ -96,7 +97,7 @@ export default function McpPage() {
             <a key={number} href={href} className="rounded-2xl border border-line dark:border-dark-border bg-white/70 dark:bg-dark-card/70 p-4 transition-colors hover:border-accent/50">
               <span className="font-mono text-[10px] text-accent dark:text-[#46D9A4]">{number}</span>
               <span className="mt-2 block text-sm font-semibold text-ink dark:text-white">{title}</span>
-              <span className="mt-1 block text-xs text-mute dark:text-dark-mute">{description} →</span>
+              <span className="mt-1 block text-xs text-mute dark:text-dark-mute">{description}</span>
             </a>
           ))}
         </nav>
@@ -120,7 +121,7 @@ export default function McpPage() {
             <h3 className="text-base font-semibold text-ink dark:text-white">Connect without a local install</h3>
             <p className={`mt-2 ${body}`}>Use Bridle’s hosted MCP endpoint with OAuth 2.1. Create or restore your agent, approve the AI app in Bridle, and connect without copying an agent key.</p>
             <p className="mt-3 break-all font-mono text-[13px] text-ink dark:text-white">https://usebridle.xyz/mcp</p>
-            <Link href="/app/connect" className={`mt-4 inline-flex ${link}`}>Connect your agent in Bridle →</Link>
+            <Link href="/app/connect" className={`mt-4 inline-flex ${link}`}>Connect your agent in Bridle</Link>
           </div>
           <div className="mt-4 rounded-2xl border border-line bg-white/70 p-5 dark:border-dark-border dark:bg-dark-card/70">
             <h3 className="text-base font-semibold text-ink dark:text-white">Read-only connector</h3>
