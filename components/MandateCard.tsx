@@ -261,7 +261,7 @@ export function MandateCard() {
           href="/app"
           className="font-medium text-ink dark:text-white underline transition-colors hover:text-accent dark:hover:text-accent"
         >
-          Open policy monitor →
+          Open the policy monitor
         </a>
       </p>
     </div>

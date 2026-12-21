@@ -135,7 +135,7 @@ function Connect() {
                 {scoped ? (
                   <p>For apps that cannot sign in. This link carries a <strong>scoped key</strong>: on-chain it can only call <code>propose_payment</code> on the Bridle contract, so a leak cannot drain the agent&apos;s gas or bond. It has no expiry, but rotating it kills every copy of the old link at once.</p>
                 ) : (
-                  <p>For apps that cannot sign in. <strong>Warning:</strong> until you create a scoped link, this link carries your agent&apos;s full-access key — anyone holding it can sign any transaction as the agent, including draining its gas and bond. Treat it like a password. It has no expiry and cannot be revoked short of a new agent.</p>
+                  <p>For apps that cannot sign in. <strong>Warning:</strong> until you create a scoped link, this link carries your agent&apos;s full-access key. Anyone holding it can sign any transaction as the agent, including draining its gas and bond. Treat it like a password. It has no expiry and cannot be revoked short of a new agent.</p>
                 )}
                 {agent && !agent.scoped && (
                   <div className="flex flex-wrap items-center gap-3">
@@ -212,7 +212,7 @@ function Connect() {
       )}
 
       <Notice tone="warn" title="If the link leaks">
-        With a scoped link, anyone holding it can only propose payments on the rules that use this agent, inside their limits — rotate the link above to kill it. With an old full-access link, they can also drain the agent&apos;s gas and bond and add keys; the only fix is a new agent and new rules, so create a scoped link and stop sharing the full one. A wallet agent is derived from a signature of a fixed message, so never sign that message on a site you do not trust. Bridle&apos;s server sees the key whenever the link is used. On testnet for now.
+        With a scoped link, anyone holding it can only propose payments on the rules that use this agent, inside their limits. Rotate the link above to stop it. With an old full-access link, they can also drain the agent&apos;s gas and bond and add keys; the only fix is a new agent and new rules, so create a scoped link and stop sharing the full one. A wallet agent is derived from a signature of a fixed message, so never sign that message on a site you do not trust. Bridle&apos;s server sees the key whenever the link is used. On testnet for now.
       </Notice>
 
       <ConfirmDialog

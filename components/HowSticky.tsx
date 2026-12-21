@@ -10,19 +10,19 @@ const steps = [
     n: "01",
     title: "You set the rule",
     body: "Choose a network and an asset, approve recipients, and set per-payment, daily and review limits. Set them as low or as high as you like. You sign the rules once, on NEAR or Stellar.",
-    note: "Owner-defined authority",
+    note: "You decide the limits",
   },
   {
     n: "02",
     title: "Your agent proposes",
     body: "The agent submits a payment request: through MCP with a restricted function-call key on NEAR, or from its own account on Stellar. It cannot add recipients, raise limits or change the rule.",
-    note: "A narrow proposal interface",
+    note: "It can only ask",
   },
   {
     n: "03",
     title: "The contract decides",
     body: "It clears, holds or blocks each request. NEAR and Stellar payments come from the rule's funded balance; Base USDC and Robinhood Chain USDG go through NEAR Chain Signatures and an executor.",
-    note: "Policy enforced on-chain",
+    note: "Checked on-chain",
   },
 ];
 
@@ -154,7 +154,7 @@ export function HowSticky() {
           <div className="lg:sticky lg:top-28 lg:h-fit lg:self-start">
             <Eyebrow>How it works</Eyebrow>
             <h2 id="how-title" className="max-w-[560px] text-[clamp(30px,4.6vw,54px)] font-semibold leading-[1.05] tracking-display text-ink dark:text-white">
-              A boundary the agent cannot negotiate.
+              Three steps, and the agent controls only one.
             </h2>
             <p className="mt-5 max-w-[460px] text-[16px] leading-[1.7] text-mute dark:text-dark-mute">
               One policy layer. A different route to each network.

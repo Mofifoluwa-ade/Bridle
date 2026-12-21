@@ -6,6 +6,7 @@ import { Footer } from "@/components/Footer";
 import { Nav } from "@/components/Nav";
 
 export const metadata: Metadata = ogMeta({
+  path: "/break",
   kind: "Live on testnet",
   title: "Break the Bridle",
   sub: "Play an attacker. Trick the agent with prompt injection and watch the contract refuse.",

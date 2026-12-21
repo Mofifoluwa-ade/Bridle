@@ -45,7 +45,7 @@ export function Principles() {
           <Eyebrow tone="dark">Principles</Eyebrow>
           <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <h2 id="principles-title" className="max-w-[650px] text-[clamp(30px,4.3vw,48px)] font-semibold leading-[1.07] tracking-heading text-white">
-              Autonomy, without handing over the keys.
+              Your agent can pay without holding your keys.
             </h2>
             <p className="max-w-[330px] text-sm leading-[1.7] text-[#A3ABB8]">
               The agent can ask. The rule decides what is allowed.
