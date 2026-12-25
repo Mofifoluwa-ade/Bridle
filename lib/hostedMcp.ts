@@ -154,14 +154,19 @@ export async function handle(msg: any, d: t.Deps, origin: string): Promise<unkno
 }
 
 
-/** Serve one JSON-RPC POST for a known agent. */
-export async function serve(req: Request, agent: { account: string; secret: string }): Promise<Response> {
+/** Serve one JSON-RPC POST for a known agent. onBody sees the parsed body, for caller logging. */
+export async function serve(
+  req: Request,
+  agent: { account: string; secret: string },
+  onBody?: (body: unknown) => void,
+): Promise<Response> {
   let body: unknown;
   try {
     body = await req.json();
   } catch {
     return json(rpcError(null, -32700, "Parse error"), 400);
   }
+  onBody?.(body);
   const d = makeDeps(agent.account, agent.secret);
   const origin = new URL(req.url).origin;
   if (Array.isArray(body)) {

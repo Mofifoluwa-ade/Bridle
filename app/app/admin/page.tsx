@@ -9,6 +9,7 @@ import { AdminUnlock } from "@/components/app/AdminUnlock";
 import { CardTitle, Change, Row, SectionHead, StatCard, Tile } from "@/components/app/admin/parts";
 import { watchPass } from "@/lib/adminPass";
 import { PeopleInsight } from "@/components/app/PeopleInsight";
+import { McpCallers } from "@/components/app/McpCallers";
 import { useWallet } from "@/components/app/WalletProvider";
 import { usePoll, type Live } from "@/hooks/usePoll";
 import { useRail } from "@/components/app/ChainRail";
@@ -154,6 +155,7 @@ function Monitor() {
       <SectionHead title="Visitors and people" lead="Anonymous counts and opted-in accounts. Unlock with your owner passphrase." />
       <AdminUnlock />
       <Visitors />
+      <McpCallers />
       {near.data && <PeopleInsight mandates={near.data.mandates} proposals={near.data.proposals} />}
 
       <SectionHead title="Across Bridle" lead="Claim links, passkeys, recent changes and what is left to do." />

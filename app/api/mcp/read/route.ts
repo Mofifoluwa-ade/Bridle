@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { trackServer } from "@/lib/track";
+import { logMcpCalls } from "@/lib/mcpCallerLog";
 // The read-only Bridle address (https://<host>/mcp/read). Same OAuth dance as /mcp, but the approved token
 // names an account and holds no key, and only lookup tools are served.
 import { methodNotAllowed, preflight, rpcError, json } from "@/lib/hostedMcp";
@@ -20,8 +21,15 @@ export async function POST(req: Request) {
     res.headers.set("www-authenticate", `Bearer ${params.join(", ")}`);
     return res;
   }
-  after(() => trackServer("mcp_call"));
-  return serveRead(req, r.account);
+  let body: unknown;
+  const res = await serveRead(req, r.account, (b) => {
+    body = b;
+  });
+  after(async () => {
+    await trackServer("mcp_call");
+    await logMcpCalls("/mcp/read", r.account, body);
+  });
+  return res;
 }
 
 export const GET = methodNotAllowed;
