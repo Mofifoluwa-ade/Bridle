@@ -81,13 +81,18 @@ export async function handleRead(msg: any, account: string, origin: string): Pro
   }
 }
 
-export async function serveRead(req: Request, account: string): Promise<Response> {
+export async function serveRead(
+  req: Request,
+  account: string,
+  onBody?: (body: unknown) => void,
+): Promise<Response> {
   let body: unknown;
   try {
     body = await req.json();
   } catch {
     return json(rpcError(null, -32700, "Parse error"), 400);
   }
+  onBody?.(body);
   const origin = new URL(req.url).origin;
   if (Array.isArray(body)) {
     const out = (await Promise.all(body.map((m) => handleRead(m, account, origin)))).filter((x) => x !== null);
