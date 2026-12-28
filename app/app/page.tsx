@@ -7,6 +7,7 @@ import { Btn, LinkBtn, Notice, Skeleton, STATUS } from "@/components/app/ui";
 import { useWallet } from "@/components/app/WalletProvider";
 import { RailView } from "@/components/app/ChainRail";
 import { StellarDashboard } from "@/components/app/stellar/StellarViews";
+import { ElysiumDashboard } from "@/components/app/elysium/ElysiumViews";
 import { useMyMandates, useProposalsFor } from "@/hooks/useMyData";
 import { useNow } from "@/hooks/usePoll";
 import { CONFIG } from "@/lib/config";
@@ -58,7 +59,7 @@ const CHIP: Record<Tone, string> = {
 };
 
 export default function Dashboard() {
-  return <RailView near={<NearDashboard />} stellar={<StellarDashboard />} />;
+  return <RailView near={<NearDashboard />} stellar={<StellarDashboard />} elysium={<ElysiumDashboard />} />;
 }
 
 function NearDashboard() {

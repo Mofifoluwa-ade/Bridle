@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
-export type Chain = "near" | "base" | "robinhood" | "usdc" | "solana" | "stellar";
+export type Chain = "near" | "base" | "robinhood" | "usdc" | "solana" | "stellar" | "elysium";
 
 const names: Record<Chain, string> = {
   near: "NEAR",
@@ -8,6 +8,7 @@ const names: Record<Chain, string> = {
   usdc: "USDC",
   solana: "Solana",
   stellar: "Stellar",
+  elysium: "Elysium",
 };
 
 /** A network or token logo. The files are the official marks from the open-source Web3Icons set (MIT). */

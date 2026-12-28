@@ -19,6 +19,7 @@ import {
 import { useWallet } from "@/components/app/WalletProvider";
 import { RailView } from "@/components/app/ChainRail";
 import { StellarRules } from "@/components/app/stellar/StellarViews";
+import { ElysiumRules } from "@/components/app/elysium/ElysiumViews";
 import { useMyMandates } from "@/hooks/useMyData";
 import { useNow } from "@/hooks/usePoll";
 import { CONFIG } from "@/lib/config";
@@ -37,7 +38,7 @@ function NewRuleBanner() {
 }
 
 export default function MandatesPage() {
-  return <RailView near={<NearMandates />} stellar={<StellarRules />} />;
+  return <RailView near={<NearMandates />} stellar={<StellarRules />} elysium={<ElysiumRules />} />;
 }
 
 function NearMandates() {

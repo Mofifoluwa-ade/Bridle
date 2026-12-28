@@ -168,6 +168,10 @@ const STELLAR_NAV_ITEMS: NavItem[] = NAV_ITEMS.filter((item) =>
   ["/app", "/app/mandates", "/app/watch", "/app/send", "/app/request", "/app/agent", "/app/connect"].includes(item.href),
 );
 
+const ELYSIUM_NAV_ITEMS: NavItem[] = NAV_ITEMS.filter((item) =>
+  ["/app", "/app/mandates", "/app/watch", "/app/agent"].includes(item.href),
+);
+
 const ADMIN_ITEM: NavItem = {
   href: "/app/admin",
   label: "Monitor",
@@ -252,13 +256,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { accountId } = useWallet();
   const { rail } = useRail();
   const stellar = rail === "stellar";
+  const elysium = rail === "elysium";
   const stellarAddress = useStellarAddress();
   // Docs open on the page for the chain you are on.
   const docsHref = stellar ? "/docs#stellar" : "/docs";
   // The owner monitor only shows in the nav for the NEAR contract account or
   // the Stellar deployer. It covers both chains.
   const isAdmin = (!!accountId && accountId === CONFIG.contractId) || isStellarAdmin(stellarAddress);
-  const baseNav = stellar ? STELLAR_NAV_ITEMS : NAV_ITEMS;
+  const baseNav = stellar ? STELLAR_NAV_ITEMS : elysium ? ELYSIUM_NAV_ITEMS : NAV_ITEMS;
   const navItems = isAdmin ? [...baseNav, ADMIN_ITEM] : baseNav;
   const tabs = TABS;
   // Switching chain keeps you on the same page when the other chain has it.
