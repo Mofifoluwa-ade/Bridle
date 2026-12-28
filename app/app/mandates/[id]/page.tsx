@@ -419,7 +419,7 @@ function LimitsForm({ m, busy, onSubmit, onCancel }: { m: import("@/lib/types").
         <Field label="Pause payments above"><input className={monoInputCls} value={th} onChange={(e) => setTh(e.target.value)} /></Field>
         <Field label="Review delay (min)"><input className={monoInputCls} value={win} onChange={(e) => setWin(e.target.value)} /></Field>
       </div>
-      {error ? <p className="text-[14px] text-bad">{error}</p> : <p className="text-[14px] text-mute">{loosens ? `Raising limits takes effect after ${duration(m.challenge_window_s)} for safety.` : "Lowering limits applies immediately."}</p>}
+      {error ? <p className="text-[14px] text-bad">{error}</p> : <p className="text-[14px] text-mute">{loosens ? `Lower limits apply now. Higher limits or a shorter review time take effect after ${duration(m.challenge_window_s)}.` : "Lowering limits applies immediately."}</p>}
       <div className="flex gap-3">
         <Btn busy={busy} disabled={!!error} onClick={() => onSubmit({ per_tx_cap: p!.toString(), daily_cap: d!.toString(), cooling_threshold: t!.toString(), challenge_window_s: w })}>Save limits</Btn>
         <Btn variant="outline" onClick={onCancel}>Cancel</Btn>

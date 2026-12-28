@@ -1128,7 +1128,7 @@ impl Bridle {
         self.proposals.insert(proposal_id, p);
     }
 
-    /// Tightening applies now. Any loosening waits one challenge window.
+    /// Every lowered limit applies now. Any loosening waits one challenge window.
     pub fn update_limits(
         &mut self,
         mandate_id: u64,
@@ -1544,6 +1544,11 @@ impl Bridle {
             }
             _ => env::panic_str("proposal cannot be executed"),
         }
+        // The cap may have been lowered since this was proposed. Only the owner can still pay it.
+        require!(
+            p.amount.0 <= m.per_tx_cap.0 || self.is_direct_owner(&m),
+            "payment is over the rule's current per-payment cap"
+        );
         if p.chain == Chain::Near {
             // Native NEAR: no signer. Take the amount from the mandate's balance and pay out now;
             // `on_near_paid` finishes the proposal or puts the money back.
@@ -2268,12 +2273,20 @@ impl Bridle {
             (MIN_WINDOW_S..=MAX_WINDOW_S).contains(&challenge_window_s),
             "challenge window must be 60 to 86400 seconds"
         );
+        // Compare against what is really in force, including a queued change that is already due.
+        self.apply_due_limits(&mut m, env::block_timestamp());
         let loosens = per_tx_cap.0 > m.per_tx_cap.0
             || daily_cap.0 > m.daily_cap.0
             || cooling_threshold.0 > m.cooling_threshold.0
             || challenge_window_s < m.challenge_window_s;
+        let delay_s = m.challenge_window_s;
+        // Every stricter value binds now, even when the same call also loosens something else.
+        m.per_tx_cap = U128(m.per_tx_cap.0.min(per_tx_cap.0));
+        m.daily_cap = U128(m.daily_cap.0.min(daily_cap.0));
+        m.cooling_threshold = U128(m.cooling_threshold.0.min(cooling_threshold.0));
+        m.challenge_window_s = m.challenge_window_s.max(challenge_window_s);
         if loosens {
-            let at = env::block_timestamp() + m.challenge_window_s * SEC_NS;
+            let at = env::block_timestamp() + delay_s * SEC_NS;
             m.pending_limits = Some(PendingLimits {
                 per_tx_cap,
                 daily_cap,
@@ -2283,10 +2296,6 @@ impl Bridle {
             });
             event("limits_loosening_queued", format!("{{\"id\":{},\"effective_at\":\"{}\"}}", mandate_id, at));
         } else {
-            m.per_tx_cap = per_tx_cap;
-            m.daily_cap = daily_cap;
-            m.cooling_threshold = cooling_threshold;
-            m.challenge_window_s = challenge_window_s;
             m.pending_limits = None;
             event("limits_tightened", format!("{{\"id\":{}}}", mandate_id));
         }
@@ -2701,6 +2710,7 @@ mod tests {
     mod claims;
     mod evm_owner;
     mod fees;
+    mod limits;
     mod lows;
     mod m5;
     mod pause;
