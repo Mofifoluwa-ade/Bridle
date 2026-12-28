@@ -219,13 +219,21 @@ contract BridlePolicyVault {
         require(reviewThreshold <= perTxCap, "threshold exceeds per-tx cap");
         require(challengeWindowS >= MIN_WINDOW_S && challengeWindowS <= MAX_WINDOW_S, "bad challenge window");
 
+        // Compare against what is really in force, including a queued change that is already due.
+        _applyPendingIfReady(m);
         bool loosens = perTxCap > m.perTxCap
             || dailyCap > m.dailyCap
             || reviewThreshold > m.reviewThreshold
             || challengeWindowS < m.challengeWindowS;
+        uint64 effectiveAt = uint64(block.timestamp) + m.challengeWindowS;
+
+        // Every stricter value binds now, even when the same call also loosens something else.
+        if (perTxCap < m.perTxCap) m.perTxCap = perTxCap;
+        if (dailyCap < m.dailyCap) m.dailyCap = dailyCap;
+        if (reviewThreshold < m.reviewThreshold) m.reviewThreshold = reviewThreshold;
+        if (challengeWindowS > m.challengeWindowS) m.challengeWindowS = challengeWindowS;
 
         if (loosens) {
-            uint64 effectiveAt = uint64(block.timestamp) + m.challengeWindowS;
             m.pendingLimits = PendingLimits({
                 perTxCap: perTxCap,
                 dailyCap: dailyCap,
@@ -236,10 +244,6 @@ contract BridlePolicyVault {
             });
             emit LimitsLooseningQueued(mandateId, effectiveAt);
         } else {
-            m.perTxCap = perTxCap;
-            m.dailyCap = dailyCap;
-            m.reviewThreshold = reviewThreshold;
-            m.challengeWindowS = challengeWindowS;
             delete m.pendingLimits;
             emit LimitsTightened(mandateId);
         }
@@ -319,6 +323,8 @@ contract BridlePolicyVault {
         require(m.state == MandateState.Active, "mandate revoked");
         require(block.timestamp < m.expiresAt, "mandate expired");
         require(block.timestamp >= p.executableAt || msg.sender == m.owner, "in challenge window");
+        // The cap may have been lowered since this was proposed. Only the owner can still pay it.
+        require(p.amount <= m.perTxCap || msg.sender == m.owner, "over current per-payment cap");
 
         p.status = ProposalStatus.Executed;
         m.held -= p.amount;
