@@ -7,6 +7,7 @@ import { Addr, Btn, Card, Empty, Label, Notice, PageHeader, Skeleton, StatusPill
 import { useWallet } from "@/components/app/WalletProvider";
 import { RailView } from "@/components/app/ChainRail";
 import { StellarWatch } from "@/components/app/stellar/StellarViews";
+import { ElysiumWatch } from "@/components/app/elysium/ElysiumViews";
 import { useNow, usePoll } from "@/hooks/usePoll";
 import { CONFIG } from "@/lib/config";
 import { countdown, nsToMs, amountOf } from "@/lib/format";
@@ -14,7 +15,7 @@ import { api } from "@/lib/near";
 import type { Chain, Mandate, Proposal } from "@/lib/types";
 
 export default function Watch() {
-  return <RailView near={<NearWatch />} stellar={<StellarWatch />} />;
+  return <RailView near={<NearWatch />} stellar={<StellarWatch />} elysium={<ElysiumWatch />} />;
 }
 
 function NearWatch() {

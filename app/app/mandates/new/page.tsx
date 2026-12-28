@@ -3,6 +3,7 @@
 import { ChainSelect, ChainTag } from "@/components/app/ChainSelect";
 import { ChainLogo } from "@/components/ChainLogo";
 import { StellarMandateForm } from "@/components/app/StellarMandateForm";
+import { ElysiumNewMandate } from "@/components/app/elysium/ElysiumViews";
 import { RailView, useRail } from "@/components/app/ChainRail";
 import { STELLAR } from "@/lib/stellar/config";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -109,7 +110,7 @@ const STEP_GUIDES = [
 ];
 
 export default function NewMandate() {
-  return <RailView near={<NearNewMandate />} stellar={<StellarNewMandate />} />;
+  return <RailView near={<NearNewMandate />} stellar={<StellarNewMandate />} elysium={<ElysiumNewMandate />} />;
 }
 
 /** Stellar rail: the mandate lives in the bridle_policy Soroban contract. */

@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useWallet } from "@/components/app/WalletProvider";
 import { ChainLogo } from "@/components/ChainLogo";
 import { STELLAR } from "@/lib/stellar/config";
+import { ELYSIUM } from "@/lib/elysium/config";
 import { createKitWallet, type StellarWallet, type WalletState } from "@/lib/stellar/wallet";
 import { createPasskeyStellarWallet } from "@/lib/stellar/passkeyWallet";
 import { createKeyHolder, rememberAccount } from "@/lib/passkey/session";
@@ -28,6 +29,7 @@ type RailContext = {
   ready: boolean;
   setRail: (rail: Rail) => void;
   stellarAvailable: boolean;
+  elysiumAvailable: boolean;
   stellarWallet: StellarWallet;
   stellarWalletState: WalletState;
   /**
@@ -114,9 +116,10 @@ export function ChainRailProvider({ children }: { children: ReactNode }) {
     try {
       const fromUrl = new URLSearchParams(window.location.search).get("chain");
       const saved = window.localStorage.getItem(STORAGE_KEY);
-      const wanted = fromUrl === "stellar" || fromUrl === "near" ? fromUrl : saved;
+      const wanted = fromUrl === "stellar" || fromUrl === "near" || fromUrl === "elysium" ? fromUrl : saved;
       if (wanted === "stellar" && STELLAR.enabled) next = "stellar";
-      if (fromUrl === "stellar" || fromUrl === "near") window.localStorage.setItem(STORAGE_KEY, next);
+      else if (wanted === "elysium" && ELYSIUM.enabled) next = "elysium";
+      if (fromUrl === "stellar" || fromUrl === "near" || fromUrl === "elysium") window.localStorage.setItem(STORAGE_KEY, next);
     } catch {
       // Storage blocked: stay on NEAR.
     }
@@ -137,7 +140,12 @@ export function ChainRailProvider({ children }: { children: ReactNode }) {
   }, [rail, stellarWallet, stellarWalletState.status]);
 
   const setRail = useCallback((next: Rail) => {
-    const value = next === "stellar" && !STELLAR.enabled ? "near" : next;
+    const value =
+      next === "stellar" && !STELLAR.enabled
+        ? "near"
+        : next === "elysium" && !ELYSIUM.enabled
+          ? "near"
+          : next;
     setRailState(value);
     try {
       window.localStorage.setItem(STORAGE_KEY, value);
@@ -283,6 +291,7 @@ export function ChainRailProvider({ children }: { children: ReactNode }) {
       ready,
       setRail,
       stellarAvailable: STELLAR.enabled,
+      elysiumAvailable: ELYSIUM.enabled,
       stellarWallet,
       stellarWalletState,
       connectStellarWallet,
@@ -309,9 +318,10 @@ export function useStellarAddress(): string | null {
   return stellarWalletState.status === "connected" ? stellarWalletState.address : null;
 }
 
-const RAILS: { id: Rail; label: string; logo: "near" | "stellar" }[] = [
+const RAILS: { id: Rail; label: string; logo: "near" | "stellar" | "elysium" }[] = [
   { id: "near", label: "NEAR", logo: "near" },
   { id: "stellar", label: "Stellar", logo: "stellar" },
+  { id: "elysium", label: "Elysium", logo: "elysium" },
 ];
 
 /**
@@ -319,9 +329,12 @@ const RAILS: { id: Rail; label: string; logo: "near" | "stellar" }[] = [
  * `onSwitch` lets the shell move off a page the new chain does not have.
  */
 export function RailSwitcher({ onSwitch }: { onSwitch?: (rail: Rail) => void }) {
-  const { rail, setRail, stellarAvailable } = useRail();
+  const { rail, setRail, stellarAvailable, elysiumAvailable } = useRail();
+  const visibleRails = RAILS.filter(
+    (r) => r.id === "near" || (r.id === "stellar" && stellarAvailable) || (r.id === "elysium" && elysiumAvailable),
+  );
 
-  if (!stellarAvailable) {
+  if (visibleRails.length <= 1) {
     return (
       <div className="px-1 flex items-center gap-2">
         <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
@@ -335,9 +348,11 @@ export function RailSwitcher({ onSwitch }: { onSwitch?: (rail: Rail) => void }) 
       <div
         role="radiogroup"
         aria-label="Chain"
-        className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-paper p-1 dark:border-dark-border dark:bg-dark-bg"
+        className={`grid gap-1 rounded-xl border border-line bg-paper p-1 dark:border-dark-border dark:bg-dark-bg ${
+          visibleRails.length === 3 ? "grid-cols-3" : "grid-cols-2"
+        }`}
       >
-        {RAILS.map((r) => {
+        {visibleRails.map((r) => {
           const on = rail === r.id;
           return (
             <button
@@ -350,13 +365,13 @@ export function RailSwitcher({ onSwitch }: { onSwitch?: (rail: Rail) => void }) 
                 setRail(r.id);
                 onSwitch?.(r.id);
               }}
-              className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-semibold transition-colors ${
+              className={`flex items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition-colors ${
                 on
                   ? "bg-white text-ink shadow-xs dark:bg-dark-card dark:text-white"
                   : "text-mute hover:text-ink dark:text-dark-mute dark:hover:text-white"
               }`}
             >
-              <ChainLogo chain={r.logo} size={14} label={false} />
+              <ChainLogo chain={r.logo} size={13} label={false} />
               {r.label}
             </button>
           );
@@ -365,16 +380,18 @@ export function RailSwitcher({ onSwitch }: { onSwitch?: (rail: Rail) => void }) 
       <div className="flex items-center gap-2">
         <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
         <span className="font-mono text-[11px] text-mute dark:text-dark-mute">
-          {rail === "stellar" ? "Stellar" : "NEAR"} testnet · v0.1
+          {rail === "stellar" ? "Stellar testnet" : rail === "elysium" ? ELYSIUM.name : "NEAR testnet"} · v0.1
         </span>
       </div>
     </div>
   );
 }
 
-/** Render the NEAR or Stellar version of a page for the selected rail. */
-export function RailView({ near, stellar }: { near: ReactNode; stellar: ReactNode }) {
+/** Render the NEAR, Stellar, or Elysium version of a page for the selected rail. */
+export function RailView({ near, stellar, elysium }: { near: ReactNode; stellar: ReactNode; elysium?: ReactNode }) {
   const { rail, ready } = useRail();
   if (!ready) return null;
-  return <>{rail === "stellar" ? stellar : near}</>;
+  if (rail === "stellar") return <>{stellar}</>;
+  if (rail === "elysium") return <>{elysium ?? near}</>;
+  return <>{near}</>;
 }

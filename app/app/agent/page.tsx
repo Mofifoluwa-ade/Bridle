@@ -2,6 +2,7 @@
 
 import { RailView } from "@/components/app/ChainRail";
 import { StellarTestAgent } from "@/components/app/stellar/StellarPages";
+import { ElysiumTestAgent } from "@/components/app/elysium/ElysiumViews";
 import { ChainSelect, ChainTag } from "@/components/app/ChainSelect";
 import { useEffect, useState } from "react";
 import { NeedsContract } from "@/components/app/Gate";
@@ -187,5 +188,5 @@ function Body() {
 }
 
 export default function Agent() {
-  return <RailView near={<NearAgent />} stellar={<StellarTestAgent />} />;
+  return <RailView near={<NearAgent />} stellar={<StellarTestAgent />} elysium={<ElysiumTestAgent />} />;
 }
