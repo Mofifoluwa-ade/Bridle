@@ -1523,7 +1523,7 @@ impl Bridle {
     pub fn execute(&mut self, proposal_id: u64) {
         require_not_paused();
         let mut p = self.proposal(proposal_id);
-        let m = self.mandate(p.mandate_id);
+        let mut m = self.mandate(p.mandate_id);
         require!(m.state == MandateState::Active, "mandate is revoked");
         // L7: a proposal created before expiry whose challenge window ends after it may still
         // clear, within a bounded grace. Nothing proposed after expiry can execute.
@@ -1545,6 +1545,9 @@ impl Bridle {
             _ => env::panic_str("proposal cannot be executed"),
         }
         // The cap may have been lowered since this was proposed. Only the owner can still pay it.
+        // A queued change that is already due counts, and is saved with it.
+        self.apply_due_limits(&mut m, env::block_timestamp());
+        self.mandates.insert(m.id, m.clone());
         require!(
             p.amount.0 <= m.per_tx_cap.0 || self.is_direct_owner(&m),
             "payment is over the rule's current per-payment cap"

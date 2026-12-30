@@ -81,3 +81,14 @@ fn held_payment_within_the_lowered_cap_still_clears() {
     c.execute(p.id);
     assert_eq!(c.get_proposal(p.id).unwrap().status, ProposalStatus::Signing);
 }
+
+#[test]
+fn execute_uses_a_raised_cap_that_is_already_due() {
+    let (mut c, id) = setup();
+    let p = propose(&mut c, id, 24_000_000, ADDR, T0);
+    update(&mut c, id, 10_000_000, 30_000_000, 5_000_000, 600, T0);
+    update(&mut c, id, 25_000_000, 50_000_000, 20_000_000, 600, T0);
+    ctx("anyone.testnet", 0, T0 + 600 * SEC_NS);
+    c.execute(p.id);
+    assert_eq!(c.get_proposal(p.id).unwrap().status, ProposalStatus::Signing);
+}
