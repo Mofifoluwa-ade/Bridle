@@ -39,14 +39,23 @@ export function ProposalActions({ proposal: p, mandate: m, now, onDone, intent =
   const bondYocto = (BigInt(m.bond) / BigInt(10)).toString();
   const canVeto = isOwner && ["Waiting", "Ready", "Flagged"].includes(p.status);
   const canResolve = isOwner && p.status === "Flagged";
-  const canExecute = (p.status === "Ready" || (p.status === "Waiting" && !windowOpen)) && m.state === "Active";
+  // The contract only lets a direct owner send a payment above the current cap. A queued change that is due counts.
+  const due = m.pending_limits && now >= Number(BigInt(m.pending_limits.effective_at) / BigInt(1_000_000));
+  const cap = BigInt(due ? m.pending_limits!.per_tx_cap : m.per_tx_cap);
+  const overCap = BigInt(p.amount) > cap && (p.status === "Ready" || p.status === "Waiting") && m.state === "Active";
+  const canOverride = accountId === m.owner && !evmOwner.loading && !evmOwner.data;
+  const canExecute = (p.status === "Ready" || (p.status === "Waiting" && !windowOpen)) && m.state === "Active" && (!overCap || canOverride);
   const canFlag = p.status === "Waiting" && windowOpen && accountId !== m.owner && accountId !== m.agent;
   // Held payments cannot be sent until the review timer ends. Show that to the owner instead of hiding the button.
-  const holding = isOwner && p.status === "Waiting" && windowOpen && m.state === "Active";
+  const holding = isOwner && p.status === "Waiting" && windowOpen && m.state === "Active" && (!overCap || canOverride);
+  const send = () => {
+    if (overCap && !window.confirm("This payment is above the rule's current per-payment limit. Send it anyway?")) return;
+    run("exec", "execute", { proposal_id: p.id });
+  };
   const canExpire = p.status === "Flagged" && !windowOpen;
   const canTimeout = p.status === "Signing" && p.chain !== "Near" && now >= execAt + 3600_000;
 
-  if (!canVeto && !canResolve && !canExecute && !holding && !canFlag && !canExpire && !canTimeout) return null;
+  if (!canVeto && !canResolve && !canExecute && !holding && !canFlag && !canExpire && !canTimeout && !overCap) return null;
   if (!accountId) {
     if (hideConnect) return null;
     return (
@@ -81,12 +90,12 @@ export function ProposalActions({ proposal: p, mandate: m, now, onDone, intent =
           </Btn>
         )}
         {canExecute && (
-          <Btn variant="accent" className={intent === "approve" ? ring : ""} busy={busy === "exec"} onClick={() => run("exec", "execute", { proposal_id: p.id })}>
+          <Btn variant="accent" className={intent === "approve" ? ring : ""} busy={busy === "exec"} onClick={send}>
             Approve & send payment
           </Btn>
         )}
         {holding && (
-          <Btn variant="accent" className={intent === "approve" ? ring : ""} busy={busy === "exec"} onClick={() => run("exec", "execute", { proposal_id: p.id })}>
+          <Btn variant="accent" className={intent === "approve" ? ring : ""} busy={busy === "exec"} onClick={send}>
             Approve & send now
           </Btn>
         )}
@@ -123,6 +132,13 @@ export function ProposalActions({ proposal: p, mandate: m, now, onDone, intent =
             </Btn>
           </div>
         </div>
+      )}
+      {overCap && (
+        <Notice tone="warn" title="Above the current per-payment limit">
+          {canOverride
+            ? "The limit was lowered after this payment was proposed. Only you can send it."
+            : "The limit was lowered after this payment was proposed, so it cannot be sent. The owner can cancel it or raise the limit."}
+        </Notice>
       )}
       {holding && (
         <p className="text-[13px] text-mute dark:text-dark-mute">
