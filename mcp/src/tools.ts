@@ -3,7 +3,7 @@
 // watcher actions. An agent must not be able to widen its own limits.
 import type { Config } from "./config.js";
 import { checkPayment, effectiveLimits, remainingToday } from "./policy.js";
-import type { Chain, Mandate, Proposal } from "./types.js";
+import type { AgentPaymentDetails, Chain, Mandate, Proposal, RegisteredAgent } from "./types.js";
 import { decimalsOf, formatAmount, parseAmount } from "./units.js";
 
 export type Deps = {
@@ -12,6 +12,7 @@ export type Deps = {
   now: () => Promise<bigint>;
   /** Sends propose_payment as the agent. Only used when a key is configured. */
   propose: (args: { mandate_id: number; chain: Chain; asset: string; amount: string; recipient: string }) => Promise<Proposal>;
+  proposeAgent: (args: { mandate_id: number; recipient_agent: string; chain: Chain; asset: string; amount: string; purpose: string }) => Promise<Proposal>;
 };
 
 export class ToolError extends Error {}
@@ -110,6 +111,7 @@ export async function listMandates(d: Deps, a: { account_id?: string }) {
 }
 
 type PaymentArgs = { mandate_id: number; chain: Chain; asset?: string; amount: string; recipient: string };
+type AgentPaymentArgs = { mandate_id: number; recipient_agent: string; chain: Chain; asset?: string; amount: string; purpose: string };
 
 function normalise(a: PaymentArgs) {
   const defaultAsset = a.chain === "Near" ? "NEAR" : a.chain === "Robinhood" ? "USDG" : "USDC";
@@ -143,6 +145,25 @@ export async function checkPaymentTool(d: Deps, a: PaymentArgs) {
     };
   }
   return { summary: `Would be accepted and cleared. ${v.reason}. Nothing was sent.`, outcome: v.outcome, ...base };
+}
+
+async function registeredDestination(d: Deps, a: AgentPaymentArgs) {
+  const rec = await d.view<RegisteredAgent | null>("get_agent_recipient", { agent: a.recipient_agent, chain: a.chain });
+  if (!rec) throw new ToolError(`Agent ${a.recipient_agent} has no registered recipient on ${a.chain}.`);
+  return rec;
+}
+
+function validatePurpose(purpose: string) {
+  if (!purpose.trim() || new TextEncoder().encode(purpose).length > 256 || /[\u0000-\u001f\u007f]/u.test(purpose)) {
+    throw new ToolError("Purpose must be 1–256 printable bytes.");
+  }
+}
+
+export async function checkAgentPayment(d: Deps, a: AgentPaymentArgs) {
+  validatePurpose(a.purpose);
+  const rec = await registeredDestination(d, a);
+  const result = await checkPaymentTool(d, { ...a, recipient: rec.address });
+  return { ...result, recipient_agent: rec.agent, recipient: rec.address, purpose: a.purpose.trim() };
 }
 
 function describeProposal(p: Proposal, cfg: Config) {
@@ -200,10 +221,29 @@ export async function proposePayment(d: Deps, a: PaymentArgs) {
   }
 }
 
+export async function proposeAgentPayment(d: Deps, a: AgentPaymentArgs) {
+  if (!d.cfg.agentAccount || !d.cfg.agentKey) {
+    throw new ToolError("propose_agent_payment needs the agent's NEAR account and a function-call key restricted to propose_agent_payment.");
+  }
+  validatePurpose(a.purpose);
+  const { amount, asset } = normalise({ ...a, recipient: "placeholder" });
+  await registeredDestination(d, a);
+  try {
+    const p = await d.proposeAgent({
+      mandate_id: a.mandate_id, recipient_agent: a.recipient_agent, chain: a.chain,
+      asset, amount: amount.toString(), purpose: a.purpose.trim(),
+    });
+    return { ...describeProposal(p, d.cfg), recipient_agent: a.recipient_agent, purpose: a.purpose.trim() };
+  } catch (e) {
+    throw new ToolError(explain(e));
+  }
+}
+
 export async function getProposal(d: Deps, a: { proposal_id: number }) {
   const p = await d.view<Proposal | null>("get_proposal", { proposal_id: a.proposal_id });
   if (!p) throw new ToolError(`No proposal with id ${a.proposal_id}.`);
-  return describeProposal(p, d.cfg);
+  const details = await d.view<AgentPaymentDetails | null>("get_agent_payment_details", { proposal_id: p.id }).catch(() => null);
+  return { ...describeProposal(p, d.cfg), ...(details ? { agent_payment: details } : {}) };
 }
 
 export async function listProposals(d: Deps, a: { mandate_id: number; limit?: number }) {

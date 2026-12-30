@@ -22,7 +22,7 @@ const steps = [
   {
     n: "02",
     title: "The agent proposes",
-    body: "The agent never holds a spend key. It sends four fields: chain, asset, amount and recipient. That is the only action it has. It cannot edit the rule, add a recipient or sign anything itself.",
+    body: "The agent never holds a spend key. It proposes chain, asset, amount and recipient. For an agent-to-agent payment, the recipient agent's owner registers its destination first; the payer still has to allowlist that exact address. The recipient gets no spending authority.",
   },
   {
     n: "03",

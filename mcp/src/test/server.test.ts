@@ -24,7 +24,8 @@ before(async () => {
       const m = r.params.method_name;
       const args = JSON.parse(Buffer.from(r.params.args_base64, "base64").toString());
       const out =
-        m === "get_mandate" ? (args.mandate_id === 1 ? mandate() : null)
+        m === "get_agent_recipient" ? (args.agent === "receiver.testnet" && args.chain === "Base" ? { agent: "receiver.testnet", mandate_id: 2, chain: "Base", address: BASE_OK, updated_at: String(NOW_NS) } : null)
+        : m === "get_mandate" ? (args.mandate_id === 1 ? mandate() : null)
         : m === "list_mandates_for" ? [mandate(), mandate({ id: 2, agent: "someone.testnet" })]
         : m === "get_proposal" ? (args.proposal_id === 7 ? proposal() : args.proposal_id === 8 ? proposal({ id: 8, status: "Rejected", reason: "Recipient is not on the allowlist" }) : args.proposal_id === 9 ? proposal({ id: 9, status: "Executed", tx_hash: "0xabc123" }) : args.proposal_id === 10 ? proposal({ id: 10, chain: "Robinhood", asset: "USDG", status: "Executed", tx_hash: "0xdef456" }) : null)
         : m === "list_proposals" ? [proposal(), proposal({ id: 6, status: "Waiting", amount: "32000000", executable_at: (NOW_NS + 600n * 1_000_000_000n).toString() })]
@@ -53,11 +54,11 @@ test("exposes agent tools and no owner tools", async () => {
   const proposalTool = listed.find((t) => t.name === "propose_payment");
   assert.equal(proposalTool?.annotations?.readOnlyHint, false);
   assert.equal(proposalTool?.annotations?.destructiveHint, true);
-  for (const tool of listed.filter((t) => t.name !== "propose_payment" && t.name !== "stellar_pay")) {
+  for (const tool of listed.filter((t) => !["propose_payment", "propose_agent_payment", "stellar_pay"].includes(t.name))) {
     assert.equal(tool.annotations?.readOnlyHint, true, "read tools must be annotated read-only");
     assert.equal(tool.annotations?.destructiveHint, false, "read tools must be annotated non-destructive");
   }
-  assert.deepEqual(names, ["check_payment", "get_agent_status", "get_claim_link", "get_mandate", "get_payment_receipt", "get_proposal", "get_supported_networks", "list_claim_links", "list_mandates", "list_proposals", "propose_payment", "stellar_check_payment", "stellar_get_rule", "stellar_pay"]);
+  assert.deepEqual(names, ["check_agent_payment", "check_payment", "get_agent_status", "get_claim_link", "get_mandate", "get_payment_receipt", "get_proposal", "get_supported_networks", "list_claim_links", "list_mandates", "list_proposals", "propose_agent_payment", "propose_payment", "stellar_check_payment", "stellar_get_rule", "stellar_pay"]);
   assert.equal(listed.find((t) => t.name === "stellar_pay")?.annotations?.destructiveHint, true);
   for (const bad of ["create", "update", "revoke", "veto", "flag", "bond", "withdraw"]) {
     assert.ok(!names.some((n) => n.includes(bad)), `unexpected tool containing ${bad}`);
@@ -106,6 +107,22 @@ test("propose_payment without a key explains what to set and sends nothing", asy
   const r = await c.callTool({ name: "propose_payment", arguments: { mandate_id: 1, chain: "Base", amount: "5", recipient: BASE_OK } });
   assert.equal(r.isError, true);
   assert.match(text(r), /BRIDLE_AGENT_KEY/);
+  await c.close();
+});
+
+test("agent payment dry-run resolves an identity and still applies payer policy", async () => {
+  const c = await connect();
+  const checked = json(await c.callTool({ name: "check_agent_payment", arguments: { mandate_id: 1, recipient_agent: "receiver.testnet", chain: "Base", amount: "2", purpose: "task complete" } }));
+  assert.equal(checked.outcome, "ready");
+  assert.equal(checked.recipient, BASE_OK);
+  assert.equal(checked.recipient_agent, "receiver.testnet");
+  assert.equal(checked.purpose, "task complete");
+  const missing = await c.callTool({ name: "check_agent_payment", arguments: { mandate_id: 1, recipient_agent: "missing.testnet", chain: "Base", amount: "2", purpose: "task complete" } });
+  assert.equal(missing.isError, true);
+  assert.match(text(missing), /no registered recipient/);
+  const noKey = await c.callTool({ name: "propose_agent_payment", arguments: { mandate_id: 1, recipient_agent: "receiver.testnet", chain: "Base", amount: "2", purpose: "task complete" } });
+  assert.equal(noKey.isError, true);
+  assert.match(text(noKey), /function-call key restricted/);
   await c.close();
 });
 

@@ -39,6 +39,18 @@ const deps: t.Deps | null = cfg && {
     });
     return out as Proposal;
   },
+  proposeAgent: async (args) => {
+    const signer = KeyPairSigner.fromSecretKey(cfg!.agentKey as `ed25519:${string}`);
+    const account = new Account(cfg!.agentAccount!, new JsonRpcProvider({ url: cfg!.rpc }), signer);
+    const out = await account.callFunction<Proposal>({
+      contractId: cfg!.contractId,
+      methodName: "propose_agent_payment",
+      args,
+      gas: 30_000_000_000_000n,
+      deposit: 0n,
+    });
+    return out as Proposal;
+  },
 };
 
 // Claim links are read-only and work with or without BRIDLE_CONTRACT.
@@ -57,8 +69,9 @@ const server = new McpServer(
     instructions:
       "Bridle bounds what you may spend. A mandate set by your owner lists the chains, the approved recipients and the caps. " +
       "Call list_mandates to find your mandate, get_mandate to read the limits, and check_payment before propose_payment. " +
+      "For a registered agent recipient, call check_agent_payment before propose_agent_payment. A recipient registration only resolves an address; the payer's own allowlist and mandate limits still govern it. " +
       "If a payment is blocked, do not retry it with a different amount or address to get around the rule; tell your owner instead. " +
-      "You cannot change the mandate, and there is deliberately no tool for it. Amounts are decimals in the mandate's asset: USDC for Base, for example 18.50, USDG for Robinhood, or NEAR for the Near chain, for example 1.5. " +
+      "You cannot change a mandate or register recipient addresses, and there is deliberately no tool for those owner actions. Amounts are decimals in the mandate's asset: USDC for Base, for example 18.50, USDG for Robinhood, or NEAR for the Near chain, for example 1.5. " +
       "On Stellar the same idea is a rule: call stellar_get_rule, then stellar_check_payment, then stellar_pay. Stellar amounts are XLM, for example 2.5. " +
       "Claim links are read-only for you, on NEAR and Stellar: get_claim_link says what happened to a link, list_claim_links lists an account's links. You cannot make or cancel one.",
   },
@@ -71,6 +84,14 @@ const payment = {
   asset: z.string().optional().describe("Asset symbol: USDC on Base, USDG on Robinhood, NEAR on Near. Defaults to the chain's asset"),
   amount: z.string().describe("Decimal amount in the asset, for example 18.50 USDC or 1.5 NEAR. Not smallest units"),
   recipient: z.string().describe("Destination address. Must match an approved recipient"),
+};
+const agentPayment = {
+  mandate_id: mandateId,
+  recipient_agent: z.string().describe("Registered recipient agent account, for example service-b.testnet"),
+  chain: z.enum(["Base", "Robinhood", "Near"]).describe("Destination chain registered by the recipient agent's mandate owner"),
+  asset: z.string().optional().describe("Asset symbol: USDC on Base, USDG on Robinhood, NEAR on Near"),
+  amount: z.string().describe("Decimal amount in the asset, for example 18.50 USDC or 1.5 NEAR"),
+  purpose: z.string().min(1).describe("Why the payment is being made (up to 256 printable bytes); recorded with the proposal"),
 };
 
 async function run(fn: () => Promise<unknown>) {
@@ -130,6 +151,20 @@ server.registerTool("propose_payment", {
   inputSchema: payment,
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
 }, (a) => run(() => t.proposePayment(deps!, a)));
+
+server.registerTool("check_agent_payment", {
+  title: "Check an agent payment (dry run)",
+  description: "Resolve a registered recipient agent, then check the payer's own mandate, allowlist, limits, and review rule. Sends nothing and creates no record.",
+  inputSchema: agentPayment,
+  annotations: READ,
+}, (a) => run(() => t.checkAgentPayment(deps!, a)));
+
+server.registerTool("propose_agent_payment", {
+  title: "Propose a payment to an agent",
+  description: "Propose a direct payment to another registered agent. The destination must still be on this payer mandate's allowlist, and this mandate's caps, review window, expiry and revocation apply. Records the purpose. It does not grant the recipient any spending authority. Requires an agent function-call key restricted to propose_agent_payment.",
+  inputSchema: agentPayment,
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+}, (a) => run(() => t.proposeAgentPayment(deps!, a)));
 
 server.registerTool("get_proposal", {
   title: "Read a proposal",

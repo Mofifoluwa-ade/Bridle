@@ -1,6 +1,6 @@
 import { CONFIG } from "./config";
 import { rpcFetch } from "./rpcFetch";
-import type { Mandate, Proposal } from "./types";
+import type { AgentPaymentDetails, Mandate, Proposal, RegisteredAgentRecipient, Chain } from "./types";
 import { ruleWords } from "./ruleWords";
 
 /** Read-only call over JSON-RPC. No wallet needed. */
@@ -41,6 +41,8 @@ export const api = {
   evmOwner: (mandateId: number) => view<string | null>("get_evm_owner", { mandate_id: mandateId }),
   evmNonce: (evmOwner: string) => view<number>("get_evm_nonce", { evm_owner: evmOwner }),
   mandate: (id: number) => view<Mandate | null>("get_mandate", { mandate_id: id }),
+  agentRecipient: (agent: string, chain: Chain) => view<RegisteredAgentRecipient | null>("get_agent_recipient", { agent, chain }),
+  agentPaymentDetails: (proposalId: number) => view<AgentPaymentDetails | null>("get_agent_payment_details", { proposal_id: proposalId }),
   proposal: (id: number) => view<Proposal | null>("get_proposal", { proposal_id: id }),
   proposals: (mandateId: number | null, limit = 50) =>
     view<Proposal[]>("list_proposals", { mandate_id: mandateId, from: 0, limit }),

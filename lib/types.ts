@@ -12,6 +12,8 @@ export type ProposalStatus =
   | "Executed";
 
 export type Recipient = { chain: Chain; address: string };
+export type RegisteredAgentRecipient = { agent: string; mandate_id: number; chain: Chain; address: string; updated_at: string };
+export type AgentPaymentDetails = { originating_agent: string; recipient_agent: string; purpose: string };
 
 export type PendingLimits = {
   per_tx_cap: string;

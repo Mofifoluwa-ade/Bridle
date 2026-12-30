@@ -36,7 +36,7 @@ The contract is the single source of truth. Every spending proposal passes throu
 | Surface | Role | Technology |
 | --- | --- | --- |
 | **Contract** | Enforces mandates, checks caps, manages bond locks and slashes. Requests Chain Signatures signatures for Base and Robinhood Chain, verified on testnet. | NEAR smart contract (`bridle.testnet`) |
-| **Agent Interface** | Minimal 4-field tool schema for AI agents (`propose_payment`). No key handling. | MCP server in [`mcp/`](mcp/README.md) |
+| **Agent Interface** | Check and propose payments through MCP, including direct agent-to-agent payments under the payer's mandate. | MCP server in [`mcp/`](mcp/README.md) |
 | **Monitor & App** | Mandate builder, live execution feed, watcher interface, and one-tap owner veto/revoke. | Next.js (App Router), TypeScript, Tailwind CSS |
 
 ---
@@ -196,7 +196,7 @@ Notes on the design:
 ### Known Limitations (v1)
 Bridle is a testnet project. There is no bug bounty yet. One may be planned in the future, but not now.
 
-* **On testnet for now.** The signer, chain IDs (Base Sepolia, Robinhood Chain testnet), token addresses and gas caps are fixed in the contract. The latest contract code, with claim links, is merged but not yet deployed to `bridle.testnet`; deploy runs `migrate_v8` once (the live layout already has the claimable ledger and indexes; never `migrate_v7` on it).
+* **On testnet for now.** The signer, chain IDs (Base Sepolia, Robinhood Chain testnet), token addresses and gas caps are fixed in the contract. Elysium is in a separate open PR and is not part of the deployed rail. Agent-to-agent payments are implemented in this source but are not yet deployed; they use the payer's mandate and direct registered destination and do not confer authority on the recipient.
 * **Transfers only.** Base USDC, Robinhood Chain USDG and native NEAR payments are supported. Solana proposals are checked against the rule, but Solana signing is not built, so they cannot be executed.
 * **EVM allowlist matching ignores letter case** (Base and Robinhood recipients are stored lowercase); NEAR and Solana addresses match exactly.
 * **The daily cap resets on the UTC day**, not on a rolling window. Payments that pass the rule count toward the cap even if they are never executed.

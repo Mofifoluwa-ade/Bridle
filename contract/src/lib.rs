@@ -57,6 +57,10 @@ const MIN_STORAGE_RESERVE: u128 = 50_000_000_000_000_000_000_000; // 0.05 NEAR
 const PROPOSAL_BYTES: u64 = 500;
 /// Bytes set aside at proposal time for the signing record a Base payment may later create.
 const SIGNING_RECORD_BYTES: u64 = 700;
+/// Storage reserved for the agent identity and purpose metadata written by an A2A proposal.
+const AGENT_PAYMENT_BYTES: u64 = 500;
+/// Storage reserved for one registered destination mapping.
+const AGENT_RECIPIENT_BYTES: u64 = 250;
 /// Longest recipient and asset string an agent may submit.
 const MAX_RECIPIENT_LEN: usize = 128;
 const MAX_ASSET_LEN: usize = 16;
@@ -232,6 +236,27 @@ pub struct Proposal {
     pub tx_hash: Option<String>,
 }
 
+/// A receiving agent publishes a destination for one chain. This is an address book entry only;
+/// the payer's mandate allowlist remains the payment authorization boundary.
+#[near(serializers = [json, borsh])]
+#[derive(Clone)]
+pub struct RegisteredAgent {
+    pub agent: AccountId,
+    pub mandate_id: u64,
+    pub chain: Chain,
+    pub address: String,
+    pub updated_at: U64,
+}
+
+/// Agent-to-agent context stored separately so Proposal's deployed Borsh layout stays stable.
+#[near(serializers = [json, borsh])]
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct AgentPaymentDetails {
+    pub originating_agent: AccountId,
+    pub recipient_agent: AccountId,
+    pub purpose: String,
+}
+
 #[near(serializers = [json, borsh])]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SigningState {
@@ -297,6 +322,8 @@ enum Key {
     ProposalsByMandate,
     Claims,
     ClaimsBySender,
+    RegisteredAgents,
+    PaymentDetails,
 }
 
 #[near(contract_state)]
@@ -345,6 +372,10 @@ pub struct Bridle {
     /// Link keys per sender, so a wallet can list (and cancel) its own links without the
     /// secrets. Kept in step with `claims` at every insert and remove.
     claims_by_sender: LookupMap<AccountId, Vec<String>>,
+    /// Receiving identities are labels for destinations, never spending credentials.
+    registered_agents: LookupMap<String, RegisteredAgent>,
+    /// Optional A2A context keyed by proposal id; separate from the stable Proposal layout.
+    payment_details: LookupMap<u64, AgentPaymentDetails>,
 }
 
 /// Where a claim link is in its life. Only `Open` links can be claimed or cancelled; the other
@@ -622,6 +653,8 @@ impl Bridle {
             proposals_by_mandate: LookupMap::new(Key::ProposalsByMandate),
             claims: LookupMap::new(Key::Claims),
             claims_by_sender: LookupMap::new(Key::ClaimsBySender),
+            registered_agents: LookupMap::new(Key::RegisteredAgents),
+            payment_details: LookupMap::new(Key::PaymentDetails),
         }
     }
 
@@ -656,6 +689,8 @@ impl Bridle {
             proposals_by_mandate: old.proposals_by_mandate,
             claims: LookupMap::new(Key::Claims),
             claims_by_sender: LookupMap::new(Key::ClaimsBySender),
+            registered_agents: LookupMap::new(Key::RegisteredAgents),
+            payment_details: LookupMap::new(Key::PaymentDetails),
         }
     }
 
@@ -691,6 +726,8 @@ impl Bridle {
             proposals_by_mandate: by_mandate,
             claims: LookupMap::new(Key::Claims),
             claims_by_sender: LookupMap::new(Key::ClaimsBySender),
+            registered_agents: LookupMap::new(Key::RegisteredAgents),
+            payment_details: LookupMap::new(Key::PaymentDetails),
         }
     }
 
@@ -788,6 +825,8 @@ impl Bridle {
             proposals_by_mandate: by_mandate,
             claims: LookupMap::new(Key::Claims),
             claims_by_sender: LookupMap::new(Key::ClaimsBySender),
+            registered_agents: LookupMap::new(Key::RegisteredAgents),
+            payment_details: LookupMap::new(Key::PaymentDetails),
         }
     }
 
@@ -821,6 +860,8 @@ impl Bridle {
             proposals_by_mandate: by_mandate,
             claims: LookupMap::new(Key::Claims),
             claims_by_sender: LookupMap::new(Key::ClaimsBySender),
+            registered_agents: LookupMap::new(Key::RegisteredAgents),
+            payment_details: LookupMap::new(Key::PaymentDetails),
         }
     }
 
@@ -855,6 +896,8 @@ impl Bridle {
             proposals_by_mandate: by_mandate,
             claims: LookupMap::new(Key::Claims),
             claims_by_sender: LookupMap::new(Key::ClaimsBySender),
+            registered_agents: LookupMap::new(Key::RegisteredAgents),
+            payment_details: LookupMap::new(Key::PaymentDetails),
         }
     }
 
@@ -897,6 +940,8 @@ impl Bridle {
             proposals_by_mandate: by_mandate,
             claims: LookupMap::new(Key::Claims),
             claims_by_sender: LookupMap::new(Key::ClaimsBySender),
+            registered_agents: LookupMap::new(Key::RegisteredAgents),
+            payment_details: LookupMap::new(Key::PaymentDetails),
         }
     }
 
@@ -1283,6 +1328,92 @@ impl Bridle {
         self.mandates.insert(mandate_id, m);
     }
 
+    /// The direct owner of an agent mandate registers its chain-specific receiving destination.
+    /// Registration does not authorize payments; every payer must independently allowlist it.
+    pub fn register_agent_recipient(&mut self, mandate_id: u64, chain: Chain, address: String) -> RegisteredAgent {
+        let m = self.mandate(mandate_id);
+        require!(self.is_direct_owner(&m), "only the mandate owner can register an agent recipient");
+        require!(m.state == MandateState::Active && env::block_timestamp() < m.expires_at.0, "mandate is not active");
+        require!(m.chains.contains(&chain), "chain is not allowed by the receiving mandate");
+        let agent = m.agent.clone();
+        require!(address.len() <= MAX_RECIPIENT_LEN, "recipient too long");
+        let address = if is_evm(chain) {
+            let parsed = evm::parse_address(&address).unwrap_or_else(|| env::panic_str("invalid EVM recipient"));
+            format!("0x{}", evm::hex(&parsed))
+        } else {
+            require!(chain == Chain::Near, "recipient registration is not supported for this chain");
+            require!(address.parse::<AccountId>().is_ok(), "invalid NEAR recipient");
+            address
+        };
+        let key = format!("{:?}:{}", chain, agent);
+        if let Some(existing) = self.registered_agents.get(&key) {
+            if existing.mandate_id != mandate_id {
+                let prior = self.mandates.get(&existing.mandate_id);
+                require!(
+                    prior.map_or(true, |p| p.state != MandateState::Active || env::block_timestamp() >= p.expires_at.0)
+                        || prior.is_some_and(|p| p.owner == m.owner),
+                    "recipient agent is registered by another mandate owner"
+                );
+            }
+        } else {
+            self.charge_extra_storage(mandate_id, AGENT_RECIPIENT_BYTES);
+        }
+        let rec = RegisteredAgent { agent: agent.clone(), mandate_id, chain, address, updated_at: U64(env::block_timestamp()) };
+        self.registered_agents.insert(key, rec.clone());
+        rec
+    }
+
+    /// Removing a receiving identity does not affect mandates or grant the receiver authority.
+    pub fn unregister_agent_recipient(&mut self, mandate_id: u64, chain: Chain) {
+        let m = self.mandate(mandate_id);
+        require!(self.is_direct_owner(&m), "only the mandate owner can unregister an agent recipient");
+        let key = format!("{:?}:{}", chain, m.agent);
+        if let Some(rec) = self.registered_agents.get(&key) {
+            require!(rec.mandate_id == mandate_id, "recipient registration belongs to another mandate");
+        }
+        self.registered_agents.remove(&key);
+    }
+
+    pub fn get_agent_recipient(&self, agent: AccountId, chain: Chain) -> Option<RegisteredAgent> {
+        let rec = self.registered_agents.get(&format!("{:?}:{}", chain, agent))?.clone();
+        let mandate = self.mandates.get(&rec.mandate_id)?;
+        (mandate.state == MandateState::Active && env::block_timestamp() < mandate.expires_at.0).then_some(rec)
+    }
+
+    pub fn get_agent_payment_details(&self, proposal_id: u64) -> Option<AgentPaymentDetails> {
+        self.payment_details.get(&proposal_id).cloned()
+    }
+
+    /// Propose directly to another registered agent. Its registration only resolves a destination;
+    /// this mandate's allowlist, caps, review window, expiry, and revocation still decide payment.
+    pub fn propose_agent_payment(
+        &mut self,
+        mandate_id: u64,
+        recipient_agent: AccountId,
+        chain: Chain,
+        asset: String,
+        amount: U128,
+        purpose: String,
+    ) -> Proposal {
+        require!(
+            !purpose.trim().is_empty() && purpose.len() <= 256 && !purpose.chars().any(char::is_control),
+            "purpose must be 1-256 printable bytes"
+        );
+        let m = self.mandate(mandate_id);
+        require!(env::predecessor_account_id() == m.agent, "only the mandate's agent can propose");
+        // Keep unknown or inactive identities visible as blocked proposals. The empty destination
+        // cannot match a valid owner-approved recipient, so the normal allowlist check rejects it.
+        let address = self.get_agent_recipient(recipient_agent.clone(), chain).map_or_else(String::new, |r| r.address);
+        let proposal = self.propose_payment(mandate_id, chain, asset, amount, address);
+        self.charge_extra_storage(mandate_id, AGENT_PAYMENT_BYTES);
+        self.payment_details.insert(proposal.id, AgentPaymentDetails {
+            originating_agent: m.agent,
+            recipient_agent,
+            purpose: purpose.trim().to_string(),
+        });
+        self.proposals.get(&proposal.id).cloned().unwrap_or(proposal)
+    }
+
     /// The agent's only tool. Records the decision either way: blocked proposals are stored with
     /// the rule that stopped them.
     pub fn propose_payment(
@@ -1523,7 +1654,7 @@ impl Bridle {
     pub fn execute(&mut self, proposal_id: u64) {
         require_not_paused();
         let mut p = self.proposal(proposal_id);
-        let m = self.mandate(p.mandate_id);
+        let mut m = self.mandate(p.mandate_id);
         require!(m.state == MandateState::Active, "mandate is revoked");
         // L7: a proposal created before expiry whose challenge window ends after it may still
         // clear, within a bounded grace. Nothing proposed after expiry can execute.
@@ -1544,6 +1675,14 @@ impl Bridle {
             }
             _ => env::panic_str("proposal cannot be executed"),
         }
+        // A cap lowered after the proposal was accepted binds at execution. A due queued change
+        // must be applied before checking, and an owner may explicitly approve the exception.
+        let now = env::block_timestamp();
+        self.roll_day(&mut m, now);
+        self.apply_due_limits(&mut m, now);
+        self.mandates.insert(m.id, m.clone());
+        require!(p.amount.0 <= m.per_tx_cap.0 || self.is_direct_owner(&m), "payment is over the rule's current per-payment cap");
+        require!(m.spent_today.0 <= m.daily_cap.0 || self.is_direct_owner(&m), "payments exceed the rule's current daily cap");
         if p.chain == Chain::Near {
             // Native NEAR: no signer. Take the amount from the mandate's balance and pay out now;
             // `on_near_paid` finishes the proposal or puts the money back.
@@ -2516,6 +2655,14 @@ impl Bridle {
         self.reserve.insert(mandate_id, r - cost);
     }
 
+    /// Charge storage for a map record that does not otherwise create a proposal.
+    fn charge_extra_storage(&mut self, mandate_id: u64, bytes: u64) {
+        let Some(r) = self.reserve.get(&mandate_id).copied() else { return };
+        let cost = bytes as u128 * env::storage_byte_cost().as_yoctonear();
+        require!(r >= cost, "the mandate's storage reserve is used up; the owner must top it up");
+        self.reserve.insert(mandate_id, r - cost);
+    }
+
     /// Like `charge_storage`, but never refuses: it takes what the reserve can cover and leaves
     /// the rest to the contract. Used only for owner withdrawals, which must always go through.
     fn charge_storage_up_to(&mut self, mandate_id: u64, extra_bytes: u64) {
@@ -2697,6 +2844,7 @@ mod tests {
     }
 
     mod audit;
+    mod agent_payments;
     mod chains;
     mod claims;
     mod evm_owner;

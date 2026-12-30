@@ -74,10 +74,15 @@ function Body({ id }: { id: number }) {
   const { accountId, nearAccountId, call, signIn, signMessageFull } = useWallet();
   const isAdmin = useIsAdmin();
   const now = useNow();
+  const [recipientChain, setRecipientChain] = useState<Chain>("Base");
+  const [recipientAddress, setRecipientAddress] = useState("");
   const m = usePoll(Number.isInteger(id) ? `m${id}` : null, () => api.mandate(id));
+  const recipientChains = (m.data?.chains.filter((c) => c === "Base" || c === "Robinhood" || c === "Near") ?? []) as Array<"Base" | "Robinhood" | "Near">;
+  const selectedRecipientChain: "Base" | "Robinhood" | "Near" = recipientChains.includes(recipientChain as "Base" | "Robinhood" | "Near") ? recipientChain as "Base" | "Robinhood" | "Near" : recipientChains[0] ?? "Base";
   const evmOwner = usePoll(Number.isInteger(id) ? `mevm${id}` : null, () => api.evmOwner(id));
   const props = usePoll(Number.isInteger(id) ? `mp${id}` : null, () => api.proposals(id, 50));
   const nearBal = usePoll(Number.isInteger(id) ? `mb${id}` : null, () => api.nearBalance(id));
+  const registeredRecipient = usePoll(m.data && accountId === m.data.owner ? `agent-recipient:${m.data.agent}:${selectedRecipientChain}` : null, () => api.agentRecipient(m.data!.agent, selectedRecipientChain));
   const [fundAmt, setFundAmt] = useState("1");
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -126,6 +131,7 @@ function Body({ id }: { id: number }) {
   const isOwner =
     accountId === mandate.owner ||
     Boolean(evmOwner.data && accountId && accountId.toLowerCase() === evmOwner.data.toLowerCase());
+  const canRegisterRecipient = accountId === mandate.owner && !evmOwner.data;
   const isAgent = accountId === mandate.agent;
   const expired = nsToMs(mandate.expires_at) <= now;
   const pending = mandate.pending_limits;
@@ -140,6 +146,7 @@ function Body({ id }: { id: number }) {
       m.refresh();
       props.refresh();
       nearBal.refresh();
+      registeredRecipient.refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -263,6 +270,35 @@ function Body({ id }: { id: number }) {
               )}
             </div>
           </Card>
+
+          {canRegisterRecipient && mandate.state === "Active" && recipientChains.length > 0 && (
+            <Card className="p-5 sm:p-7 md:p-8">
+              <Label>Agent receiving address</Label>
+              <p className="mt-2 max-w-2xl text-sm text-mute dark:text-dark-mute">
+                Register where {mandate.agent} receives payments on a chain. This only names a destination. Every payer must still approve that exact address in their own mandate; this rule grants no spending authority.
+              </p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-[180px_1fr_auto] sm:items-end">
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium text-mute">Chain</span>
+                  <select value={selectedRecipientChain} onChange={(e) => setRecipientChain(e.target.value as Chain)} className={monoInputCls}>
+                    {mandate.chains.filter((c) => c === "Base" || c === "Robinhood" || c === "Near").map((c) => <option key={c}>{c}</option>)}
+                  </select>
+                </label>
+                <Field label="Destination address">
+                  <input className={monoInputCls} value={recipientAddress} onChange={(e) => setRecipientAddress(e.target.value)} placeholder="Address on the selected chain" />
+                </Field>
+                  <Btn busy={busy === "register-agent"} disabled={!recipientAddress.trim()} onClick={async () => { await act("register-agent", "register_agent_recipient", { mandate_id: id, chain: selectedRecipientChain, address: recipientAddress.trim() }); setRecipientAddress(""); }}>
+                  Register
+                </Btn>
+              </div>
+              {registeredRecipient.data ? (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-paper/60 p-3.5 dark:border-dark-border dark:bg-white/[0.03]">
+                  <div className="min-w-0"><p className="text-xs text-mute">Current {selectedRecipientChain} destination</p><p className="break-all font-mono text-sm">{registeredRecipient.data.address}</p></div>
+                  <Btn variant="outline" size="sm" busy={busy === "unregister-agent"} onClick={() => act("unregister-agent", "unregister_agent_recipient", { mandate_id: id, chain: selectedRecipientChain })}>Remove</Btn>
+                </div>
+              ) : <p className="mt-3 text-xs text-mute">No receiving address registered for this chain.</p>}
+            </Card>
+          )}
 
           {pending && (
             <Notice tone="warn" title="Higher limits waiting to take effect">
