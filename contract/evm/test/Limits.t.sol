@@ -84,4 +84,13 @@ contract LimitsTest is BridlePolicyVaultTest {
         vault.execute(p);
         require(usdc.balanceOf(recipient) == 25_000_000, "not paid");
     }
+
+    function testExecuteUsesARaisedCapThatIsAlreadyDue() public {
+        (uint256 id, uint256 p) = _held();
+        _update(id, 10_000_000, 30_000_000, 5_000_000, 300);
+        _update(id, 25_000_000, 50_000_000, 10_000_000, 300);
+        vm.warp(block.timestamp + 300);
+        vault.execute(p);
+        require(usdc.balanceOf(recipient) == 25_000_000, "not paid");
+    }
 }

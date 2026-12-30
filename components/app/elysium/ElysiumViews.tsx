@@ -16,6 +16,7 @@ import {
   buildVetoCalldata,
   buildWithdrawCalldata,
   getErc20Balance,
+  getVaultMandate,
   getHypeBalance,
   getVaultPaused,
   listVaultMandatesFor,
@@ -421,6 +422,8 @@ export function ElysiumWatch() {
   const nowSec = Math.floor(useNow(5000) / 1000);
   const configured = elysiumConfigured();
   const proposals = usePoll(configured ? "elysium:watch" : null, () => listVaultProposals(50));
+  const ids = [...new Set((proposals.data ?? []).map((p) => p.mandateId))];
+  const mandates = usePoll(ids.length ? `elysium:watch:m:${ids.join(",")}` : null, () => Promise.all(ids.map(getVaultMandate)));
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -455,6 +458,15 @@ export function ElysiumWatch() {
         <div className="space-y-3">
           {(proposals.data ?? []).map((p: ElysiumProposal) => {
             const ready = p.status === "Waiting" && nowSec >= p.executableAt;
+            const m = mandates.data?.find((x) => x?.id === p.mandateId);
+            // Only the owner can send a payment above the current cap. A queued change that is due counts.
+            const cap = m && (m.pendingLimits && nowSec >= m.pendingLimits.effectiveAt ? m.pendingLimits.perTxCap : m.perTxCap);
+            const overCap = p.status === "Waiting" && cap != null && p.amount > cap;
+            const isOwner = Boolean(m && evmAddr && m.owner.toLowerCase() === evmAddr.toLowerCase());
+            const send = () => {
+              if (overCap && !window.confirm("This payment is above the rule's current per-payment limit. Send it anyway?")) return;
+              act(`e-${p.id}`, buildExecuteCalldata(p.id));
+            };
             return (
               <Card key={p.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -462,15 +474,18 @@ export function ElysiumWatch() {
                   <p className="font-mono text-xs text-mute">
                     Rule #{p.mandateId} → {shortAddr(p.recipient, 8, 6)} · {p.status}
                   </p>
+                  {overCap && <p className="text-xs text-bad">Above the current per-payment limit. Only the rule&apos;s owner can send it.</p>}
                 </div>
                 {p.status === "Waiting" && evmAddr && (
                   <div className="flex gap-2">
                     <Btn size="sm" variant="outline" busy={busy === `v-${p.id}`} onClick={() => act(`v-${p.id}`, buildVetoCalldata(p.id))}>
                       Veto
                     </Btn>
-                    <Btn size="sm" busy={busy === `e-${p.id}`} onClick={() => act(`e-${p.id}`, buildExecuteCalldata(p.id))}>
-                      {ready ? "Execute" : "Approve now"}
-                    </Btn>
+                    {(!overCap || isOwner) && (
+                      <Btn size="sm" busy={busy === `e-${p.id}`} onClick={send}>
+                        {ready ? "Execute" : "Approve now"}
+                      </Btn>
+                    )}
                   </div>
                 )}
               </Card>

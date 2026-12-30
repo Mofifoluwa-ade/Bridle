@@ -324,6 +324,8 @@ contract BridlePolicyVault {
         require(block.timestamp < m.expiresAt, "mandate expired");
         require(block.timestamp >= p.executableAt || msg.sender == m.owner, "in challenge window");
         // The cap may have been lowered since this was proposed. Only the owner can still pay it.
+        // A queued change that is already due counts.
+        _applyPendingIfReady(m);
         require(p.amount <= m.perTxCap || msg.sender == m.owner, "over current per-payment cap");
 
         p.status = ProposalStatus.Executed;
