@@ -21,6 +21,8 @@ const tools = [
   ["get_mandate", "Caps, what is left today, review threshold, approved recipients."],
   ["check_payment", "Dry run: allowed, held for review, or blocked, and which rule decides. Sends nothing."],
   ["propose_payment", "Propose a payment. The contract decides. Needs the agent key."],
+  ["check_agent_payment", "Resolve a registered agent destination, then dry-run this payer's own mandate rules."],
+  ["propose_agent_payment", "Propose a direct payment to a registered agent with a purpose. The contract decides."],
   ["get_proposal", "Where one proposal stands, and why."],
   ["list_proposals", "Recent proposals for a rule."],
   ["get_supported_networks", "Live testnet payment networks and assets; planned chains are clearly marked."],
@@ -78,7 +80,7 @@ export default function McpPage() {
           Give your agent a rule, over MCP
         </h1>
         <p className={`mt-5 max-w-[640px] text-base sm:text-lg ${body}`}>
-          The Bridle MCP server lets an agent read its limits, check a payment before sending it, and propose it. The
+          The Bridle MCP server lets an agent read its limits, check a payment before sending it, and propose it. For agent-to-agent payments it resolves the recipient agent's registered address, then applies the payer's own allowlist, caps and review rules. The
           contract decides. The agent can submit on-chain proposals but cannot directly call destination transfer methods; a cleared proposal may later be executed by the configured executor under the rule.
         </p>
         <div className="mt-7 flex flex-wrap items-center gap-4">
@@ -133,7 +135,7 @@ export default function McpPage() {
             <CodeBlock code={claudeCode} label="Or: Claude Code" />
           </div>
           <p className={`mt-5 max-w-[640px] ${body}`}>
-            Without the agent account and key the local server is read-only: everything but <code className="font-mono text-[13px]">propose_payment</code> still works. To run from source instead, see the{" "}
+            Without the agent account and key the local server is read-only: everything but <code className="font-mono text-[13px]">propose_payment</code> and <code className="font-mono text-[13px]">propose_agent_payment</code> still works. To run from source instead, see the{" "}
             <a className={link} href="https://github.com/Mofifoluwa-ade/Bridle/tree/main/mcp" target="_blank" rel="noopener noreferrer">repo</a>.
           </p>
           <div className="mt-8 overflow-x-auto">
@@ -182,14 +184,11 @@ export default function McpPage() {
           </p>
           <h3 className="mt-8 text-lg font-semibold tracking-[-0.02em] text-ink dark:text-white">The agent key</h3>
           <p className={`mt-3 max-w-[680px] ${body}`}>
-            <code className="font-mono text-[13px]">propose_payment</code> is a NEAR transaction signed by the agent
-            account. Use a function-call access key limited to <code className="font-mono text-[13px]">propose_payment</code> on
-            the Bridle contract: it identifies the agent and cannot move funds. Put it in the MCP config yourself, not
-            in a chat.
+            <code className="font-mono text-[13px]">propose_payment</code> and <code className="font-mono text-[13px]">propose_agent_payment</code> are NEAR transactions signed by the agent account. Use a function-call access key limited to the proposal method or methods the agent needs on the Bridle contract: it identifies the agent and cannot move funds or change a rule. Put it in the MCP config yourself, not in a chat.
           </p>
           <h3 className="mt-8 text-lg font-semibold tracking-[-0.02em] text-ink dark:text-white">Where this stands</h3>
           <p className={`mt-3 max-w-[680px] ${body}`}>
-            On testnet for now. The local tool suite is tested against a mock chain, and Base and Robinhood Chain transfers have run end to end on testnet. A cleared proposal is not
+            On testnet for now. A2A tools are source-only until their contract version is deployed. The local tool suite uses a mock chain, and Base and Robinhood Chain transfers have run end to end on testnet. A cleared proposal is not
             a completed transfer: use get_proposal or get_payment_receipt to verify execution and retrieve a destination
             transaction hash when one has been recorded. Solana signing and execution are not yet available.
           </p>

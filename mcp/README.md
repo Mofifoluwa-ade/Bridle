@@ -12,6 +12,8 @@ It is deliberately small. The contract is the authority, and this server is a th
 | `get_mandate` | Caps, what is left today, review threshold, approved recipients |
 | `check_payment` | Dry run: `ready`, `review` or `blocked`, and the rule. Sends nothing, leaves no record |
 | `propose_payment` | Sends `propose_payment` as the agent. The contract decides |
+| `check_agent_payment` | Resolves a registered recipient agent, then dry-runs the payer's allowlist and policy checks |
+| `propose_agent_payment` | Proposes a direct payment to a registered agent, recording purpose and both agent identities |
 | `get_proposal` / `list_proposals` | Status and reason |
 | `get_supported_networks` | Live testnet networks/assets and planned chains |
 | `get_agent_status` | Agent identity, mandate counts and available permissions |
@@ -49,8 +51,8 @@ BRIDLE_CONTRACT=bridle.testnet node dist/index.js
 | `BRIDLE_CONTRACT` | yes | NEAR account the contract is deployed to |
 | `BRIDLE_RPC` | no | Defaults to `https://test.rpc.fastnear.com` |
 | `BRIDLE_EXPLORER` | no | Defaults to `https://testnet.nearblocks.io` |
-| `BRIDLE_AGENT_ACCOUNT` | for `propose_payment` | The agent's NEAR account |
-| `BRIDLE_AGENT_KEY` | for `propose_payment` | `ed25519:...` secret key for that account |
+| `BRIDLE_AGENT_ACCOUNT` | for payment proposals | The agent's NEAR account |
+| `BRIDLE_AGENT_KEY` | for payment proposals | `ed25519:...` secret key for that account |
 
 | `BRIDLE_STELLAR_CONTRACT` | no | The `bridle_policy` contract (`C...`). Defaults to Bridle's testnet contract |
 | `BRIDLE_STELLAR_RPC` | no | Defaults to `https://soroban-testnet.stellar.org` |
@@ -67,7 +69,11 @@ Client config examples are in [public/agents.md](../public/agents.md).
 
 ## The agent key
 
-Use a function-call access key limited to `propose_payment` on the Bridle contract. It identifies the agent and cannot move funds. The key is read from the environment only when a payment is proposed, and is never written to output or logs.
+Use a function-call access key limited to the proposal method the agent needs (`propose_payment` and/or `propose_agent_payment`) on the Bridle contract. The key identifies the agent and cannot move funds or change mandates. It is read from the environment only when a payment is proposed, and is never written to output or logs.
+
+## Agent-to-agent payments
+
+The receiving agent's direct NEAR mandate owner registers its destination in that agent's mandate. EVM-owner-signed registration is not implemented yet. Registration only maps an agent account and chain to an address; it grants no spending authority. The payer calls `check_agent_payment` first, then `propose_agent_payment` with `mandate_id`, `recipient_agent`, `chain`, `amount`, and a short `purpose` (up to 256 printable bytes). The contract resolves the registered address and applies the payer's own allowlist, per-payment and daily caps, review threshold, challenge window, mandate expiry and revocation. A recipient address that is not also on the payer's allowlist is rejected. No intermediary routing is performed.
 
 ## Amounts
 
@@ -75,14 +81,14 @@ Tools take decimal amounts in the chain's asset: USDC on Base, USDG on Robinhood
 
 ## How `check_payment` relates to the contract
 
-`src/policy.ts` mirrors the checks in `contract/src/lib.rs` `propose_payment`, in the same order, using the chain's own clock for day rollover and expiry. The contract is the authority. If the two ever disagree, the contract wins, so a `ready` from `check_payment` is a prediction and not a guarantee.
+`src/policy.ts` mirrors the checks in `contract/src/lib.rs` `propose_payment`, in the same order, using the chain's own clock for day rollover and expiry. `check_agent_payment` resolves the registered address before using this same check. The contract is the authority. If the two ever disagree, the contract wins, so a `ready` from either dry run is a prediction and not a guarantee.
 
 ## Honest limits
 
 - Stellar payments settle in the same transaction as the check, so `stellar_pay` returns the final hash. Stellar runs on testnet only, in XLM.
 
 - Base and Robinhood Chain signing have been verified end to end on testnet and Solana is planned, but a separate executor signs and broadcasts each payment, so the tools say "cleared" until the proposal shows it was executed.
-- Tested against a mock NEAR RPC, including a signed `propose_payment`, and since run against the live testnet contract. On Base Sepolia, a USDC transfer has run end to end through NEAR Chain Signatures (7 Nov 2026), and native NEAR payments have been tested on `bridle.testnet` (9 Nov 2026). On testnet for now; no mainnet funds are involved.
+- Tested against a mock NEAR RPC, including signed payment proposals. The agent-to-agent tools are source-only until the matching contract is deployed; no live A2A transaction has been verified. Separately, Base Sepolia USDC and native NEAR payment flows have prior testnet verification. On testnet for now; no mainnet funds are involved.
 
 ## Develop
 

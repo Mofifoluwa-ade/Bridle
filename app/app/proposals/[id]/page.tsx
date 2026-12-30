@@ -36,7 +36,9 @@ function Body({ id }: { id: number }) {
     const p = await api.proposal(id);
     if (!p) return null;
     const m = await api.mandate(p.mandate_id);
-    return m ? { p, m } : null;
+    if (!m) return null;
+    const agentPayment = await api.agentPaymentDetails(p.id).catch(() => null);
+    return { p, m, agentPayment };
   });
 
   if (!Number.isInteger(id) || id <= 0)
@@ -70,7 +72,7 @@ function Body({ id }: { id: number }) {
       </div>
     );
   if (!data.data) return <Card><Empty title="Proposal not found" action={<LinkBtn href="/app">Back to dashboard</LinkBtn>}>There is no proposal {id} on this contract.</Empty></Card>;
-  const { p, m } = data.data;
+  const { p, m, agentPayment } = data.data;
   const execMs = nsToMs(p.executable_at);
   const remaining = execMs - now;
 
@@ -88,6 +90,7 @@ function Body({ id }: { id: number }) {
           <Card className="p-5 sm:p-7 md:p-8">
             <p className="font-mono text-[30px] sm:text-[44px] font-medium leading-tight break-all">{amountOf(p)}</p>
             <p className="mt-2.5 sm:mt-3 text-sm sm:text-[15px] text-mute flex flex-wrap items-center gap-1.5">on <ChainTag chain={p.chain as Chain} size={16} /> to <Addr value={p.recipient} chars={12} /></p>
+            {agentPayment && <div className="mt-5 rounded-xl border border-line bg-paper/60 p-3.5 dark:border-dark-border dark:bg-white/[0.03]"><p className="text-xs font-medium text-mute">Agent-to-agent payment</p><p className="mt-1 text-sm">{agentPayment.originating_agent} → {agentPayment.recipient_agent}</p><p className="mt-1.5 text-sm text-mute">Purpose: {agentPayment.purpose}</p></div>}
 
             {(p.status === "Waiting" || p.status === "Flagged") && (
               <div className={`mt-6 rounded-2xl px-4 sm:px-5 py-3.5 sm:py-4 ${p.status === "Flagged" ? "bg-warn-tint" : "bg-paper"}`}>

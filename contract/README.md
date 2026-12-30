@@ -28,9 +28,9 @@ Once a proposal is cleared (`execute`), it is `Signing`. Then:
 
 Deploy the new wasm with the migration for your current layout as the init call, once, as the contract account — one transaction, so a failed migration rolls the deploy back with it instead of leaving new code sitting on unmigrated state:
 
-- Claimable-ledger/index layout without claim links (what `bridle.testnet` runs, verified on-chain 2026-12-13): call `migrate_v8` once — adds the claim-link table, keeps everything else. Do not run `migrate_v7` on it.
+- Claimable-ledger/index layout without claim links: call `migrate_v8` once — adds the claim-link table and the new agent recipient/payment attribution tables. Do not run `migrate_v7` on it.
 - Pre-L3/L6 layout (EVM owners + per-owner index, no claimable ledger or indexes): call `migrate_v7` once — adds the claimable-payout ledger, indexes and claim-link table. Do not run `migrate_v8` afterwards; every migrator builds the full current layout and refuses to re-run.
-- Older layouts: `migrate_v6` (EVM owners, no index), `migrate_v5` (fees layout), `migrate_v4` (v4 layout), `migrate` (native-NEAR layout with `near_balances`). Each installs the newer maps/indexes; none reads the pre-NEAR layout.
+- Older layouts: `migrate_v6` (EVM owners, no index), `migrate_v5` (fees layout), `migrate_v4` (v4 layout), `migrate` (native-NEAR layout with `near_balances`). Each installs all current maps/indexes, including agent recipients and payment details; none reads the pre-NEAR layout.
 
 Migrations make one pass over mandates/proposals, so run while there are few. Mandates created before storage reserves existed have none and are not charged; every new mandate must attach NEAR at `create_mandate` (the app attaches 0.2 NEAR, the pay flow 0.1 NEAR). The frontend and executor must move with the contract: the signed `create_mandate_v2` action format and the executor-funded MPC fee (`request_signature` is payable) both break against old counterparts. Check the exact `near` commands against your installed version.
 
@@ -63,7 +63,7 @@ You need an **owner** and an **agent** account (both `*.testnet`, free from the 
 | --- | --- |
 | Owner | `create_mandate`, `revoke`, `update_limits`, `veto`, `resolve_flag`, `owner_withdraw_evm`, storage reserve funding/withdrawal |
 | Claim links | `create_linkdrop` (payable), `claim` / `create_account_and_claim` (link key), `cancel_claim` (sender, or anyone after the 2-day expiry) |
-| Agent | `post_bond` (payable), `propose_payment`, `withdraw_bond` |
+| Agent | `post_bond` (payable), `propose_payment`, `propose_agent_payment`, `withdraw_bond` |
 | Watcher | `flag` (payable) |
 | Anyone | `execute`, `expire_flag`, `apply_pending_limits`, `timeout_signing`, views (`get_signing`, `get_derivation_path`) |
 | Executor | `request_signature`, `report_execution`, `report_failure`, `pause` |

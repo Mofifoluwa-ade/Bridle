@@ -39,14 +39,27 @@ export function ProposalActions({ proposal: p, mandate: m, now, onDone, intent =
   const bondYocto = (BigInt(m.bond) / BigInt(10)).toString();
   const canVeto = isOwner && ["Waiting", "Ready", "Flagged"].includes(p.status);
   const canResolve = isOwner && p.status === "Flagged";
-  const canExecute = (p.status === "Ready" || (p.status === "Waiting" && !windowOpen)) && m.state === "Active";
+  const due = m.pending_limits && now >= Number(BigInt(m.pending_limits.effective_at) / BigInt(1_000_000));
+  const cap = BigInt(due ? m.pending_limits!.per_tx_cap : m.per_tx_cap);
+  const overCap = BigInt(p.amount) > cap && (p.status === "Ready" || p.status === "Waiting") && m.state === "Active";
+  const dailyCap = BigInt(due ? m.pending_limits!.daily_cap : m.daily_cap);
+  const nowDay = BigInt(Math.floor(now / 86_400_000));
+  const spentToday = BigInt(m.day_index) < nowDay ? 0n : BigInt(m.spent_today);
+  const overDaily = spentToday > dailyCap && (p.status === "Ready" || p.status === "Waiting") && m.state === "Active";
+  const overLimit = overCap || overDaily;
+  const canOverride = accountId === m.owner && !evmOwner.loading && !evmOwner.data;
+  const canExecute = (p.status === "Ready" || (p.status === "Waiting" && !windowOpen)) && m.state === "Active" && (!overLimit || canOverride);
   const canFlag = p.status === "Waiting" && windowOpen && accountId !== m.owner && accountId !== m.agent;
   // Held payments cannot be sent until the review timer ends. Show that to the owner instead of hiding the button.
-  const holding = isOwner && p.status === "Waiting" && windowOpen && m.state === "Active";
+  const holding = isOwner && p.status === "Waiting" && windowOpen && m.state === "Active" && (!overLimit || canOverride);
+  const send = () => {
+    if (overLimit && !window.confirm("This payment is above the rule's current limit. Send it anyway?")) return;
+    run("exec", "execute", { proposal_id: p.id });
+  };
   const canExpire = p.status === "Flagged" && !windowOpen;
   const canTimeout = p.status === "Signing" && p.chain !== "Near" && now >= execAt + 3600_000;
 
-  if (!canVeto && !canResolve && !canExecute && !holding && !canFlag && !canExpire && !canTimeout) return null;
+  if (!canVeto && !canResolve && !canExecute && !holding && !canFlag && !canExpire && !canTimeout && !overLimit) return null;
   if (!accountId) {
     if (hideConnect) return null;
     return (
@@ -81,12 +94,12 @@ export function ProposalActions({ proposal: p, mandate: m, now, onDone, intent =
           </Btn>
         )}
         {canExecute && (
-          <Btn variant="accent" className={intent === "approve" ? ring : ""} busy={busy === "exec"} onClick={() => run("exec", "execute", { proposal_id: p.id })}>
+          <Btn variant="accent" className={intent === "approve" ? ring : ""} busy={busy === "exec"} onClick={send}>
             Approve & send payment
           </Btn>
         )}
         {holding && (
-          <Btn variant="accent" className={intent === "approve" ? ring : ""} busy={busy === "exec"} onClick={() => run("exec", "execute", { proposal_id: p.id })}>
+          <Btn variant="accent" className={intent === "approve" ? ring : ""} busy={busy === "exec"} onClick={send}>
             Approve & send now
           </Btn>
         )}
@@ -128,6 +141,13 @@ export function ProposalActions({ proposal: p, mandate: m, now, onDone, intent =
         <p className="text-[13px] text-mute dark:text-dark-mute">
           This payment is above your review threshold, so everyone else has to wait out the review timer ({countdown(execAt - now)} left) while watchers can report it. As the owner you can approve and send it now, or cancel it.
         </p>
+      )}
+      {overLimit && (
+        <Notice tone="warn" title={overCap ? "Above the current per-payment limit" : "Above the current daily limit"}>
+          {canOverride
+            ? "The limit was lowered after this payment was proposed. Only you can send it."
+            : "The limit was lowered after this payment was proposed, so it cannot be sent. The owner can cancel it or raise the limit."}
+        </Notice>
       )}
       {err && <Notice tone="bad" title="That did not go through">{err}</Notice>}
       <p className="text-[13px] text-mute dark:text-dark-mute">Signed with {accountId} on NEAR testnet (no real money).</p>
